@@ -9,6 +9,7 @@ import time
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from http.client import HTTPException
 from math import log
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -101,7 +102,7 @@ def _fetch(request, timeout):
         if len(data) > MAX_BYTES:
             raise DiscoveryError("Response too large")
         body = json.loads(data)
-    except (OSError, URLError, ValueError) as exc:
+    except (OSError, URLError, HTTPException, ValueError) as exc:
         raise DiscoveryError(f"Lean Finder request failed: {exc}") from exc
     if not isinstance(body, dict) or "error" in body:
         raise DiscoveryError("Lean Finder returned an error")
@@ -114,7 +115,10 @@ def validate_search(data: dict) -> Search:
         request = _payload(data["query"], data["version"], data["limit"])
         if data["query"] != request["inputs"]:
             raise ValueError("Snapshot key mismatch")
-        if datetime.fromisoformat(data["retrieved_at"]).tzinfo is None:
+        timestamp = data["retrieved_at"]
+        if isinstance(timestamp, str) and timestamp.endswith("Z"):
+            timestamp = timestamp[:-1] + "+00:00"  # Python 3.10 needs an explicit UTC offset.
+        if datetime.fromisoformat(timestamp).tzinfo is None:
             raise ValueError("Missing timezone")
         hits = _hits(data["hits"], data["limit"])
         if any(

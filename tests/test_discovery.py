@@ -3,6 +3,7 @@ import json
 import os
 from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from http.client import IncompleteRead
 from pathlib import Path
 import tempfile
 import unittest
@@ -107,6 +108,17 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(
             [json.loads(e)["origin"] for e in log], ["online", "error", "online", "cache", "cache"]
         )
+
+    def test_truncated_response_cannot_abort_a_batch(self):
+        broken = response()
+        with patch.object(broken, "read", side_effect=IncompleteRead(b"partial")):
+            self.get.side_effect = [broken, response(HIT)]
+            failed, success = discovery.trial_search_many(["first", "second"], root=self.root)
+        log = (self.root / "searches.jsonl").read_text().splitlines()
+        self.assertIn("IncompleteRead", failed["error"])
+        self.assertEqual(json.loads(log[0])["origin"], "error")
+        self.assertEqual(json.loads(log[1])["exit"], 0)
+        self.assertEqual(success["result"]["hits"][0]["formal_name"], "abs_mul")
 
     def test_trial_input_preserves_bracketed_math_and_rejects_bad_batches(self):
         question = "[0, 1] is compact in ℝ"
