@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 import json
+import sys
 
 from .journal import _evidence_json
 
@@ -43,7 +44,7 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
         return {k: state[k] for k in ("nomination", "reason", "status")}
 
     def freeze(state):
-        index = 1 + state["spec"]["budget"] - state["remaining"]
+        index = 1 + state["callbacks"]
         if len(entries) == index:
             append("selection", state["reason"], selection(state))
         elif (
@@ -55,7 +56,7 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
         return state
 
     def evaluate(state):
-        index = 1 + state["spec"]["budget"] - state["remaining"]
+        index = 1 + state["callbacks"]
         if (
             len(entries) not in (index + 1, index + 2)
             or entries[index]["kind"] != "selection"
@@ -88,9 +89,10 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
     graph.add_edge("confirm", end)
 
 
-def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, limit):
+def _drive(graph, saver, database, run_id, initial, entries, *, first, resume):
     """Resume a matching investigation and preserve its original pause boundary."""
-    config = {"configurable": {"thread_id": run_id}, "recursion_limit": limit}
+    # LangGraph requires a positive integer. Allow every step the journal can index.
+    config = {"configurable": {"thread_id": run_id}, "recursion_limit": sys.maxsize}
     with saver.from_conn_string(str(database)) as store:
         app = graph.compile(checkpointer=store)
         current = app.get_state(config)

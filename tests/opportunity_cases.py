@@ -36,7 +36,6 @@ class OpportunityTests(unittest.TestCase):
             self.db,
             name,
             objective=OBJECTIVE,
-            budget=35,
             policy=decide,
             screen=screen,
             tools={"experiment": self.trial, "measure": measure},

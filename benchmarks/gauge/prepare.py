@@ -42,7 +42,7 @@ def prepare(path, arm, *, offline=False):
         )
         # The introductory walkthrough contains the solution and holdout details.
         guide = (ROOT / "docs/reviewed.md").read_text()
-        api = guide[guide.index("### Policy") : guide.index("## Budget and recovery")]
+        api = guide[guide.index("### Policy") : guide.index("## Stopping and recovery")]
         (path / "tools.md").write_text((BASE / "tools.md").read_text() + "\n" + api)
         files.append("tools.md")
     if offline or offline_required():

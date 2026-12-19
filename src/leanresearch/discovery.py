@@ -205,6 +205,48 @@ def trial_search(query: str, *, root: Path, online: bool = True) -> Search:
             print(json.dumps(event), file=log)
 
 
+def _trial_record(query: str, root: Path, online: bool) -> dict:
+    record = asdict(trial_search(query, root=root, online=online))
+    record["hits"] = list(record["hits"])
+    return record
+
+
+def trial_search_many(
+    queries: list[str] | tuple[str, ...], *, root: Path, online: bool = True
+) -> list[dict]:
+    """Search distinct public questions in order and preserve per-question failures."""
+    if (
+        not isinstance(queries, (list, tuple))
+        or not queries
+        or not all(isinstance(q, str) for q in queries)
+    ):
+        raise ValueError("Supply a nonempty array of mathematical questions as strings")
+    rows = []
+    for query in dict.fromkeys(q.strip() for q in queries):
+        try:
+            result = _trial_record(query, root, online)
+        except (DiscoveryError, ValueError, OSError) as exc:
+            rows.append(dict(query=query, result=None, error=str(exc)))
+        else:
+            rows.append(dict(query=query, result=result, error=None))
+    return rows
+
+
+def trial_search_input(text: str, *, root: Path, online: bool = True) -> dict | list[dict]:
+    """Read one plain question or a JSON array from a staged search command."""
+    if text.lstrip().startswith("["):
+        try:
+            queries = json.loads(text)
+        except json.JSONDecodeError:
+            # Keep interval or Lean typeclass prefixes in plain questions.
+            # A broken batch must not be sent verbatim as one public query.
+            if re.match(r'\s*\[\s*["{]', text):
+                raise
+        else:
+            return trial_search_many(queries, root=root, online=online)
+    return _trial_record(text, root, online)
+
+
 @dataclass(frozen=True)
 class Match:
     hit: Hit

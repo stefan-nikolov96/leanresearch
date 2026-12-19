@@ -15,13 +15,23 @@ Collect sourced observations about the domain, data availability, established me
 
 ## Keep a research dossier for each proposal
 
-Keep the objective, budget, observations and search leads with the investigation. Give each proposal its own dossier. Link the prediction, falsifier, formal claim, checks, design, recorded trial, primary measurement, challenger comments and decision by proposal ID. Keep the scope of each claim clear. A reviewer can record a competing explanation in the journal. Only discovery adds proposals to the queue.
+Keep the objective, budget, observations and search leads with the investigation. Give each proposal its own dossier. Link the prediction, falsifier, formal claim, checks, design, recorded trial, primary measurement, challenger comments and decision by proposal ID. Keep the scope of each claim clear. A reviewer can record a competing explanation in the journal. Only discovery introduces candidate mechanisms. Prioritization selects one to formalize.
 
 ## Preserve opportunities
 
 Keep a short list within this investigation. When a contrast could change the next test, give it an ID and preserve its source, the unexplained difference and the cheapest test that could distinguish explanations. A failed trial, surprising subgroup, theorem premise, review or diagnostic can all expose a useful question. Keep the observation separate from guesses about the cause. Skip routine findings.
 
-Before selecting more work or stopping, compare the strongest open opportunity with your preferred action. Explain what you would learn and why you are pursuing it or leaving it open. Discovery alone turns an opportunity into a proposal with a prediction and falsifier. Link the two records. Withdraw opportunities based on invalidated evidence. No minimum number of alternatives is required.
+Before selecting more work or stopping, compare the strongest open opportunity with your preferred action. Explain what you would learn and why you are pursuing it or leaving it open. Discovery can turn one opportunity into several competing hypotheses. Link them to the observation. Withdraw opportunities based on invalidated evidence. No minimum number of alternatives is required.
+
+## Generate broadly and shortlist sparingly
+
+Start with a pool of compact hypotheses, well beyond what you can test. On a rich open problem, try generating 25–50 genuinely different explanations in batches. This is a starting point, never a quota. Stop when new entries merely rename ideas or tune parameters. For each, save its ID, source observation, mechanism and distinguishing prediction. Link alternatives, generalizations and special cases by ID. Leave guesses about the cause out of the observations.
+
+Use Lean Finder in both directions. Search for mathematics that might suggest an unexpected explanation. For each promising hypothesis, ask which construction, inequality, assumption or counterexample could change the test. Search independently for as many such questions as needed and follow up on weak hits. Share relevant results across the pool. Check the actual declaration before relying on it. Keep full search results in the journal and attach only the relevant evidence to an idea.
+
+Before choosing an experiment, group duplicates. Set aside ideas that conflict with evidence, lack a distinguishing prediction or need unavailable inputs. Record why so you can reconsider them. Weigh the remaining explanations by plausibility, information value even if wrong, possible impact on the objective, difference from earlier attempts and feasibility of a decisive test. Keep a short ordered list, typically three to five. Give only the next idea a concrete falsifier and a proposal dossier.
+
+Rank only when choosing what to do next. Reuse the remaining order if the evidence leaves it intact. When results, objections, mathematical findings or new hypotheses change the choice, reconsider the whole pool, including deferred alternatives. Explain the evidence that changed the order. Refill an empty shortlist if useful work remains. Stop once further testing cannot change the decision or the task's external limits are reached.
 
 ## Discovery with Lean Finder
 
@@ -35,7 +45,7 @@ Use Lean Finder **before ranking proposals** when a mathematical result could ch
 
 ### How to search
 
-Follow the task's allowed channel. In a staged trial use `./step search` with the public mathematical question on stdin after planning. In reviewed discovery use the search action described in the discovery view. In a normal installed workspace run a semantic query directly. From a checkout without an activated environment use `.venv/bin/leanresearch`.
+Follow the task's allowed channel. In a staged trial use `./step search` with a public mathematical question on stdin after planning. Where supported, pass a JSON array of independent public questions in a single call. Reuse exact hits and inspect errors per question. In reviewed discovery use the search action described in the discovery view. In a normal installed workspace run a semantic query directly. From a checkout without an activated environment use `.venv/bin/leanresearch`.
 
 ```sh
 leanresearch search "A real-valued Lipschitz function on a subset of a metric space extends to the whole space with the same Lipschitz constant."

@@ -89,6 +89,37 @@ class DiscoveryTests(unittest.TestCase):
         self.assertNotIn("snapshot", failed)
         self.assertEqual(self.get.call_count, 2)
 
+    def test_trial_batch_deduplicates_before_logging_and_keeps_partial_results(self):
+        self.get.side_effect = [response(HIT), URLError("unavailable"), response()]
+        rows = discovery.trial_search_many(
+            [" first ", "failed", "first", "empty", "failed"], root=self.root
+        )
+        self.assertEqual([item["query"] for item in rows], ["first", "failed", "empty"])
+        self.assertEqual(discovery.validate_search(rows[0]["result"]).hits[0].rank, 1)
+        self.assertIsNone(rows[0]["error"])
+        self.assertIsNone(rows[1]["result"])
+        self.assertIn("unavailable", rows[1]["error"])
+        self.assertEqual(rows[2]["result"]["hits"], [])
+        replay = discovery.trial_search_many(["empty", "first"], root=self.root, online=False)
+        self.assertEqual(replay, [rows[2], rows[0]])
+        self.assertEqual(self.get.call_count, 3)
+        log = (self.root / "searches.jsonl").read_text().splitlines()
+        self.assertEqual(
+            [json.loads(e)["origin"] for e in log], ["online", "error", "online", "cache", "cache"]
+        )
+
+    def test_trial_input_preserves_bracketed_math_and_rejects_bad_batches(self):
+        question = "[0, 1] is compact in ℝ"
+        self.get.return_value = response()
+        item = discovery.trial_search_input(question, root=self.root)
+        self.assertEqual(item["query"], question)
+        for malformed in ('["do not send", 2]', '["truncated"', "[{}]", "[]"):
+            with self.assertRaises(ValueError):
+                discovery.trial_search_input(malformed, root=self.root)
+        with self.assertRaises(ValueError):
+            discovery.trial_search_many("never split into letters", root=self.root)
+        self.get.assert_called_once()
+
     def test_trial_respects_forced_offline_mode(self):
         with patch.dict(os.environ, LEANRESEARCH_OFFLINE="1"):
             with self.assertRaises(CacheMiss):

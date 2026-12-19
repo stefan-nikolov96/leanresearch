@@ -4,14 +4,15 @@
 
 | Change | Entry point | Invariant to test |
 | --- | --- | --- |
-| Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact hit and queries Lean Finder on a miss unless offline. `match` reranks saved hits locally. `trial_search` logs attempts, including empty results and failures. Preserve the source query, rank and signature. |
+| Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact hit and queries Lean Finder on a miss unless offline. `match` reranks saved hits locally. `trial_search_many` deduplicates a batch. `trial_search` logs attempts, including empty results and failures. Preserve the source query, rank and signature. |
 | Resolve a precise claim | [verification.py](../src/leanresearch/verification.py) · `check`, `replay` | Check the premises first. Keep an undecided result distinct from a refutation. |
 | Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |
 | Save evidence | [journal.py](../src/leanresearch/journal.py) · `Journal` | Preserve run isolation, insertion order and exact fractions across SQLite and JSON. |
 | Resume or confirm a study | [graph.py](../src/leanresearch/graph.py) | Resume from a matching SQLite checkpoint, preserve committed responses and freeze the choice before confirmation. Keep LangGraph optional. |
 | Preserve research opportunities | [opportunities.py](../src/leanresearch/opportunities.py) | Keep sourced contrasts separate from the queue. Only discovery promotes them. Withdraw invalidated evidence and require a comparison when choosing among open directions. |
+| Shortlist hypotheses | [hypotheses.py](../src/leanresearch/hypotheses.py) | Preserve sourced ideas and their relationships. Promote one idea at a time. Offer journal references for changed evidence when choosing the next test. |
 | Track a research dossier | [dossier.py](../src/leanresearch/dossier.py) | Keep comments local to a proposal. Preserve open qualifications through repair and link diagnostic conclusions to the original evidence. |
-| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Bind citations to journaled searches before prioritization. Require evidence at each screen, charge for review, invalidate only dependent work and confirm one eligible trial. |
+| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Bind citations to journaled searches before prioritization. Require evidence at each screen, count callbacks for reporting, invalidate only dependent work and confirm one eligible trial. |
 | Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
 
 ## Evaluating the toolkit

@@ -6,6 +6,8 @@ Use the [research skill](../skills/leanresearch/SKILL.md) directly or with the [
 
 Share observations, sources, limitations and open questions. Keep proposed causes and solutions in a separate record until discovery has produced an independent alternative. For example, “the last three baseline errors have the same sign” is checkable against a trace. “The sensor is drifting” is a hypothesis.
 
+Use the [hypothesis pool](reviewed.md#hypothesis-pool-and-shortlist) to retain competing explanations cheaply. Record the observation, mechanism and distinguishing prediction for each. Search as often as useful. Shortlist a few at the point of choosing a test. Keep their order unless new information changes the choice or the list empties. Explain any change and reconsider parked ideas when their assumptions change.
+
 In each proposal’s research dossier, record what it predicts differently from a credible rival, what would falsify it and why its next test merits the cost. When probabilities are unknown, explain the priority in words. Update the brief with development measurements and failures. Keep the earlier evidence and mark any superseded assumption so another investigator can reconstruct why priorities changed.
 
 | Evidence | What to keep | What it can establish |
@@ -35,7 +37,7 @@ Keep the scientific motivation local. Send only the public mathematical relation
 
 Screen the hypothesis after formalization, the experiment before full execution and the evidence before selection. A short approval should point to a checkable result. For example, a comparison on identical forecast origins supports a matched design. A sensitivity proof alone cannot establish that match or a gain in forecast accuracy.
 
-Use the [review levels](reviewed.md#review-levels) to separate uncertainty about a mechanism from an invalid experiment. If a pooled gain might conceal losses for some groups, identify the groups in question and state how gains or losses in them would change the claim. Compute that contrast on saved predictions. Explain its effect at the next decision. Keep the agreed pooled metric. Record the qualification against this proposal and address it when choosing a winner. Discovery alone can turn a competing explanation into a queued proposal.
+Use the [review levels](reviewed.md#review-levels) to separate uncertainty about a mechanism from an invalid experiment. If a pooled gain might conceal losses for some groups, identify the groups in question and state how gains or losses in them would change the claim. Compute that contrast on saved predictions. Explain its effect at the next decision. Keep the agreed pooled metric. Record the qualification against this proposal and address it when choosing a winner. Discovery adds competing explanations to the pool. Prioritization promotes one to a proposal.
 
 For a challenge or demonstrated violation, give the strongest objection, its effect on the decision and the cheapest test that could settle it. Route the feedback to the source of the problem.
 

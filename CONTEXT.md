@@ -7,8 +7,10 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 | Search | A public mathematical query prompted by a local observation and a decision. A new query can retrieve previously unseen declarations. An exact replay reuses the saved response. |
 | Lead | A Lean declaration with its type, assumptions and retrieval source. Its relevance to a particular inference needs review. |
 | Opportunity | An unexplained contrast tied to a sourced observation and a possible test. It stays in the investigation until discovery promotes it or its evidence is withdrawn. |
+| Hypothesis | An explanation linked to an observation and a distinguishing prediction. The investigation keeps a pool of these, including alternatives set aside for later. |
+| Shortlist | An ordered subset of untested hypotheses. The agent promotes the first to a proposal and reuses the rest until evidence changes the choice or the list empties. |
 | Proposal | A candidate idea grounded in an observation, with a distinguishing prediction and a falsifier. |
-| Research dossier | The record for a single proposal, including its claim, checks, design, experiment reference, measurement, comments and decision history. An investigation owns the shared objective, observations and budget. |
+| Research dossier | The record for a single proposal, including its claim, checks, design, experiment reference, measurement, comments and decision history. An investigation owns the shared objective, observations, hypotheses and external constraints. |
 | Challenger comment | A reviewer’s observation tied to one dossier and stage. Its level determines the next action. Qualifying a claim limits what the evidence supports while preserving the original decision rule. |
 | Screen | A short evidence check before committing to a design, an experiment or a conclusion. A concern can reopen the affected work. |
 | Claim | A proposition over an explicit domain. A counterexample must satisfy the premises and violate the conclusion. |

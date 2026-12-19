@@ -16,6 +16,8 @@ make setup
 
 Both agents can use `./step search` after recording their plan and before submitting. By default a cache miss sends the public mathematical question to Lean Finder. Add `--offline` to the preparation command for frozen practice. Each trial starts with the same six saved responses. Its own `library/` preserves new responses, including empty results. Inspect `searches.jsonl` for attempts and errors separately from the six Python calls.
 
+Pass a plain question to `./step search` on stdin for one response, or a JSON array of strings for a batch. For batches, the wrapper runs each distinct question once in order, ignoring surrounding whitespace, and returns a list of records with `query`, `result` and `error`. Read each record for partial failures. Every attempted lookup has its own log entry and elapsed time.
+
 Record the Git commit, model settings and effort. Give each fresh agent just its printed directory and the instruction to read `brief.md`. A gets Z3 without the installed toolkit. B gets the toolkit and the [workflow instructions](tools.md) with the API reference. The worked solution, evaluator and confirmation data stay outside both workspaces. This harness runs trusted local code with the caller's privileges. File staging provides no OS sandbox.
 
 B's final program calls `run_reviewed` without confirmation. Each callback runs inside the same Python invocation. The runner records the submission's workflow journal and checks the nominated measurement against the submitted pair and both pooled errors during evaluation. Inspect tool use and internal work separately from the six-call budget.

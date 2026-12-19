@@ -48,7 +48,7 @@ class ReviewedGaugeTests(unittest.TestCase):
                 gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
                 self.assertIn("g01, g04", comment["impact"])
-                self.assertEqual(paused["remaining"], 4)
+                self.assertEqual(paused["callbacks"], 28)
                 self.assertEqual(paused["queue"], [])
                 ((key, opportunity),) = paused["opportunities"].items()
                 self.assertEqual(opportunity["observation"], "result_two")
@@ -112,14 +112,7 @@ class ReviewedGaugeTests(unittest.TestCase):
                 return dict(level=4, concern="Review the controls", refs=["measurement.value"])
             return screen(stage, view)
 
-        from leanresearch.reviewed import run_reviewed
-
-        def study(*args, **kwargs):
-            return run_reviewed(*args, **dict(kwargs, budget=48))
-
-        with tempfile.TemporaryDirectory() as root, patch.object(
-            gauge, "screen", revise
-        ), patch.object(gauge, "run_reviewed", study):
+        with tempfile.TemporaryDirectory() as root, patch.object(gauge, "screen", revise):
             result = gauge.run(Path(root) / "study.db", "repair", pause=True)
         self.assertEqual(result["status"], "paused", result["reason"])
         self.assertEqual(result["nomination"], "two")
