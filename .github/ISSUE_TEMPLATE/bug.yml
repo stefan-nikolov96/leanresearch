@@ -1,0 +1,23 @@
+name: Bug report
+description: Report incorrect behavior with a minimal reproduction.
+labels: [bug]
+body:
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction
+      description: Include the commit, Python version, command and smallest public input that triggers the problem. Remove tokens, local paths and private data.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and observed behavior
+      description: For a mathematical claim, include the assumptions and a failing example if available.
+    validations:
+      required: true
+  - type: textarea
+    id: check
+    attributes:
+      label: Regression check
+      description: What should pass after the fix?

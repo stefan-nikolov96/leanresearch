@@ -78,7 +78,7 @@ def _fetch(request, timeout):
     message = Request(
         API,
         data=json.dumps(request).encode(),
-        headers={"Content-Type": "application/json", "User-Agent": "leanresearch/0.1"},
+        headers={"Content-Type": "application/json", "User-Agent": "leanresearch"},
     )
     try:
         with urlopen(message, timeout=timeout) as response:

@@ -1,0 +1,14 @@
+# Research vocabulary
+
+leanresearch helps an agent decide which mathematical claim to test and whether the resulting model is worth using. One investigation may include several claims and experiments. The agent chooses the order.
+
+| Term | Meaning in this project |
+| --- | --- |
+| Lead | A Lean declaration with its type, assumptions and retrieval source. Its relevance to a particular inference needs review. |
+| Claim | A proposition over an explicit domain. A counterexample must satisfy the premises and violate the conclusion. |
+| Guarantee | A property established for the stated domain. For a solver result, the guarantee is limited to the encoding. |
+| Experiment | A comparison of rules and a baseline on matched observations. The choice is fixed on development data before inspecting holdout results. |
+| Evidence | The source, check or measurement behind a decision. A journal groups these records by run. |
+| Trial | One agent attempt under an assigned condition and budget. A replay executes its submitted program. It adds no independent agent observation. |
+
+In the gauge task, every agent chose a forecast with worst input sensitivity 1.4. Added measurement noise still made it lose to persistence. [The calibration results](benchmarks/gauge_calibration/README.md) show why a guarantee and a measured advantage need separate evidence.

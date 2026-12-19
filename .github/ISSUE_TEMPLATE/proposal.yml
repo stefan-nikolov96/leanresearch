@@ -1,0 +1,25 @@
+name: Proposal or research question
+description: Propose a change or an experiment with a clear decision.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem and decision
+      description: What is hard today? What decision would this change or experiment inform?
+    validations:
+      required: true
+  - type: textarea
+    id: approach
+    attributes:
+      label: Proposed approach
+      description: Describe the smallest useful change or test, its baseline, budget and alternatives.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: What evidence would support or rule out the proposal?
+    validations:
+      required: true
