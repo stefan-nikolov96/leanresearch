@@ -7,12 +7,15 @@ from functools import partial
 from hashlib import sha256
 import json
 from pathlib import Path
+from time import perf_counter
 from typing import Callable, Mapping
 
-from . import discovery, hypotheses, opportunities
+from . import challenger, discovery, hypotheses, opportunities
+from .criteria import evaluate_criteria, validate_criteria
 from .dossier import (
     acknowledge,
     answer_concerns,
+    assessment,
     comment,
     fields as _fields,
     new_dossier,
@@ -72,6 +75,8 @@ def _index(state):
 
 def _screen(state, stage):
     state.update(phase="screen", stage=stage)
+    if stage == "selection":
+        state.update(phase="audit", triggers=["nomination"])
     _active(state).pop("pilot", None)
     _active(state).pop("concern", None)
 
@@ -91,6 +96,7 @@ def _withdraw(state):
                 continue
             if dossier["status"] in ("queued", "completed"):
                 dossier.update(status="deferred", decision=f"Withdrawn observation {fact}")
+                dossier["assessment"]["eligible"] = False
                 invalid.append("result_" + name)
 
 
@@ -100,6 +106,7 @@ def _close(state, outcome, evidence):
         state["facts"]["result_" + state["active"]] = evidence
     else:
         _withdraw(state)
+        dossier["assessment"]["eligible"] = False
         dossier["decision"] = evidence
     for note in unresolved(dossier):
         if note.get("diagnostic_status") == "pending":
@@ -107,6 +114,8 @@ def _close(state, outcome, evidence):
     dossier["status"] = outcome
     state.pop("recheck", None)
     state.pop("blind_step", None)
+    state.pop("triggers", None)
+    state["pending_audits"] = []
     state.update(active=None, stage=None, phase="prioritize")
 
 
@@ -190,18 +199,32 @@ def _accept(state, view, response, tools):
     dossier = _active(state)
     stage = state["stage"]
     if stage == "selection":
-        answer_concerns(dossier, view, response.get("responses"))
+        answer_concerns(dossier, view, response.get("responses", []))
+        dossier["selection_review"] = response
         _freeze(state, state["active"], dossier["selection_reason"])
     elif stage == "evidence":
+        score = dossier["measurement"]
+        checks = evaluate_criteria(view["objective"].get("criteria", []), score)
+        dossier["assessment"] = dict(
+            valid=True,
+            prediction=response["prediction"],
+            eligible=score["meets_rule"] and all(c["passed"] for c in checks),
+            criteria=checks,
+        )
+        dossier["evidence"] = {key: response[key] for key in ("check", "refs")}
         if not _schedule_diagnostic(state, stage, tools):
             _close(state, "completed", dossier["measurement"])
     else:
+        if stage == "hypothesis" and "family" in dossier["formalization"]:
+            family = dossier["formalization"]["family"]
+            if family not in state["reviewed_families"]:
+                state["reviewed_families"].append(family)
         dossier.pop("pilot", None)
         dossier.pop("concern", None)
         state.update(phase=_AFTER_PASS[stage], stage=None)
 
 
-def _review(state, view, response, step, tools, audit_due):
+def _review(state, view, response, step, tools, run_id):
     level = review_level(view, response)
     stage = state["stage"]
     dossier = _active(state)
@@ -221,7 +244,20 @@ def _review(state, view, response, step, tools, audit_due):
             state["phase"] = "pilot"
         return override
 
-    state.pop("blind_step", None)
+    # A reply to an audit objection is reviewed against the same blind packet.
+    if level < 4:
+        state.pop("blind_step", None)
+    state.pop("triggers", None)
+    if state["phase"] == "audit":
+        pending = state["pending_audits"]
+        if level >= 4 and stage not in pending:
+            pending.append(stage)
+        if level < 4:
+            if stage in pending:
+                pending.remove(stage)
+            for note in dossier["comments"]:
+                if note["stage"] == stage and note["status"] == "answered":
+                    note["status"] = "resolved"
     if stage == "selection" and level == 3:
         _require(
             not any(
@@ -232,13 +268,17 @@ def _review(state, view, response, step, tools, audit_due):
         )
     comment(dossier, stage, step, level, response)
     if level >= 4:
+        if level == 5 and stage in ("experiment", "evidence"):
+            dossier["assessment"] = assessment(valid=False)
         dossier["concern"] = response["concern"]
         state["phase"] = "argue"
     elif stage == "selection" and level == 3:
         if not _schedule_diagnostic(state, stage, tools):
             _screen(state, "selection")
-    elif stage != "selection" and state["phase"] == "screen" and audit_due(step):
-        state.update(phase="audit", blind_step=step)
+    elif state["phase"] == "screen" and (
+        reasons := challenger.triggers(state, view, response, run_id, step)
+    ):
+        state.update(phase="audit", blind_step=step, triggers=reasons)
     else:
         if stage == "selection" and level == 2:
             dossier["comments"][-1]["status"] = "qualified"
@@ -246,7 +286,7 @@ def _review(state, view, response, step, tools, audit_due):
     return override
 
 
-def _repair(state, view, response, tools):
+def _repair(state, view, response):
     _fields(response, "objection", "impact", "test", "route")
     route = response["route"]
     dossier = _active(state)
@@ -255,14 +295,16 @@ def _repair(state, view, response, tools):
         _require(objection["level"] == 4 and not _override(view), "A violation requires repair")
         _fields(response, "reason")
         validate_pass(view, response.get("refs"))
-        objection.update(status="resolved", answer=response)
-        _accept(state, view, response, tools)
+        objection.update(status="answered", answer=response)
+        reasons = ["nomination", "recheck"] if state["stage"] == "selection" else ["recheck"]
+        state.update(phase="audit", triggers=reasons)
     elif route in ("reject", "discover", "defer"):
         _close(state, "deferred" if route == "defer" else "rejected", response)
         if route == "discover":
             state.update(phase=route, feedback=response)
     else:
         repair(dossier, route, response)
+        state.pop("blind_step", None)
         _withdraw(state)
         state.update(stage=None, phase=route)
 
@@ -405,17 +447,14 @@ def _prioritize(state, view, response, step):
         _require(_text(nomination), "Select a proposal ID")
         dossier = state["dossiers"].get(nomination)
         _require(
-            dossier and dossier["status"] == "completed" and dossier["measurement"]["meets_rule"],
-            "Only a screened experiment meeting the original rule can be nominated",
+            dossier and dossier["status"] == "completed" and dossier["assessment"]["eligible"],
+            "Only an eligible experiment meeting all precommitted criteria can be nominated",
         )
         dossier["steps"].append(step)
         dossier["selection_reason"] = response["reason"]
-        if unresolved(dossier):
-            # Confirmation reads nomination directly. Keep it empty until review succeeds.
-            state["active"] = nomination
-            _screen(state, "selection")
-        else:
-            _freeze(state, nomination, response["reason"])
+        # Confirmation reads nomination directly. Keep it empty until review succeeds.
+        state["active"] = nomination
+        _screen(state, "selection")
     elif name == "discover":
         state["phase"] = "discover"
     else:
@@ -424,15 +463,18 @@ def _prioritize(state, view, response, step):
             dossier and dossier["status"] == "queued",
             "Select a pending proposal, discover or finish",
         )
+        challenger.validate_submission(dossier["proposal"])
         dossier["status"] = "active"
         dossier["steps"].append(step)
         state.update(active=name, phase="formalize")
 
 
-def _advance(state, view, response, step, tools, audit_due):
+def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = _active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
+    if phase in ("reconnaissance", "formalize", "design", "measure", "argue"):
+        challenger.validate_submission(response)
     if phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
         _require(
@@ -470,9 +512,9 @@ def _advance(state, view, response, step, tools, audit_due):
         _screen(state, "hypothesis")
     elif phase in ("screen", "audit"):
         opportunities.record(state, response, step)
-        return _review(state, view, response, step, tools, audit_due)
+        return _review(state, view, response, step, tools, run_id)
     elif phase == "argue":
-        _repair(state, view, response, tools)
+        _repair(state, view, response)
     elif phase == "pilot":
         _require(response, "Expected pilot evidence")
         work["pilot"] = response
@@ -568,6 +610,16 @@ def _view(state, entries):
     )
     if "experiment_step" in view:
         view["result"] = entries[view["experiment_step"]]["data"]["result"]
+    if state["stage"] == "selection":
+        view.update(
+            alternatives=challenger.alternatives(state),
+            criteria=dossier["assessment"]["criteria"],
+            evidence=dossier["evidence"],
+        )
+    if phase == "audit":
+        # The independent reviewer gets the evidence, not the policy's recommendation.
+        view.pop("selection_reason", None)
+        view.pop("leads")
     if phase == "diagnostic":
         view["comment"] = _pending_diagnostic(state)
     return view
@@ -580,10 +632,10 @@ def run_reviewed(
     objective: dict,
     policy: Callable[[str, dict], dict],
     screen: Callable[[str, dict], dict],
+    audit: Callable[[str, dict], dict],
     tools: Mapping[str, Callable],
     search_online: bool = True,
     confirm: Callable[[dict], dict] | None = None,
-    audit: Callable[[str, dict], dict] | None = None,
     audit_rate: float = 0.1,
     pause: bool = False,
     resume: bool = False,
@@ -593,6 +645,8 @@ def run_reviewed(
     The policy handles reconnaissance, discovery, prioritization, formalization, design
     and (only on challenge) argumentation. A discover request can query Lean Finder.
     Set search_online=False for local snapshots or supply a trusted search(query) tool.
+    Supply a distinct audit callback that runs in a fresh context. The sampling
+    rate applies only to routine screens. Every nomination needs an audit.
     Reviewers receive a stage and a projected view. Experiment and verification
     take keyword inputs. Other tools receive
     the current dossier view. See docs/reviewed.md for the contracts and recovery boundaries.
@@ -601,6 +655,7 @@ def run_reviewed(
     _require(_text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path")
     _require(isinstance(objective, dict), "Supply the objective")
     _fields(objective, "question", "metric", "baseline", "success", "constraints")
+    validate_criteria(objective.get("criteria", []))
     _require(type(search_online) is bool, "Expected a boolean search_online")
     tools = dict(tools)
     _require(
@@ -610,17 +665,19 @@ def run_reviewed(
         "Register experiment and measure, optionally search, verification, pilot and diagnostic",
     )
     _require(
-        all(callable(f) for f in (policy, screen, *tools.values()))
-        and all(f is None or callable(f) for f in (audit, confirm)),
+        all(callable(f) for f in (policy, screen, audit, *tools.values()))
+        and (confirm is None or callable(confirm)),
         "Invalid callback",
     )
+    _require(audit not in (policy, screen), "Supply an independent audit callback")
     _require(type(audit_rate) in (float, int) and 0 <= audit_rate <= 1, "Invalid audit rate")
     spec = dict(
         objective=json.loads(_evidence_json(objective)),
         tools=sorted(tools),
         search_online=search_online,
         dossiers=True,
-        audit_rate=audit_rate if audit is not None else None,
+        independent_selection=True,
+        audit_rate=audit_rate,
         confirm=confirm is not None,
     )
     journal = Journal(database)
@@ -656,11 +713,6 @@ def run_reviewed(
             return tools[phase](view)
         return policy(phase, view)
 
-    def audit_due(step):
-        # The same run and turn draw the same sample after a crash.
-        draw = int.from_bytes(sha256(f"{run_id}/{step}".encode()).digest()[:8], "big")
-        return audit is not None and draw < audit_rate * 2**64
-
     def advance(phase, snapshot):
         if not entries:
             append("research", spec["objective"]["question"], spec)
@@ -678,6 +730,8 @@ def run_reviewed(
             request["inputs"] = view["design"]["inputs"]
         elif phase == "verification":
             request["inputs"] = view["formalization"]["verification"]
+        elif phase == "audit":
+            request.update(triggers=state["triggers"], screen_step=state.get("blind_step"))
         # The checkpoint already fixes the phase and its inputs. Recover a committed
         # response if the process stopped between the journal write and the next node.
         saved = len(entries) > step
@@ -690,7 +744,10 @@ def run_reviewed(
             )
         else:
             _require(len(entries) == step, "Missing review evidence")
+            started = perf_counter()
             data = {**request, **_attempt(lambda: call(phase, deepcopy(view)))}
+            if phase == "audit":
+                data["elapsed_ms"] = (perf_counter() - started) * 1000
         state["callbacks"] = step
         if name:
             _active(state)["steps"].append(step)
@@ -710,9 +767,13 @@ def run_reviewed(
                 state.update(phase="freeze", status="failed", reason=data["error"])
         else:
             try:
-                override = _advance(state, view, data["result"], step, tools, audit_due)
+                override = _advance(state, view, data["result"], step, tools, run_id)
                 if override is not None:
                     data = {**data, "override": override}
+                if phase in ("screen", "audit") and view["stage"] in ("evidence", "selection"):
+                    outcome = state["dossiers"][name]["assessment"]
+                    if outcome["valid"] is not None:
+                        data = {**data, "assessment": outcome}
             except ValueError as exc:
                 state.update(phase="freeze", status="failed", reason=f"{phase}: {exc}")
         if saved:
@@ -742,6 +803,8 @@ def run_reviewed(
         stage=None,
         active=None,
         dossiers={},
+        reviewed_families=[],
+        pending_audits=[],
         opportunities={},
         hypotheses={},
         shortlist=[],
@@ -765,6 +828,7 @@ def run_reviewed(
     )
     # Preserve the public queue and outcome views for callers of the reviewed runner.
     result.update(_index(result))
+    result["audit_summary"] = challenger.audit_summary(entries)
     result["trials"] = {k: result["dossiers"][k]["experiment_step"] for k in result["completed"]}
     result["work"] = _active(result) if result["active"] else {}
     return result

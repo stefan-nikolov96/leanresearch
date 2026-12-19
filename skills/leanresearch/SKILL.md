@@ -67,14 +67,16 @@ Use identical examples and forecast origins. Choose parameters on development da
 
 ## Challenge the decision at hand
 
-Start with the strongest reason the next decision might be wrong. Cite the evidence on both sides. A valid negative result can pass review. An unusual approach can earn an experiment without a prior record of success.
+Start with the strongest reason the next decision might be wrong. Cite the evidence on both sides and describe the comparison even when approving. An unusual approach can earn an experiment without a prior record of success.
+
+Record experiment validity, support for the prediction (supported, refuted or unresolved) and eligibility separately. Keep valid negative results. A failed or missing mandatory measurement rules out nomination. A refuted prediction limits what you can claim even when the candidate meets the decision rule.
 
 | Review | Question | Usual levels |
 | --- | --- | --- |
 | Hypothesis | What distinguishes this mechanism from an established alternative? Is the claim faithful to the observation? | 0–2 |
 | Experiment | Will the proposed implementation distinguish them? Consider model family, complexity, transformations, timing, controls and error cases where relevant. | 0–3 |
 | Evidence | Does the primary result answer the original question? Which predictions failed even if that metric improved? | 0–3 |
-| Selection, only for a proposed winner with open concerns | Which claims survive the evidence and which need narrower wording? Could any objection reverse the decision? | 0–4 |
+| Selection, for every nominee | How does the nominee compare with its strongest completed rival? What evidence weighs against it? Which claims survive? | 0–4 |
 
 Use the lightest action justified by the evidence. Escalate a concrete defect at any stage. Never target a challenge rate.
 
@@ -85,7 +87,9 @@ Use the lightest action justified by the evidence. Escalate a concrete defect at
 - **4 Challenge** — Pause. Explain what could change the decision and the cheapest decisive test. Cite an answer or reopen only the affected work.
 - **5 Block** — Cite a demonstrated violation. Repair and repeat the affected check, defer or reject this proposal. Avoid generalizing to its family.
 
-If the next decision genuinely requires missing evidence, request one bounded pilot with `INCONCLUSIVE`. Recheck with the pilot or defer. Give any sampled auditor fresh context without the current reviewer’s decision. The [reviewed runner](../../docs/reviewed.md) defines the response fields.
+If the next decision genuinely requires missing evidence, request one bounded pilot with `INCONCLUSIVE`. Recheck with the pilot or defer.
+
+In the [reviewed runner](../../docs/reviewed.md#independent-audits), declare new families and consequential changes. Use a separate auditor in fresh context for these changes, sampled screens, answers to challenges and every nomination. Withhold the current verdict and the nomination rationale. Keep reviewer hints out of experiment code and designs.
 
 ## Decision
 

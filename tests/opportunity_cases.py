@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import IDEA, OBJECTIVE, approve, measure, policy, REFS
+from tests.reviewed_cases import IDEA, OBJECTIVE, approve, audit, comparison, measure, policy
 
 
 CONTRAST = dict(
@@ -31,13 +31,15 @@ class OpportunityTests(unittest.TestCase):
         self.db = Path(tmp.name) / "study.db"
         self.trial = Mock(return_value={"error": 2})
 
-    def run_study(self, decide, name="run", screen=approve, **options):
+    def run_study(self, decide, name="run", screen=approve, audit=audit, audit_rate=0, **options):
         return run_reviewed(
             self.db,
             name,
             objective=OBJECTIVE,
             policy=decide,
             screen=screen,
+            audit=audit,
+            audit_rate=audit_rate,
             tools={"experiment": self.trial, "measure": measure},
             **options,
         )
@@ -148,12 +150,15 @@ class OpportunityTests(unittest.TestCase):
         def screen(stage, view):
             if stage == "evidence" and "feedback" not in view:
                 return dict(
+                    comparison(stage, view),
                     level=2,
-                    refs=REFS[stage],
                     claim="Stable",
                     concern="Timing",
                     opportunities=[dict(CONTRAST, observation="result_reverse")],
                 )
+            return approve(stage, view)
+
+        def block(stage, view):
             if stage == "selection":
                 return dict(level=5, refs=["measurement.value"], concern="Wrong denominator")
             return approve(stage, view)
@@ -167,7 +172,7 @@ class OpportunityTests(unittest.TestCase):
                 return dict(next="finish", reason="Revised score lacks support")
             return policy(phase, view)
 
-        result = self.run_study(decide, screen=screen)
+        result = self.run_study(decide, screen=screen, audit=block)
         self.assertEqual(result["status"], "retained")
         self.assertIn("result_reverse", result["facts"])
         self.assertEqual(result["opportunities"]["gap"]["status"], "withdrawn")

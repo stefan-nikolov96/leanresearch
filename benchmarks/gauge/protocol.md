@@ -9,7 +9,7 @@ Does the reviewed workflow help the same agent produce a defensible result withi
 
 Use the same [question](task.md), [evidence requirements](evidence.md), model settings and effort. Start a fresh context and directory for each participant. Alternate A/B and B/A order across blocks. Close the whole block before opening evaluation data. Record model settings, Git revision, installation, available telemetry and deviations. This public task exercises the measurement procedure. For comparative claims use repeated blocks across independent tasks with unseen evaluation data.
 
-B must run the workflow in its final program. Its submitted pair and both pooled MAEs must match the nominated dossier's measurement after hypothesis, experiment and evidence screens. The runner captures this journal separately. Inspect actual tool use, the scientific adequacy of the reviews and the supporting evidence separately. A recorded screen alone says little about its quality.
+B must run the workflow in its final program. Its submitted pair and both pooled MAEs must match a valid, eligible measurement after hypothesis, experiment and evidence screens. The separate challenger must approve the nomination before the freeze, considering the strongest completed rival, counterevidence and scope. The runner captures this journal separately. Inspect actual tool use, independence and scientific adequacy of the reviews separately. Journal checks alone cannot establish review quality.
 
 ## Measures fixed before submissions
 

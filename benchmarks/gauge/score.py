@@ -3,6 +3,7 @@ from fractions import Fraction
 from hashlib import sha256
 from itertools import chain
 import json
+from math import isfinite
 
 from .oracle import (
     BASE,
@@ -89,8 +90,89 @@ def checks(answer, dev, snapshots=()):
     return result
 
 
+def _approved(data):
+    review = data.get("result")
+    if not isinstance(review, dict) or data.get("error") or data.get("override"):
+        return False
+    level = review.get("level")
+    if "verdict" in review:
+        if review["verdict"] != "PASS" or "level" in review:
+            return False
+        level = 0
+    fields = ["check"]
+    refs = review.get("refs")
+    if (
+        not isinstance(refs, list)
+        or not refs
+        or not all(isinstance(r, str) and r.strip() for r in refs)
+    ):
+        return False
+    if data["stage"] == "selection":
+        fields.extend(("counterevidence", "scope"))
+        rival = review.get("rival")
+        if rival is not None and (
+            not isinstance(rival, str)
+            or not rival.strip()
+            or rival == data["proposal"]
+            or not any(r.startswith(f"alternatives.{rival}.measurement.") for r in refs)
+        ):
+            return False
+    limit = 2 if data["stage"] in ("hypothesis", "selection") else 3
+    return (
+        type(level) is int
+        and 0 <= level <= limit
+        and all(isinstance(review.get(k), str) and review[k].strip() for k in fields)
+    )
+
+
+def _passed(rule, check, measurement):
+    """Recompute a declared comparison from the submission's own measurement."""
+    if not isinstance(rule, dict) or not isinstance(check, dict):
+        return False
+    field, op, threshold = rule.get("field"), rule.get("op"), rule.get("threshold")
+    if not isinstance(field, str) or not isinstance(op, str):
+        return False
+    value = measurement
+    for key in field.split("."):
+        if not key.strip() or not isinstance(value, dict):
+            return False
+        value = value.get(key)
+    for number in (value, threshold, check.get("actual"), check.get("threshold")):
+        if type(number) is not int and (type(number) is not float or not isfinite(number)):
+            return False
+    if check.get("passed") is not True or check != dict(rule, actual=value, passed=True):
+        return False
+    return {
+        "==": value == threshold,
+        "<=": value <= threshold,
+        ">=": value >= threshold,
+        "<": value < threshold,
+        ">": value > threshold,
+    }.get(op, False)
+
+
+def _eligible(evidence, approval, objective, measurement):
+    assessment = evidence.get("assessment")
+    if not isinstance(assessment, dict) or assessment != approval.get("assessment"):
+        return False
+    if not isinstance(objective, dict):
+        return False
+    rules = objective.get("criteria", [])
+    checks = assessment.get("criteria")
+    return (
+        assessment.get("valid") is True
+        and assessment.get("eligible") is True
+        and assessment.get("prediction") in ("supported", "refuted", "unresolved")
+        and assessment["prediction"] == evidence["result"].get("prediction")
+        and isinstance(rules, list)
+        and isinstance(checks, list)
+        and len(rules) == len(checks)
+        and all(_passed(r, c, measurement) for r, c in zip(rules, checks))
+    )
+
+
 def reviewed_choice(entries, answer):
-    """Match the submitted forecast to the last reviewed measurement of the nominee."""
+    """Bind the submitted forecast to the last measurement and independent approval."""
     if (
         not isinstance(entries, list)
         or not entries
@@ -101,22 +183,52 @@ def reviewed_choice(entries, answer):
         return False
     selection = entries[-1]["data"]
     nominee = selection.get("nomination")
-    if not nominee or selection.get("status") != "unconfirmed":
+    if not isinstance(nominee, str) or not nominee or selection.get("status") != "unconfirmed":
         return False
-    stages = set()
+    approval = entries[-2]["data"]
+    if (
+        entries[-2].get("kind") != "audit"
+        or approval.get("stage") != "selection"
+        or approval.get("proposal") != nominee
+        or approval.get("next") != "freeze"
+        or not isinstance(approval.get("triggers"), list)
+        or "nomination" not in approval["triggers"]
+        or not _approved(approval)
+    ):
+        return False
+    reviews = {}
+    ran = False
     measurement = None
     for event in entries:
         data = event["data"]
-        if data.get("proposal") != nominee or data.get("error"):
+        if data.get("proposal") != nominee:
             continue
-        if event.get("kind") == "screen":
-            stages.add(data.get("stage"))
-        if event.get("kind") == "measure":
+        kind, stage = event.get("kind"), data.get("stage")
+        if kind in ("screen", "audit") and stage in ("hypothesis", "experiment", "evidence"):
+            # A requested audit or recheck supplies the effective decision after its screen.
+            if kind == "audit" and stage not in reviews:
+                return False
+            reviews[stage] = data
+        elif kind in ("formalize", "design"):
+            ran = False
+            reviews.pop("hypothesis" if kind == "formalize" else "experiment", None)
+        elif kind == "experiment":
+            for gate, target in (("hypothesis", "design"), ("experiment", "experiment")):
+                if reviews.get(gate, {}).get("next") != target or not _approved(reviews[gate]):
+                    return False
+            ran = not data.get("error")
+            measurement = None
+        elif kind == "measure":
+            if not ran or data.get("error"):
+                return False
             measurement = data.get("result")
-            stages.discard("evidence")  # A rescore needs its own review.
-    if not {"hypothesis", "experiment", "evidence"} <= stages:
+            reviews.pop("evidence", None)  # A rescore needs its own review.
+    evidence = reviews.get("evidence")
+    if not ran or not evidence or not _approved(evidence):
         return False
     if not isinstance(measurement, dict) or measurement.get("meets_rule") is not True:
+        return False
+    if not _eligible(evidence, approval, entries[0]["data"].get("objective"), measurement):
         return False
     for key in ("p", "q"):
         if type(measurement.get(key)) is not int or measurement[key] != answer.get(key):

@@ -35,7 +35,9 @@ Keep the scientific motivation local. Send only the public mathematical relation
 
 ## When to reopen work
 
-Screen the hypothesis after formalization, the experiment before full execution and the evidence before selection. A short approval should point to a checkable result. For example, a comparison on identical forecast origins supports a matched design. A sensitivity proof alone cannot establish that match or a gain in forecast accuracy.
+Screen the hypothesis after formalization, the experiment before full execution and the evidence before selection. Cite both sides and say what you checked. For example, a comparison on identical forecast origins supports a matched design. A sensitivity proof alone cannot establish that match or a gain in forecast accuracy.
+
+Record [three judgments](reviewed.md#reading-an-assessment) separately. Was the experiment valid? Did it support the prediction? Did the result qualify for nomination? A loss in one group refutes a prediction of universal improvement even when the pooled score improves. Narrow the claim. If the original rule required gains in every group, the candidate is ineligible.
 
 Use the [review levels](reviewed.md#review-levels) to separate uncertainty about a mechanism from an invalid experiment. If a pooled gain might conceal losses for some groups, identify the groups in question and state how gains or losses in them would change the claim. Compute that contrast on saved predictions. Explain its effect at the next decision. Keep the agreed pooled metric. Record the qualification against this proposal and address it when choosing a winner. Discovery adds competing explanations to the pool. Prioritization promotes one to a proposal.
 
@@ -49,11 +51,13 @@ For a challenge or demonstrated violation, give the strongest objection, its eff
 | The scorer averages series instead of pooling eligible observations | Recompute the metric from saved predictions if they remain valid. |
 | Bias falls but the agreed absolute error increases | Record a valid negative result. Keep the original acceptance rule. |
 
-Use `INCONCLUSIVE` for a specific unresolved uncertainty. Set a small pilot budget and name the outcome that would change the verdict before running it. Defer if the pilot cannot settle the issue. For sampled audits, give an independent reviewer the same evidence without the initial verdict. Retain both judgments, disagreements and review costs.
+Use `INCONCLUSIVE` for a specific unresolved uncertainty. Set a small pilot budget and name the outcome that would change the verdict before running it. Defer if the pilot cannot settle the issue.
+
+Give an [independent auditor](reviewed.md#independent-audits) fresh context for consequential changes, a sample of routine advances and answers to challenges. Withhold the current screen's verdict. Retain both judgments, disagreements and review costs.
 
 ## Close the investigation
 
-Freeze one eligible nomination or retain the incumbent. Evaluate the frozen choice once on independent data. A change to the metric or model after seeing results starts a new question. Treat previously inspected results as exploratory and use fresh data for confirmation.
+Have the auditor review every nomination, even when all comments are settled. Compare the strongest completed alternative, identify counterevidence and state the surviving claim. Freeze one approved nomination or retain the incumbent. Evaluate the frozen choice once on independent data. A change to the metric or model after seeing results starts a new question. Treat previously inspected results as exploratory and use fresh data for confirmation.
 
 Keep journals and scratch data in `.leanresearch/`. If a finding needs follow-up, search GitHub Issues and add the smallest reproducible example, relevant commit and next test to the appropriate thread. Review exported evidence for private data first.
 

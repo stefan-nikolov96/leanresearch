@@ -3,7 +3,9 @@
 Use [run_reviewed](../src/leanresearch/reviewed.py) when a proposal needs to earn an
 experiment and the measured result needs to earn a decision. The workflow
 records each callback in a journal and uses local SQLite checkpoints to
-recover interrupted runs.
+recover interrupted runs. Each review before nomination starts with a
+screen and may need an independent audit. Every nomination goes directly
+to the auditor.
 
 ```mermaid
 flowchart TD
@@ -14,22 +16,21 @@ flowchart TD
     D -->|Pool of hypotheses| Q
     Q -->|Explore an open opportunity| D
     Q -->|Promote shortlist head| F[Formalize and check]
-    F --> H{Hypothesis screen}
+    F --> H{Hypothesis review}
     H -->|Pass| P[Design experiment]
-    P --> X{Experiment screen}
+    P --> X{Experiment review}
     X -->|Pass| E[Execute and measure]
-    E --> R{Evidence screen}
+    E --> R{Evidence review}
     E -->|Requested breakdown| B[Diagnostic on saved results]
     B --> R
     R -->|Pass| Q
     R -->|Specific concern| M[Diagnostic on saved results]
     M --> Q
     H & X & R -->|Challenge or block| A[Explain objection and route repair]
-    H & X & R -->|Uncertain| T[One pilot then rescreen or defer]
-    Q -->|Eligible nominee with open concerns| N{Selection review}
-    N -->|Addressed| S[Freeze one candidate]
-    N -->|Challenge| A
-    Q -->|Eligible nominee without open concerns| S
+    H & X & R -->|Uncertain| T[One pilot then review again or defer]
+    Q -->|Eligible nominee| N{Independent selection audit}
+    N -->|Approved| S[Freeze one candidate]
+    N -->|Challenge or block| A
     Q -->|No nomination| K[Retain incumbent]
     S --> C[Independent confirmation]
 ```
@@ -59,26 +60,28 @@ triangle inequality. Two forecasts pass verification and run on identical
 windows. The rule using both changes wins on pooled development MAE.
 A challenger requests a per-gauge breakdown. The diagnostic reuses the saved
 errors and finds regressions on `g01` and `g04`. Prioritization records that
-testing why these gauges differ requires fresh traces. At selection the reviewer
-limits the conclusion to pooled MAE. The original decision rule still holds.
+testing why these gauges differ requires fresh traces. At selection the auditor
+checks full coverage, recomputes pooled MAE from per-gauge errors and compares
+the winner with the one-change rule. The conclusion covers pooled MAE only.
 
 The runner freezes the candidate before opening the public practice holdout.
-Expect eight screens including selection, one argument, one diagnostic and two
-experiments. The journal records 28 callbacks including the diagnostic and
-conditional review. This deterministic exercise checks routing on known data.
+Expect seven screens, two family audits, one selection audit, one argument,
+one diagnostic and two experiments. The journal records 30 callbacks.
+This deterministic exercise checks routing on known data.
 
 ## Read a research dossier
 
 Each proposal has one record in `result["dossiers"][proposal_id]`. The example
 prints the full state as JSON. For the selected proposal inspect
-`dossiers.two.comments` and `dossiers.two.diagnostics`. A comment ID is the
+`dossiers.two.assessment`, `dossiers.two.comments`, `dossiers.two.diagnostics`
+and `dossiers.two.selection_review`. A comment ID is the
 one-based callback step in this run. The matching item in the exported journal
 has the same index because the study specification occupies index zero.
 
 | Scope | Stored information |
 | --- | --- |
 | Investigation | Objective, sourced facts, opportunities, interpretations, leads, hypothesis pool, shortlist, active proposal ID, callback count and final decision |
-| Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, comments, diagnostic observations and journal step references as available |
+| Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, assessment, comments, diagnostic observations and journal step references as available |
 | Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, selection and independent confirmation |
 
 The queue and outcome maps are views over dossier status. The result still
@@ -112,6 +115,19 @@ covers the scientific judgment behind these fields.
 
 ### Policy
 
+The optional `objective["criteria"]` list fixes mandatory numeric conditions
+before the run. For example, require a yield gain at three or more sites
+in addition to the primary pooled gain.
+
+```json
+[{"field": "sites.improved", "op": ">=", "threshold": 3}]
+```
+
+Each `field` is a dotted path through dictionaries returned by the trusted
+`measure` tool. Use `>=`, `>`, `<=`, `<` or `==` with a finite JSON number.
+The runner rejects malformed criteria. Missing or nonnumeric observations
+fail the comparison, including booleans and numeric strings.
+
 Implement `policy(phase, view)`. The view always includes `objective`, `facts`
 and `callbacks`, the number of completed workflow callbacks.
 
@@ -128,6 +144,8 @@ The initial discovery view excludes interpretations. For genuine independence,
 start a fresh context with only that view. Routes back to discovery can carry
 explicit repair feedback. Prioritization sees `interpretations`, `queue`,
 `leads`, `completed`, `rejected`, `deferred` and concise `dossiers` summaries.
+`completed` maps IDs to raw measurements. To nominate a completed proposal,
+check `view["dossiers"][proposal_id]["assessment"]["eligible"]`.
 Other research stages see the active dossier flattened into the view, with
 visible `comments` and `diagnostics`. Raw trial output is loaded by its journal
 step. Each reviewed measurement becomes a fact named `result_<id>`.
@@ -299,7 +317,8 @@ of reach of every search callback.
 
 ## Review levels
 
-Implement `screen(stage, view)`. Return one integer `level` and dotted `refs`.
+Implement both `screen(stage, view)` and `audit(stage, view)`.
+Return one integer `level` and dotted `refs`.
 Use the lightest action justified by the evidence. Typical reviews use levels
 0–2 for hypotheses, 0–3 for experiments and evidence, and 0–4 at selection.
 A concrete objection or demonstrated violation can interrupt any stage.
@@ -313,8 +332,10 @@ A concrete objection or demonstrated violation can interrupt any stage.
 | 4 Challenge | `concern` | Pause for a targeted argument. Evidence may answer the objection. |
 | 5 Block | `concern` | Require repair, deferral or rejection for a demonstrated violation. |
 
-For levels 0–3 cite evidence on both sides of the comparison. A level 4 or 5
-needs a specific reference supporting the objection. The runner checks that
+For levels 0–3, cite both sides and describe the concrete comparison in a
+nonempty `check` string. At the evidence stage also classify the proposal's
+`prediction` as `supported`, `refuted` or `unresolved`. A level 4 or 5 needs
+a specific reference supporting the objection. The runner checks that
 references resolve. The reviewer judges scientific relevance.
 
 | Stage | Example references |
@@ -326,15 +347,68 @@ references resolve. The reviewer judges scientific relevance.
 
 Cite the motivating fact and use `formalization.claim` for empirical hypotheses.
 A design may cite `design.protocol` and evidence may cite `objective.success`.
-A valid negative score belongs in the brief and cannot win. A refuted required
-guarantee or changed baseline or metric blocks advancement. An unknown required
-check remains inconclusive. The journal preserves any override.
+A refuted required guarantee or a measurement with a changed baseline or
+metric blocks advancement. An unknown required check remains inconclusive.
+The journal preserves any override.
 
-Existing `verdict` responses still work. `PASS` corresponds to level 0 and
-`CHALLENGE` to level 4. Supply either `level` or `verdict`. When a decision
+You can replace `"level": 0` with `"verdict": "PASS"` or `"level": 4` with
+`"verdict": "CHALLENGE"`. Keep the other fields for that level. When a decision
 requires missing evidence, `{"verdict":"INCONCLUSIVE","concern":"..."}`
 requests a bounded pilot. The same reviewer can reconsider once and must cite
 `pilot.<field>` to advance. No pilot or continued uncertainty means deferral.
+
+### Independent audits
+
+Pass an `audit` callback distinct from both `screen` and `policy`. The host
+must give it a fresh context. Keep reviewer hints out of experiment code
+and designs. The runner rejects structured reviewer metadata, but cannot
+isolate shared memory or detect instructions hidden in prose.
+
+The auditor sees earlier evidence without the current screen's verdict or
+comment. These conditions trigger an audit of an advancing screen.
+
+- Set the optional `family` in `formalize` to a stable string to audit the first advancing hypothesis in each family.
+- A `design.control` different from `objective.baseline` triggers an experiment audit.
+- Declare other material changes in `review_triggers` on a `formalize`, `design`, `measure` or `screen` response. Use a list drawn from `new_family`, `methodology`, `transformation`, `control`, `measurement`, `isolation` and `extrapolation`.
+
+The runner samples other advancing screens at `audit_rate` (default 0.1).
+Run ID and callback number fix the sample across restarts. Setting the rate
+to zero disables only sampling. Audits follow the same review levels and
+repair routes as screens. Journal entries of kind `audit` record
+`data.triggers` and `data.elapsed_ms` for tracking reviewer workload.
+`data.screen_step` links to the preceding screen where applicable.
+If an audit challenges a stage, a repair must pass another audit at that
+stage even when the revised submission no longer carries the trigger.
+
+Use `result["audit_summary"]` to compare reviewer overhead and interventions
+across runs. It reports committed calls, elapsed milliseconds, counts by
+trigger, challenges routed to argument and changes to a screen's prediction
+classification. One call can have several triggers. Inspect the linked
+reviews to tell whether a disagreement improved the decision.
+
+### Reading an assessment
+
+The final evidence review and the selection audit record `data.assessment`
+in the journal. For example, yield improved at three of four sites. The pooled
+gain met the decision rule but the proposal predicted gains at every site.
+
+```json
+{
+  "valid": true, "prediction": "refuted", "eligible": true,
+  "criteria": [
+    {"field": "sites.improved", "op": ">=", "threshold": 3, "actual": 3, "passed": true}
+  ]
+}
+```
+
+Validity starts as `null`. It becomes `true` on accepted evidence or `false`
+on a demonstrated design or measurement violation. A repair clears the old
+assessment until the replacement evidence has been reviewed.
+
+Eligibility requires a valid experiment, a true `measurement.meets_rule`
+and a pass on every fixed criterion. Two improved sites would make this result ineligible even
+with a higher pooled gain. Keep valid negative results for future decisions.
+A refuted prediction limits the claim even when the candidate remains eligible.
 
 ### Diagnostics and selection
 
@@ -345,6 +419,7 @@ the original design.
 {
   "level": 3,
   "refs": ["formalization.claim", "design.inputs"],
+  "check": "Both arms cover the same four sites and retain site IDs for paired comparisons.",
   "claim": "The treatment improves yield at every site.",
   "concern": "Large gains at one site could hide losses elsewhere.",
   "diagnostic": {
@@ -385,15 +460,31 @@ prioritization has already chosen a nominee. A new opportunity recorded at
 selection stays available for follow-up. If it could reverse the decision,
 challenge the selection to reopen work.
 
-Only an eligible proposed winner with unresolved level 2 or 3 comments triggers
-`screen("selection", view)`. Use `selection_reason` and the dossier to answer
-each open comment once. For example, if the only open comment has ID 22, the
-reviewer could return the following record.
+Every eligible nomination calls `audit("selection", view)` before freezing,
+even with no open comments. The journal records the `nomination` trigger.
+There is no selection screen. Abstaining skips this audit.
+
+The auditor sees the nominee's numeric checks in `criteria`, the prior
+comparison and references in `evidence`, feedback and visible comments.
+The view omits the nominee's assessment, proposed verdict and
+`selection_reason`. Each other completed ID in `alternatives`
+maps to its `proposal`, `measurement`, `assessment`, `comments` and `diagnostics`.
+
+To approve at levels 0–2, name the strongest `rival` from `alternatives`
+and cite a field from its measurement. Use `null` when there is no rival.
+Explain the comparison in `check`, the strongest
+`counterevidence` and the defensible `scope` in nonempty strings. Answer
+each open level 2 or 3 comment once in `responses` (default `[]`). For
+example, suppose the only open comment has ID 22.
 
 ```json
 {
   "level": 0,
-  "refs": ["objective.success", "measurement.value"],
+  "refs": ["objective.success", "measurement.value", "alternatives.standard.measurement.value"],
+  "check": "Pooled yield rose by 6% against control versus 4% for standard. Three sites improved.",
+  "rival": "standard",
+  "counterevidence": "Yield fell at the northern site.",
+  "scope": "Higher pooled yield across the four observed sites.",
   "responses": [{
     "id": 22,
     "resolution": "qualified",
@@ -409,19 +500,11 @@ A level 2 raised at selection records a final qualification. Selection can
 also request one diagnostic and return for an answer, or challenge the choice.
 An unanswered concern or invalid reference prevents confirmation. Losing proposals incur no extra selection review.
 
-### Independent audits
-
-Supply `audit(stage, view)` in a fresh context to sample advancing hypothesis,
-experiment and evidence screens. The auditor sees the same earlier evidence
-without the current screen’s verdict or comment. The default sample rate with
-an auditor is 10%. A deterministic draw from run ID and call number preserves
-the sample across restarts. Audit concerns follow the same routes.
-
 ### Selective repair
 
 | Route | Effect |
 | --- | --- |
-| `proceed` | For level 4 only, explain the answer in `reason`, cite the same `refs` required to advance and supply any required selection responses. |
+| `proceed` | For level 4 only, explain the answer in `reason` and cite the same `refs` required to advance. An independent auditor reviews the answer before work can advance. |
 | `formalize` | Revisit the claim, then repeat applicable checks. |
 | `design` | Keep the reviewed claim. Replace the design and discard any downstream results from consideration. |
 | `measure` | Rescore the recorded experiment without running it again. |

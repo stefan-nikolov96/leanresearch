@@ -1,4 +1,4 @@
-"""Screen a fitted gauge forecast and two alternatives on the public practice data."""
+"""Screen three gauge forecasts and independently challenge the development winner."""
 
 import argparse
 from dataclasses import asdict
@@ -88,7 +88,9 @@ def discover(facts):
             }
         ],
         "hypotheses": [
-            hypothesis("fit", "Apply the rounded least-squares slope to the latest move.", fitted, 0),
+            hypothesis(
+                "fit", "Apply the rounded least-squares slope to the latest move.", fitted, 0
+            ),
             hypothesis("one", "Damp the latest move to one fifth.", 2, 0),
             hypothesis("two", "Use one fifth of the two-step change to cancel middle noise.", 2, 2),
         ],
@@ -99,20 +101,22 @@ def choose_next(view):
     scores = view["completed"]
     if not view["dossiers"]:
         return dict(
-            next="fit", shortlist=["fit", "two", "one"],
+            next="fit",
+            shortlist=["fit", "two", "one"],
             reason="Check the empirical fit, then the two-step cancellation mechanism.",
         )
     if view["shortlist"]:
         if view["shortlist"] == ["two", "one"] and "fit" in view["rejected"]:
             return dict(
-                next="one", shortlist=["one", "two"],
+                next="one",
+                shortlist=["one", "two"],
                 reason="The sensitivity violation makes damping alone the next useful control.",
             )
         return dict(
             next=view["shortlist"][0],
             reason="The remaining comparison still isolates the effect of using a second change.",
         )
-    eligible = [k for k, s in scores.items() if s["meets_rule"]]
+    eligible = [k for k in scores if view["dossiers"][k]["assessment"]["eligible"]]
     if not eligible:
         return {"next": "finish", "reason": "No certified rule improved MAE."}
     return {
@@ -130,7 +134,9 @@ def policy(phase, view):
     if phase == "prioritize":
         decision = choose_next(view)
         if decision["next"] != "finish":
-            decision["falsifier"] = "An admissible perturbation exceeding 1.4 or no strict MAE gain."
+            decision[
+                "falsifier"
+            ] = "An admissible perturbation exceeding 1.4 or no strict MAE gain."
         if view.get("pending_diagnostics"):
             decision["diagnostic_impacts"] = {
                 key: gauge_impact(check["result"]["gain_by_gauge"])
@@ -150,11 +156,19 @@ def policy(phase, view):
         inputs = view["proposal"]["inputs"]
         p, q = inputs["p"], inputs["q"]
         return {
+            "family": "two-step trend" if q else "latest change",
             "claim": f"|10 e0 + {p}(e0 - e1) + {q}(e1 - e2)| ≤ 14",
             "domain": "All independent real reading errors e0, e1, e2 in [-1, 1].",
             "verification": inputs,
         }
     if phase == "argue":
+        if view["stage"] == "selection":
+            return {
+                "objection": view["concern"],
+                "impact": "The pooled comparison does not justify this winner.",
+                "test": "Recompute pooled MAE and compare the remaining eligible rules.",
+                "route": "defer",
+            }
         if view["stage"] != "hypothesis":
             return {
                 "objection": view["concern"],
@@ -192,6 +206,7 @@ def measure(view):
         "baseline": run["baseline"],
         "value": value,
         "reference": reference,
+        "coverage": sum(run["counts"].values()) / view["facts"]["momentum"]["origins"],
         "meets_rule": Fraction(value) < Fraction(reference),
     }
 
@@ -241,28 +256,37 @@ def answer_concern(comment, diagnostics):
     return response
 
 
-def screen(stage, view):
-    def block(concern, ref):
-        return {"level": 5, "concern": concern, "refs": [ref]}
+def block(concern, *refs):
+    return {"level": 5, "concern": concern, "refs": list(refs)}
 
+
+def screen(stage, view):
     if stage == "hypothesis":
         check = view["verification"]
         if check["status"] == "refuted":
             return block(f"Counterexample {check['witness']}", "verification.witness")
         if check["status"] != "proved":
             return {"verdict": "INCONCLUSIVE", "concern": "The sensitivity bound remains open."}
-        refs = ["facts.momentum", "verification.status"]
-    elif stage == "experiment":
+        return {
+            "level": 0,
+            "refs": ["facts.momentum", "verification.status"],
+            "check": "Z3 proved extrapolation stays within 1.4 for all allowed errors.",
+        }
+    if stage == "experiment":
         design = view["design"]
         if design["inputs"] != view["formalization"]["verification"]:
             return block("Design uses uncertified coefficients.", "design.inputs")
         if design["control"] != view["objective"]["baseline"]:
             return block("Comparison changed the baseline.", "design.control")
-        refs = ["formalization.claim", "design.inputs"]
+        review = {
+            "level": 0,
+            "refs": ["formalization.claim", "design.inputs"],
+            "check": f"Design matches certified inputs {design['inputs']} and persistence control.",
+        }
         if view["proposal"]["id"] == "two":
             return {
+                **review,
                 "level": 3,
-                "refs": refs,
                 "claim": "The two-step trend reduces MAE on every development gauge.",
                 "concern": "Large MAE gains on a few gauges could mask losses on others.",
                 "diagnostic": {
@@ -271,7 +295,8 @@ def screen(stage, view):
                     "if_refuted": "Limit the conclusion to pooled MAE and name the exceptions.",
                 },
             }
-    elif stage == "evidence":
+        return review
+    if stage == "evidence":
         result = view["result"]
         if sum(result["counts"].values()) != view["facts"]["momentum"]["origins"]:
             return block("Forecast origin count changed.", "result.counts")
@@ -286,20 +311,92 @@ def screen(stage, view):
             or score["meets_rule"] != (Fraction(value) < Fraction(reference))
         ):
             return block("Reported score differs from target MAE.", "measurement.value")
-        refs = ["objective.metric", "measurement.value"]
-    elif stage == "selection":
         return {
             "level": 0,
-            "refs": ["objective.success", "measurement.value"],
-            "responses": [
-                answer_concern(comment, view["diagnostics"])
-                for comment in view["comments"]
-                if comment["status"] == "unresolved"
-            ],
+            "refs": ["objective.metric", "measurement.value", "measurement.reference"],
+            "check": f"Matched origins give MAE {value} against persistence MAE {reference}.",
+            "prediction": "supported" if Fraction(value) < Fraction(reference) else "refuted",
         }
-    else:
+    raise ValueError(stage)
+
+
+def audit(stage, view):
+    """Derive the bound from coefficients and pool losses from individual gauge scores."""
+    inputs = view["proposal"]["inputs"]
+    if stage == "hypothesis":
+        p, q = inputs["p"], inputs["q"]
+        worst = abs(10 + p) + abs(q - p) + abs(q)
+        if worst > 14:
+            return block(f"Aligned errors attain {worst}/10.", "proposal.inputs")
+        return {
+            "level": 0,
+            "refs": ["facts.momentum", "verification.status", "proposal.inputs"],
+            "check": f"Absolute error coefficients sum to {worst}/10, within the 14/10 bound.",
+        }
+    if stage == "experiment":
+        if view["design"]["inputs"] != inputs or view["design"]["control"] != "persistence":
+            return block("Design departed from the proposal or persistence.", "design.inputs")
+        return {
+            "level": 0,
+            "refs": ["formalization.claim", "design.inputs", "proposal.inputs"],
+            "check": f"The original proposal {inputs} will face persistence unchanged.",
+        }
+    if stage not in ("evidence", "selection"):
         raise ValueError(stage)
-    return {"level": 0, "refs": refs}
+
+    result = view["result"]
+    counts = result["counts"]
+    candidate = result["scores"]["candidate"]["per_series"]
+    control = result["scores"]["persistence"]["per_series"]
+
+    def pooled(errors):
+        return sum(n * Fraction(errors[k]) for k, n in counts.items()) / sum(counts.values())
+
+    value, reference = pooled(candidate), pooled(control)
+    score = view["measurement"]
+    if (value, reference) != (Fraction(score["value"]), Fraction(score["reference"])):
+        return block("Pooled MAEs disagree with per-gauge errors.", "result.scores")
+    review = {
+        "level": 0,
+        "refs": ["objective.success", "measurement.value", "result.scores"],
+        "check": f"Weighting by gauge counts gives MAE {value} versus persistence {reference}.",
+    }
+    if stage == "evidence":
+        return {**review, "prediction": "supported" if value < reference else "refuted"}
+    if value >= reference or not all(c["passed"] for c in view["criteria"]):
+        return block("Nominee lacks a strict gain on matched origins.", "measurement.value")
+
+    alternatives = view["alternatives"]
+    scores = {k: Fraction(d["measurement"]["value"]) for k, d in alternatives.items()}
+    eligible = [k for k, d in alternatives.items() if d["assessment"]["eligible"]]
+    rival = min(eligible or alternatives, key=scores.get, default=None)
+    if rival is not None:
+        ref = f"alternatives.{rival}.measurement.value"
+        if rival in eligible and scores[rival] < value:
+            return block(
+                f"{rival} has lower eligible MAE {scores[rival]} than {value}.",
+                "objective.success",
+                "measurement.value",
+                ref,
+            )
+        review["refs"].append(ref)
+        review["check"] += f" Strongest rival {rival} scored {scores[rival]}."
+    losses = [k for k in counts if Fraction(candidate[k]) > Fraction(control[k])]
+    return {
+        **review,
+        "rival": rival,
+        "counterevidence": (
+            f"Persistence did better on {', '.join(losses)}."
+            if losses
+            else "No gauge worsened, but the same traces informed the proposals."
+        ),
+        "scope": "Pooled development MAE only. Performance on fresh traces remains unknown.",
+        "responses": [
+            answer_concern(comment, view["diagnostics"])
+            for comment in view["comments"]
+            if comment["status"] == "unresolved"
+        ],
+    }
 
 
 def run(database, run_id, *, resume=False, pause=False):
@@ -310,11 +407,17 @@ def run(database, run_id, *, resume=False, pause=False):
             "question": "Can extrapolation beat persistence within the gauge sensitivity limit?",
             "baseline": "persistence",
             "metric": "mae",
-            "success": "Strictly reduce pooled one-step MAE on matched origins.",
+            "success": (
+                "Strictly reduce pooled one-step MAE on matched origins. "
+                "Among eligible candidates select the minimum pooled development MAE."
+            ),
             "constraints": "Independent real errors in [-1,1] must change forecasts by at most 1.4.",
+            "criteria": [{"field": "coverage", "op": "==", "threshold": 1}],
         },
         policy=policy,
         screen=screen,
+        audit=audit,
+        audit_rate=0,
         tools={
             "verification": verify,
             "experiment": lambda p, q: compare((DATA / "development.json").read_bytes(), p, q),

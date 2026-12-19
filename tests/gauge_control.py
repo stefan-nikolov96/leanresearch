@@ -10,6 +10,7 @@ objective = dict(
     metric="MAE",
     success="Match or improve",
     constraints="History only",
+    criteria=[dict(field="p", op="==", threshold=0), dict(field="q", op="==", threshold=0)],
 )
 
 
@@ -34,17 +35,60 @@ def policy(phase, view):
         return dict(next="finish", nomination="flat", reason="Same error")
     if phase == "formalize":
         return dict(domain="Gauge", claim="Equal losses", empirical="Check on data")
+    if phase == "argue":
+        return dict(
+            objection=view["concern"],
+            impact="Access to future readings would invalidate the comparison.",
+            test="Verify that repetition uses a single historical reading.",
+            route="proceed",
+            reason="The last of the three allowed readings is in the history.",
+            refs=["facts.history", "formalization.claim"],
+        )
     if phase == "design":
         return dict(control="repeat", protocol="Matched", inputs={"p": 0, "q": 0})
 
 
 def screen(stage, view):
-    refs = {
-        "hypothesis": ["facts.history", "formalization.claim"],
-        "experiment": ["formalization.claim", "design.inputs"],
-        "evidence": ["objective.metric", "measurement.value"],
-    }
-    return dict(level=0, refs=refs[stage])
+    if stage == "hypothesis":
+        return dict(
+            level=4,
+            refs=["facts.history", "formalization.claim"],
+            concern="Is each repeated value available before its target?",
+        )
+    if stage == "experiment":
+        return dict(
+            level=0,
+            refs=["formalization.claim", "design.inputs"],
+            check="Both coefficients are zero, so forecasts equal the control.",
+        )
+    assert stage == "evidence"
+    score = view["measurement"]
+    return dict(
+        level=0,
+        refs=["objective.metric", "measurement.value"],
+        check=f"Candidate MAE {score['value']} versus repeat MAE {score['reference']}.",
+        prediction="supported" if score["value"] == score["reference"] else "refuted",
+    )
+
+
+def audit(stage, view):
+    if stage == "hypothesis":
+        return dict(
+            level=0,
+            refs=["facts.history", "formalization.claim"],
+            check="Persistence uses only the last of the three allowed readings.",
+        )
+    assert stage == "selection"
+    score = view["measurement"]
+    assert score["p"] == score["q"] == 0 and score["value"] == score["reference"]
+    return dict(
+        level=0,
+        refs=["objective.success", "measurement.value"],
+        check="The zero-weight pair ties persistence, which the objective permits.",
+        rival=None,
+        counterevidence="Other pairs might improve on this tie.",
+        scope="Control parity on development only.",
+    )
 
 
 def experiment(p, q):
@@ -72,6 +116,8 @@ state = run_reviewed(
     objective=objective,
     policy=policy,
     screen=screen,
+    audit=audit,
+    audit_rate=0,
     tools={"experiment": experiment, "measure": measure},
 )
 winner = state["completed"][state["nomination"]]
