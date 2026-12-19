@@ -70,14 +70,13 @@ def discover(facts):
     lead = next(m for m in hits if m.hit.formal_name == "Finset.abs_sum_le_sum_abs")
     fitted = max(-6, min(6, facts["momentum"]["fitted_tenths"]))
 
-    def proposal(key, idea, p, q):
+    def hypothesis(key, idea, p, q):
         return {
             "id": key,
             "observation": "momentum",
-            "idea": idea,
+            "mechanism": idea,
             "inputs": {"p": p, "q": q},
             "prediction": f"({p}, {q}) beats persistence on pooled MAE within the 1.4 bound.",
-            "falsifier": "Any admissible perturbation exceeding 1.4 or no strict MAE gain.",
         }
 
     return {
@@ -88,31 +87,31 @@ def discover(facts):
                 "use": "Equal weights cancel the middle error before bounding the absolute sum.",
             }
         ],
-        "proposals": [
-            proposal("fit", "Apply the rounded least-squares slope to the latest move.", fitted, 0),
-            proposal("one", "Damp the latest move to one fifth.", 2, 0),
-            proposal("two", "Use one fifth of the two-step change to cancel middle noise.", 2, 2),
+        "hypotheses": [
+            hypothesis("fit", "Apply the rounded least-squares slope to the latest move.", fitted, 0),
+            hypothesis("one", "Damp the latest move to one fifth.", 2, 0),
+            hypothesis("two", "Use one fifth of the two-step change to cancel middle noise.", 2, 2),
         ],
     }
 
 
 def choose_next(view):
     scores = view["completed"]
-    pending = {item["id"] for item in view["queue"]}
-    if "fit" in pending:
-        return {"next": "fit", "reason": "Can the fitted slope meet the sensitivity limit?"}
-    if "one" in pending and "fit" in view["rejected"]:
-        return {
-            "next": "one",
-            "reason": "The fit violated the limit. Test damping alone first.",
-        }
-    if "two" in pending:
-        return {
-            "next": "two",
-            "reason": "Check whether cancellation leaves room for a second change.",
-        }
-    if "one" in pending:
-        return {"next": "one", "reason": "Compare with the simpler damped alternative."}
+    if not view["dossiers"]:
+        return dict(
+            next="fit", shortlist=["fit", "two", "one"],
+            reason="Check the empirical fit, then the two-step cancellation mechanism.",
+        )
+    if view["shortlist"]:
+        if view["shortlist"] == ["two", "one"] and "fit" in view["rejected"]:
+            return dict(
+                next="one", shortlist=["one", "two"],
+                reason="The sensitivity violation makes damping alone the next useful control.",
+            )
+        return dict(
+            next=view["shortlist"][0],
+            reason="The remaining comparison still isolates the effect of using a second change.",
+        )
     eligible = [k for k, s in scores.items() if s["meets_rule"]]
     if not eligible:
         return {"next": "finish", "reason": "No certified rule improved MAE."}
@@ -130,6 +129,8 @@ def policy(phase, view):
         return discover(view["facts"])
     if phase == "prioritize":
         decision = choose_next(view)
+        if decision["next"] != "finish":
+            decision["falsifier"] = "An admissible perturbation exceeding 1.4 or no strict MAE gain."
         if view.get("pending_diagnostics"):
             decision["diagnostic_impacts"] = {
                 key: gauge_impact(check["result"]["gain_by_gauge"])
@@ -312,7 +313,6 @@ def run(database, run_id, *, resume=False, pause=False):
             "success": "Strictly reduce pooled one-step MAE on matched origins.",
             "constraints": "Independent real errors in [-1,1] must change forecasts by at most 1.4.",
         },
-        budget=32,
         policy=policy,
         screen=screen,
         tools={

@@ -2,6 +2,7 @@
 
 from importlib.util import find_spec
 from pathlib import Path
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -104,7 +105,6 @@ class ReviewedTests(unittest.TestCase):
 
     def run_study(self, run_id="trial", **overrides):
         options = dict(
-            budget=20,
             objective=OBJECTIVE,
             policy=self.study,
             screen=approve,
@@ -115,7 +115,7 @@ class ReviewedTests(unittest.TestCase):
         entries = Journal(self.db).entries(run_id)
         self.kinds = [e["kind"] for e in entries]
         calls = sum(k not in ("research", "selection", "confirmation") for k in self.kinds)
-        self.assertEqual(calls, result["spec"]["budget"] - result["remaining"])
+        self.assertEqual(calls, result["callbacks"])
         return result
 
     def test_blind_discovery_then_reprioritize_from_reviewed_observations(self):
@@ -137,7 +137,7 @@ class ReviewedTests(unittest.TestCase):
         self.assertEqual(len(views), 2)
         for view in views:
             self.assertEqual(
-                set(view), {"objective", "remaining", "facts", "lean_finder", "searches"}
+                set(view), {"objective", "callbacks", "facts", "lean_finder", "searches"}
             )
             self.assertEqual(view["searches"], [])
         self.assertEqual(views[1]["facts"]["result_reverse"]["value"], 2)
@@ -167,7 +167,7 @@ class ReviewedTests(unittest.TestCase):
         audit = Mock(side_effect=independent)
         measured = Mock(side_effect=measure)
         self.tools["measure"] = measured
-        result = self.run_study(audit=audit, audit_rate=1, budget=22)
+        result = self.run_study(audit=audit, audit_rate=1)
         self.assertEqual(result["status"], "recommended")
         self.assertEqual((audit.call_count, self.kinds.count("argue")), (5, 2))
         self.assertEqual(self.kinds.count("formalize"), 1)
@@ -195,9 +195,7 @@ class ReviewedTests(unittest.TestCase):
 
         reviewer = Mock(side_effect=screen)
         auditor = Mock(side_effect=approve)
-        result = self.run_study(
-            policy=two_proposals, screen=reviewer, audit=auditor, audit_rate=1, budget=30
-        )
+        result = self.run_study(policy=two_proposals, screen=reviewer, audit=auditor, audit_rate=1)
         self.assertEqual(result["status"], "recommended")
         self.assertEqual(set(result["dossiers"]), {"reverse", "other"})
         comments = result["dossiers"]["reverse"]["comments"]
@@ -225,7 +223,7 @@ class ReviewedTests(unittest.TestCase):
 
         self.compare.side_effect = [{"error": 4}, {"error": 2}]
         reviewer = Mock(side_effect=screen)
-        result = self.run_study(policy=two_proposals, screen=reviewer, budget=30)
+        result = self.run_study(policy=two_proposals, screen=reviewer)
         self.assertEqual(result["nomination"], "other")
         self.assertEqual(result["status"], "recommended")
         self.assertEqual(self.kinds.count("screen"), 7)
@@ -347,11 +345,6 @@ class ReviewedTests(unittest.TestCase):
         self.assertEqual(result["status"], "failed")
         self.confirm.assert_not_called()
 
-    def test_skip_full_experiment_if_there_is_no_budget_to_review_it(self):
-        result = self.run_study(budget=10)
-        self.assertEqual(result["status"], "exhausted")
-        self.compare.assert_not_called()
-
     def test_bad_confirmation_record_cannot_promote_on_resume(self):
         self.assertEqual(self.run_study(pause=True)["status"], "paused")
         Journal(self.db).record("trial", "confirmation", "Frozen experiment", {"accept": "no"})
@@ -431,12 +424,12 @@ class ReviewedTests(unittest.TestCase):
             return approve(stage, view)
 
         self.compare.side_effect = [OSError("bad trace"), {"error": 2}]
-        result = self.run_study(policy=branch, screen=challenge, budget=30)
+        result = self.run_study(policy=branch, screen=challenge)
         self.assertIn("reverse", result["rejected"])
         self.assertIn("bad trace", result["deferred"]["other"])
         self.assertEqual(result["nomination"], "new")
 
-    def test_no_selection_shortcuts_or_unbounded_repairs(self):
+    def test_ineligible_result_cannot_be_nominated(self):
         def force(phase, view):
             if phase == "prioritize" and view["completed"]:
                 return dict(next="finish", nomination="reverse", reason="Prefer new")
@@ -446,25 +439,25 @@ class ReviewedTests(unittest.TestCase):
         result = self.run_study(policy=force)
         self.assertFalse(result["completed"]["reverse"]["meets_rule"])
         self.assertEqual(result["status"], "failed")
-
-        def repair(phase, view):
-            output = policy(phase, view)
-            if phase == "argue":
-                output["route"] = "formalize"
-            return output
-
-        result = self.run_study(
-            "capped",
-            budget=12,
-            policy=repair,
-            screen=lambda *_: dict(verdict="CHALLENGE", concern="Ambiguous"),
-        )
-        self.assertEqual((result["status"], result["remaining"]), ("exhausted", 0))
-        self.assertEqual(self.kinds.count("formalize"), 3)
         self.confirm.assert_not_called()
 
-    def test_crash_after_charge_recovers_response_and_preserves_pause(self):
+    def test_long_study_recovers_committed_experiment_and_preserves_pause(self):
+        def explore(phase, view):
+            if phase == "discover" and view["callbacks"] < 1000:
+                return {"proposals": []}
+            if phase == "prioritize" and not view["queue"] and not view["completed"]:
+                return {"next": "discover", "reason": "Consider another explanation"}
+            return policy(phase, view)
+
+        self.study.side_effect = explore
         record = Journal.record
+        connect = sqlite3.connect
+
+        def temporary_connection(*args, **kwargs):
+            # Test a callback interruption without forcing a disk flush for every step.
+            connection = connect(*args, **kwargs)
+            connection.execute("PRAGMA synchronous = OFF")
+            return connection
 
         def crash(journal, run, kind, label, data):
             key = record(journal, run, kind, label, data)
@@ -472,17 +465,23 @@ class ReviewedTests(unittest.TestCase):
                 raise RuntimeError("interruption")
             return key
 
-        with patch.object(Journal, "record", crash), self.assertRaisesRegex(
-            RuntimeError, "interruption"
+        with (
+            patch.object(sqlite3, "connect", temporary_connection),
+            patch.object(Journal, "record", crash),
+            self.assertRaisesRegex(RuntimeError, "interruption"),
         ):
             self.run_study(pause=True)
         with self.assertRaises(ValueError):
             self.run_study(resume=True, objective=dict(OBJECTIVE, metric="bias"))
-        self.assertEqual(self.run_study(resume=True)["status"], "paused")
+        paused = self.run_study(resume=True)
+        self.assertEqual(paused["status"], "paused")
+        self.assertGreater(paused["callbacks"], 1000)
+        self.assertEqual(self.study.call_args.args[1]["callbacks"], paused["callbacks"] - 1)
         self.confirm.assert_not_called()
         self.confirm.return_value = {"accept": False}
         final = self.run_study(resume=True)
         self.assertEqual(final["status"], "retained")
+        self.assertEqual(final["callbacks"], paused["callbacks"])
         self.assertEqual(self.run_study(resume=True), final)
         self.compare.assert_called_once()
         self.confirm.assert_called_once()

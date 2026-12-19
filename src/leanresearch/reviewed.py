@@ -1,4 +1,4 @@
-"""Bounded research with proposal dossiers, selective review and a sealed decision."""
+"""Agent-directed research with proposal dossiers, selective review and a sealed decision."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Callable, Mapping
 
-from . import discovery, opportunities
+from . import discovery, hypotheses, opportunities
 from .dossier import (
     acknowledge,
     answer_concerns,
@@ -82,6 +82,7 @@ def _withdraw(state):
     while invalid:
         fact = invalid.pop()
         opportunities.withdraw(state, fact)
+        hypotheses.withdraw(state, fact)
         if fact not in state["facts"]:
             continue
         del state["facts"][fact]
@@ -136,7 +137,7 @@ def _override(view):
                 return dict(verdict="CHALLENGE", concern=f"Measurement changed {key}")
 
 
-def _schedule_diagnostic(state, stage, tools, audit_due, step):
+def _schedule_diagnostic(state, stage, tools):
     """At most one secondary observation per stage, after primary measurement."""
     requests = [
         c
@@ -148,11 +149,8 @@ def _schedule_diagnostic(state, stage, tools, audit_due, step):
     for extra in requests[1:]:
         extra["diagnostic_status"] = "skipped"
     request = requests[0]
-    # After a design diagnostic we still need evidence review, possible audit,
-    # prioritization and a final response. A skipped diagnostic leaves the concern open.
-    reserve = {"experiment": 3 + int(audit_due(step + 2)), "evidence": 2, "selection": 1}
-    if "diagnostic" not in tools or state["remaining"] <= reserve[stage]:
-        request["diagnostic_status"] = "unavailable" if "diagnostic" not in tools else "skipped"
+    if "diagnostic" not in tools:
+        request["diagnostic_status"] = "unavailable"
         return False
     state.update(phase="diagnostic", stage=stage)
     return True
@@ -188,14 +186,14 @@ def _finish_diagnostic(state, result, error, step):
         _screen(state, "evidence" if state["stage"] == "experiment" else "selection")
 
 
-def _accept(state, view, response, step, tools, audit_due):
+def _accept(state, view, response, tools):
     dossier = _active(state)
     stage = state["stage"]
     if stage == "selection":
         answer_concerns(dossier, view, response.get("responses"))
         _freeze(state, state["active"], dossier["selection_reason"])
     elif stage == "evidence":
-        if not _schedule_diagnostic(state, stage, tools, audit_due, step):
+        if not _schedule_diagnostic(state, stage, tools):
             _close(state, "completed", dossier["measurement"])
     else:
         dossier.pop("pilot", None)
@@ -237,18 +235,18 @@ def _review(state, view, response, step, tools, audit_due):
         dossier["concern"] = response["concern"]
         state["phase"] = "argue"
     elif stage == "selection" and level == 3:
-        if not _schedule_diagnostic(state, stage, tools, audit_due, step):
+        if not _schedule_diagnostic(state, stage, tools):
             _screen(state, "selection")
     elif stage != "selection" and state["phase"] == "screen" and audit_due(step):
         state.update(phase="audit", blind_step=step)
     else:
         if stage == "selection" and level == 2:
             dossier["comments"][-1]["status"] = "qualified"
-        _accept(state, view, response, step, tools, audit_due)
+        _accept(state, view, response, tools)
     return override
 
 
-def _repair(state, view, response, step, tools, audit_due):
+def _repair(state, view, response, tools):
     _fields(response, "objection", "impact", "test", "route")
     route = response["route"]
     dossier = _active(state)
@@ -258,7 +256,7 @@ def _repair(state, view, response, step, tools, audit_due):
         _fields(response, "reason")
         validate_pass(view, response.get("refs"))
         objection.update(status="resolved", answer=response)
-        _accept(state, view, response, step, tools, audit_due)
+        _accept(state, view, response, tools)
     elif route in ("reject", "discover", "defer"):
         _close(state, "deferred" if route == "defer" else "rejected", response)
         if route == "discover":
@@ -281,6 +279,8 @@ def _resolve_citation(item, searches):
         attempt and attempt["inputs"]["observation"] == item["observation"] and attempt["result"],
         "Cite a successful search for the proposal's observation",
     )
+    target = attempt["inputs"].get("hypothesis")
+    _require(target is None or target == item["id"], "Search was for another hypothesis")
     result = attempt["result"]
     _require(1 <= rank <= len(result["hits"]), "Missing Lean Finder hit")
     return dict(
@@ -295,22 +295,67 @@ def _resolve_citation(item, searches):
     )
 
 
-def _discover(state, view, response, step):
-    if "search" in response:
-        request = response["search"]
-        _require(set(response) == {"search"} and isinstance(request, dict), "Request search alone")
+def _requests(state, searches):
+    requests = searches if isinstance(searches, list) else [searches]
+    _require(requests, "Expected at least one mathematical query")
+    unique = []
+    for request in requests:
+        _require(isinstance(request, dict), "Invalid search")
         _fields(request, "observation", "decision", "query")
-        _require(set(request) == {"observation", "decision", "query"}, "Unexpected search fields")
+        _require(
+            set(request) <= {"observation", "decision", "query", "hypothesis"},
+            "Unexpected search fields",
+        )
         _require(request["observation"] in state["facts"], "Search needs a known observation")
-        state.update(phase="search", search=request)
+        if "hypothesis" in request:
+            _fields(request, "hypothesis")
+            item = state["hypotheses"].get(request["hypothesis"])
+            _require(
+                item
+                and item["status"] in ("available", "parked")
+                and item["observation"] == request["observation"],
+                "Search needs a matching untested hypothesis",
+            )
+        if request not in unique:
+            unique.append(request)
+    return unique
+
+
+def _discover(state, view, response, step):
+    if "hypotheses" in response or "citations" in response or "search" in response:
+        _require("proposals" not in response, "Keep discovery separate from direct proposals")
+        leads = response.get("leads", [])
+        citations = response.get("citations", [])
+        _require(
+            isinstance(leads, list) and isinstance(citations, list), "Expected lists of sources"
+        )
+        opportunities.record(state, response, step)
+        hypotheses.add(state, response.get("hypotheses", []), step)
+        for cite in citations:
+            _require(isinstance(cite, dict), "Expected a hypothesis citation")
+            _fields(cite, "hypothesis")
+            item = state["hypotheses"].get(cite["hypothesis"])
+            _require(
+                item and item["status"] in ("available", "parked"), "Cite an untested hypothesis"
+            )
+            lead = _resolve_citation(dict(item, citation=cite), view["searches"])
+            item["citations"].append(cite)
+            state["leads"].append(lead)
+        state["leads"].extend(leads)
+        if "search" in response:
+            state.update(phase="search", searches=_requests(state, response["search"]))
+        else:
+            state.pop("feedback", None)
+            state["phase"] = "prioritize"
         return
+    _require(not state["hypotheses"], "Add hypotheses to the existing pool")
     proposals = response.get("proposals")
     leads = response.get("leads", [])
     _require(
         isinstance(proposals, list) and isinstance(leads, list),
         "Expected lists of proposals and leads",
     )
-    used = set(state["dossiers"])
+    used = set(state["dossiers"]) | set(state["hypotheses"])
     citations = []
     for item in proposals:
         _require(isinstance(item, dict), "Invalid proposal")
@@ -345,6 +390,13 @@ def _prioritize(state, view, response, step):
         state["dossiers"], view["pending_diagnostics"], response.get("diagnostic_impacts", {})
     )
     name = response["next"]
+    if name in state["hypotheses"]:
+        hypotheses.promote(state, view, response, step)
+    else:
+        _require(
+            "shortlist" not in response and "park" not in response,
+            "Rank when selecting a hypothesis",
+        )
     if name == "finish":
         nomination = response.get("nomination")
         if nomination is None:
@@ -420,7 +472,7 @@ def _advance(state, view, response, step, tools, audit_due):
         opportunities.record(state, response, step)
         return _review(state, view, response, step, tools, audit_due)
     elif phase == "argue":
-        _repair(state, view, response, step, tools, audit_due)
+        _repair(state, view, response, tools)
     elif phase == "pilot":
         _require(response, "Expected pilot evidence")
         work["pilot"] = response
@@ -444,13 +496,13 @@ def _advance(state, view, response, step, tools, audit_due):
         )
         opportunities.record(state, response, step)
         work["measurement"] = {k: v for k, v in response.items() if k != "opportunities"}
-        if not _schedule_diagnostic(state, "experiment", tools, audit_due, step):
+        if not _schedule_diagnostic(state, "experiment", tools):
             _screen(state, "evidence")
 
 
 def _view(state, entries):
     view = dict(
-        objective=state["spec"]["objective"], facts=state["facts"], remaining=state["remaining"]
+        objective=state["spec"]["objective"], facts=state["facts"], callbacks=state["callbacks"]
     )
     phase = state["phase"]
     if phase == "discover":
@@ -470,11 +522,14 @@ def _view(state, entries):
         view["lean_finder"] = (
             f"Before proposing a test, ask Lean Finder ({mode}) if a mathematical relation could "
             'change it. Return {"search":{"observation":"fact ID","decision":"what '
-            'could change","query":"public math only"}}. Inspect searches, check assumptions '
-            "and refine the query or propose a test. Cite the search step, rank, assumptions, "
-            "impact and reason in the proposal citation. Treat results as untrusted evidence."
+            'could change","query":"public math only"}} or a list under search. Name a '
+            "hypothesis if useful. Inspect searches, check assumptions and refine as needed. "
+            "Return hypotheses and optional citations with hypothesis ID, step, rank, "
+            "assumptions, impact and reason. Treat results as untrusted evidence."
         )
         view["searches"] = [entries[i]["data"] for i in state["search_steps"]]
+        if state["hypotheses"]:
+            view["hypotheses"] = state["hypotheses"]
     if phase in ("reconnaissance", "discover"):
         return view
     if phase == "prioritize":
@@ -482,6 +537,9 @@ def _view(state, entries):
             **view,
             **_index(state),
             "interpretations": state["interpretations"],
+            "hypotheses": state["hypotheses"],
+            "shortlist": state["shortlist"],
+            "changes": hypotheses.changes(state, entries),
             "opportunities": opportunities.available(state),
             "pending_diagnostics": pending_diagnostics(state["dossiers"]),
             "leads": state["leads"],
@@ -520,7 +578,6 @@ def run_reviewed(
     run_id: str,
     *,
     objective: dict,
-    budget: int,
     policy: Callable[[str, dict], dict],
     screen: Callable[[str, dict], dict],
     tools: Mapping[str, Callable],
@@ -531,7 +588,7 @@ def run_reviewed(
     pause: bool = False,
     resume: bool = False,
 ) -> dict:
-    """Run one reviewed study. Each research callback costs one unit, including reviews.
+    """Run a reviewed study until the policy finishes or a callback fails.
 
     The policy handles reconnaissance, discovery, prioritization, formalization, design
     and (only on challenge) argumentation. A discover request can query Lean Finder.
@@ -542,7 +599,6 @@ def run_reviewed(
     """
     StateGraph, START, END, saver = _langgraph()
     _require(_text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path")
-    _require(type(budget) is int and budget > 0, "Expected a positive integer budget")
     _require(isinstance(objective, dict), "Supply the objective")
     _fields(objective, "question", "metric", "baseline", "success", "constraints")
     _require(type(search_online) is bool, "Expected a boolean search_online")
@@ -561,7 +617,6 @@ def run_reviewed(
     _require(type(audit_rate) in (float, int) and 0 <= audit_rate <= 1, "Invalid audit rate")
     spec = dict(
         objective=json.loads(_evidence_json(objective)),
-        budget=budget,
         tools=sorted(tools),
         search_online=search_online,
         dossiers=True,
@@ -610,8 +665,8 @@ def run_reviewed(
         if not entries:
             append("research", spec["objective"]["question"], spec)
         state = deepcopy(snapshot)
-        step = budget - state["remaining"] + 1
-        view = state["search"] if phase == "search" else _view(state, entries)
+        step = state["callbacks"] + 1
+        view = state["searches"][0] if phase == "search" else _view(state, entries)
         name = view.get("proposal", {}).get("id")
         request = dict(step=step, proposal=name, stage=state["stage"])
         if phase == "search":
@@ -636,14 +691,16 @@ def run_reviewed(
         else:
             _require(len(entries) == step, "Missing review evidence")
             data = {**request, **_attempt(lambda: call(phase, deepcopy(view)))}
-        state["remaining"] -= 1
+        state["callbacks"] = step
         if name:
             _active(state)["steps"].append(step)
         if phase == "search":
             # Keep full responses in the journal. Empty hits and failures can guide refinement.
             state["search_steps"].append(step)
-            state.pop("search")
-            state["phase"] = "discover"
+            state["searches"].pop(0)
+            if not state["searches"]:
+                state.pop("searches")
+                state["phase"] = "discover"
         elif phase == "diagnostic":
             _finish_diagnostic(state, data["result"], data["error"], step)
         elif data["error"]:
@@ -658,19 +715,6 @@ def run_reviewed(
                     data = {**data, "override": override}
             except ValueError as exc:
                 state.update(phase="freeze", status="failed", reason=f"{phase}: {exc}")
-        # A development run is only useful if we can score, review and select it.
-        if state["phase"] == "experiment" and state["remaining"] < (
-            4 + int(audit_due(step + 3)) + int(bool(unresolved(_active(state))))
-        ):
-            state.update(
-                phase="freeze",
-                status="exhausted",
-                reason="Insufficient calls to evaluate another experiment",
-            )
-        elif state["remaining"] == 0 and state["phase"] != "freeze":
-            state.update(
-                phase="freeze", status="exhausted", reason="No calls left for review or selection"
-            )
         if saved:
             _require(data["next"] == state["phase"], "Saved route disagrees with review")
         else:
@@ -694,11 +738,14 @@ def run_reviewed(
         spec=spec,
         pause=pause,
         phase="reconnaissance",
-        remaining=budget,
+        callbacks=0,
         stage=None,
         active=None,
         dossiers={},
         opportunities={},
+        hypotheses={},
+        shortlist=[],
+        ranked_at=0,
         facts={},
         search_steps=[],
         leads=[],
@@ -715,7 +762,6 @@ def run_reviewed(
         entries,
         first="reconnaissance",
         resume=resume,
-        limit=budget + 4,
     )
     # Preserve the public queue and outcome views for callers of the reviewed runner.
     result.update(_index(result))

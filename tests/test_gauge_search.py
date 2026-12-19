@@ -50,6 +50,21 @@ class GaugeSearch(unittest.TestCase):
             self.assertEqual((row["calls"], row["searches"], row["search_failures"]), (1, 2, 1))
             self.assertEqual(row["live_searches"], 0)
 
+    def test_one_batch_records_each_distinct_question_with_independent_outcomes(self):
+        stage(self.work, 1, offline=True)
+        for trial in (self.a, self.b):
+            self.plan(trial)
+            saved = json.loads(next((trial / "library").glob("*.json")).read_text())
+            queries = ["missing", saved["query"], "missing"]
+            result = invoke(trial, "search", source=json.dumps(queries))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            missing, found = json.loads(result.stdout)
+            self.assertIn("not cached", missing["error"])
+            self.assertEqual(found["result"], saved)
+        collect(self.work, self.results)
+        for row in evaluate(self.results, {})[0]:
+            self.assertEqual((row["calls"], row["searches"], row["search_failures"]), (0, 2, 1))
+
     @patch.dict(os.environ, {"LEANRESEARCH_OFFLINE": "0"})
     @patch("leanresearch.discovery.urlopen")
     def test_new_source_binds_to_trial_and_replays_without_network(self, network):

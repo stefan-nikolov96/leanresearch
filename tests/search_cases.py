@@ -46,7 +46,7 @@ class SearchTests(unittest.TestCase):
         default.start()
         self.addCleanup(default.stop)
 
-    def study(self, *answers, run_id="trial", budget=20, **options):
+    def study(self, *answers, run_id="trial", **options):
         prompts = iter(answers)
         self.views = []
 
@@ -61,7 +61,6 @@ class SearchTests(unittest.TestCase):
             run_id,
             objective=OBJECTIVE,
             policy=decide,
-            budget=budget,
             screen=approve,
             tools=self.tools,
             **options,
@@ -91,7 +90,8 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(result["leads"][0]["proposal"], "reverse")
         self.assertEqual(result["leads"][0]["impact"], "changed")
         self.assertEqual(result["dossiers"]["reverse"]["proposal"]["citation"]["step"], 5)
-        self.assertEqual(20 - result["remaining"], len(self.entries) - 2)
+        self.assertEqual([v["callbacks"] for v in self.views], [1, 3, 5])
+        self.assertEqual(result["callbacks"], len(self.entries) - 2)
 
     def test_offline_miss_and_service_failure_preserve_empirical_route(self):
         self.get.side_effect = OSError("down")

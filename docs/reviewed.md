@@ -10,10 +10,10 @@ flowchart TD
     O[Fix objective and inspect data] -->|Observations| D[Independent discovery]
     D -->|Mathematical question| L[Lean Finder]
     L -->|Hits, miss or failure| D
-    O -->|Interpretations| Q[Prioritize queue]
-    D --> Q
+    O -->|Interpretations| Q[Choose next action]
+    D -->|Pool of hypotheses| Q
     Q -->|Explore an open opportunity| D
-    Q --> F[Formalize and check]
+    Q -->|Promote shortlist head| F[Formalize and check]
     F --> H{Hypothesis screen}
     H -->|Pass| P[Design experiment]
     P --> X{Experiment screen}
@@ -64,8 +64,8 @@ limits the conclusion to pooled MAE. The original decision rule still holds.
 
 The runner freezes the candidate before opening the public practice holdout.
 Expect eight screens including selection, one argument, one diagnostic and two
-experiments. That costs 28 of 32 calls. The diagnostic and conditional review
-account for two calls. This deterministic exercise checks routing on known data.
+experiments. The journal records 28 callbacks including the diagnostic and
+conditional review. This deterministic exercise checks routing on known data.
 
 ## Read a research dossier
 
@@ -77,14 +77,14 @@ has the same index because the study specification occupies index zero.
 
 | Scope | Stored information |
 | --- | --- |
-| Investigation | Objective, budget, sourced facts, opportunities, interpretations, leads, active proposal ID and final decision |
+| Investigation | Objective, sourced facts, opportunities, interpretations, leads, hypothesis pool, shortlist, active proposal ID, callback count and final decision |
 | Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, comments, diagnostic observations and journal step references as available |
 | Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, selection and independent confirmation |
 
 The queue and outcome maps are views over dossier status. The result still
 exposes `queue`, `completed`, `rejected`, `deferred`, `work` and `trials`.
-Only discovery adds proposals. Each investigation starts with empty dossiers
-and an empty set of opportunities.
+In a pool study discovery adds hypotheses. Prioritization creates one dossier
+when it selects an idea. Untested alternatives remain in the pool.
 
 ## Connect an agent
 
@@ -92,7 +92,7 @@ and an empty set of opportunities.
 from leanresearch.reviewed import run_reviewed
 
 result = run_reviewed(
-    database, run_id, objective=objective, budget=32,
+    database, run_id, objective=objective,
     policy=policy, screen=screen, tools=tools, confirm=confirm,
     audit=independent_reviewer, audit_rate=0.1, pause=True,
 )
@@ -113,13 +113,13 @@ covers the scientific judgment behind these fields.
 ### Policy
 
 Implement `policy(phase, view)`. The view always includes `objective`, `facts`
-and `remaining`.
+and `callbacks`, the number of completed workflow callbacks.
 
 | Phase | Return |
 | --- | --- |
 | `reconnaissance` | `facts` maps short IDs to sourced observations, diagnostics, constraints or open questions. Put tentative explanations in a separate `interpretations` list of strings. |
-| `discover` | Request a `search` or return `proposals`, a list of records with unique `id`, `idea`, `observation` (a fact ID), `prediction` and `falsifier`. Include supporting external sources in an optional `leads` list. |
-| `prioritize` | Return `next` and `reason`. Select a queued ID, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
+| `discover` | Return `hypotheses`, request a `search`, or do both. Optionally add `citations` and external `leads`. |
+| `prioritize` | Return `next` and `reason`. Promote a hypothesis, select a queued proposal, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
 | `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
 | `argue` | Address the specific `concern` at this `stage`. Return `objection`, decision `impact`, cheapest decisive `test` and a `route` from the repair table below. |
@@ -135,10 +135,54 @@ Use IDs without dots and avoid the
 reserved proposal names `discover` and `finish`. A revised proposal gets a
 fresh identity. A repaired design can keep the same proposal.
 
+#### Hypothesis pool and shortlist
+
+Start with competing explanations of sourced observations. Keep many cheap
+ideas in `hypotheses`. Include an optional `related` map when comparing ideas
+is useful. Discovery can add batches over the course of the investigation.
+
+```json
+{"hypotheses": [
+  {"id":"drift","observation":"gap","mechanism":"A common offset accumulates","prediction":"Error doubles when the window doubles"},
+  {"id":"noise","observation":"gap","mechanism":"Independent centered errors accumulate","prediction":"Error grows as the square root of the window","related":{"drift":"Growth rates distinguish these causes"}},
+  {"id":"sampling","observation":"gap","mechanism":"Coverage changes with window size","prediction":"Matching timestamps removes the gap"}
+]}
+```
+
+The runner marks repetitions of the same observation, mechanism and prediction
+as duplicates, ignoring case and whitespace in the last two fields. Use judgment
+to group paraphrases and variations. A duplicate cannot be selected. If a
+measurement is withdrawn, so are ideas that rely on it.
+
+Rank when selecting an experiment. Start with a short ordered list of IDs.
+Supply a falsifier for its head. Optionally park other ideas with a reason.
+
+```json
+{"next":"drift","shortlist":["drift","noise"],
+ "falsifier":"Adjacent windows have zero mean error and negligible covariance.",
+ "reason":"The mean and covariance distinguish the two growth predictions on saved data.",
+ "park":{"sampling":"We need the missing timestamps first."}}
+```
+
+Only `drift` gets a dossier. At the next choice, inspect the remaining
+`shortlist` and `changes` since the last explicit ranking. These are journal
+references for new evidence, objections, findings and failures. If the order
+still holds, choose `noise` with its own `reason` and `falsifier`, omitting
+`shortlist`. When something material changes, explain what changed in `reason`
+and supply a replacement shortlist drawn from the whole untested pool.
+Including a parked ID reactivates it. The policy judges significance. The
+runner permits a new order after new evidence or when the list is empty.
+There is no separate reranking callback.
+
+A policy with already specified experiments can instead return `proposals`
+containing `id`, `idea`, `observation`, `prediction` and `falsifier` in discovery.
+This creates queued dossiers immediately. Once a pool exists, add new ideas
+as hypotheses.
+
 #### Opportunities
 
 Attach an optional `opportunities` list to reconnaissance, a discovery response
-with proposals, a screen, audit, measurement or diagnostic. An observation can
+with hypotheses, a screen, audit, measurement or diagnostic. An observation can
 motivate several distinct questions. Preserve the contrast while its cause
 remains uncertain.
 
@@ -160,9 +204,9 @@ A diagnostic can use its journal index `view["step"]` to distinguish a
 new finding after a repair.
 
 Discovery sees the open contrasts and fact IDs separately from proposed tests
-and interpretations. To promote one, add `"opportunity": "split"` to a new
-proposal with the same `observation`. This links the opportunity to its
-dossier. Only discovery changes the queue. Other observations remain open.
+and interpretations. To promote one, add `"opportunity": "split"` to one or
+more new hypotheses with the same `observation` in a discovery batch. The
+opportunity records their IDs. A batch of duplicates leaves it open.
 
 Prioritization sees the full open records keyed by ID in `opportunities`.
 Whenever any are open, compare the strongest alternative with the next
@@ -187,16 +231,22 @@ The final state retains open, promoted and withdrawn records in `opportunities`.
 
 When a mathematical relation could suggest a rival, a bound or a decisive
 test, use the Lean Finder capability in `view["lean_finder"]`. For example,
-suppose observation `drift` records growth in the error of accumulated inputs.
-Return a request on its own during `discover`.
+suppose observation `gap` records growth in the error of accumulated inputs.
+Return a request during `discover`.
 
 ```json
 {"search": {
-  "observation": "drift",
+  "observation": "gap",
   "decision": "Would centering the increments change the predicted growth rate?",
   "query": "Variance of a finite sum of independent real random variables"
 }}
 ```
+
+For several questions, put an array of request objects under `search`.
+Optionally include a `hypothesis` ID in each request to target an untested
+idea from this or an earlier batch. Ask as many questions as useful.
+Repeated identical requests in a batch run once. Each distinct request
+gets its own step and an error leaves the other results usable.
 
 Only the query text goes to Lean Finder along with the Mathlib version and
 result limit. Keep the question abstract and public. The runner records the
@@ -206,27 +256,28 @@ untrusted evidence. If independence is implausible, try a covariance identity
 or propose a test of dependence. An empty response or service failure leaves
 empirical exploration open.
 
-To use a hit, attach a `citation` to a proposal for that observation. Use
-the actual search step and original rank. An illustrative citation follows.
+To use a hit, return `citations` during discovery. Cite a hypothesis for the
+same observation and use the actual search step and original rank.
 
 ```json
-{"citation": {
-  "step": 3, "rank": 1,
+{"citations": [{
+  "hypothesis": "noise", "step": 3, "rank": 1,
   "assumptions": "The finite variance condition is plausible. Independence needs a check.",
   "impact": "changed",
   "reason": "Add correlated increments as a control before attributing drift to the mean."
-}}
+}]}
 ```
 
 Use `changed`, `confirmed` or `citation_only`. The runner looks up the
 declaration, type and provenance in the journal and adds them to `leads`
-with the proposal ID. Checking whether the assumptions hold remains the
+with the hypothesis ID. Direct proposals can carry a single `citation`
+without `hypothesis`. Checking whether the assumptions hold remains the
 researcher's job. A proposal can proceed without a lookup or a citation.
 
 The default search saves exact responses under `<database>.searches/` per run
 and queries Lean Finder on a miss. Use `search_online=False` or
-`LEANRESEARCH_OFFLINE=1` for saved responses only. Each policy decision and
-each tool attempt consumes one callback, including cache hits and failures.
+`LEANRESEARCH_OFFLINE=1` for saved responses only. The journal counts every policy
+decision and tool attempt, including cache hits and failures.
 In staged trials, follow the trial brief. When `./step search` is the only
 live channel, perform lookups before submission and use saved hits inside
 the program.
@@ -313,8 +364,8 @@ A refit or different policy needs a separate experiment.
 A design request runs after primary measurement and before evidence review.
 An evidence request runs after that review. The callback receives the original
 request as `view["comment"]`. At most one diagnostic runs per stage on the
-current measurement. Extra requests remain open. A missing tool, failure or
-insufficient budget leaves a qualification to address. Secondary results stay
+current measurement. Extra requests remain open. A missing tool or failure
+leaves a qualification to address. Secondary results stay
 in `diagnostics` keyed by the string form of the comment ID. They cannot change
 the primary score, acceptance criterion or queue.
 
@@ -356,8 +407,7 @@ Use `qualified` for a narrower conclusion or `resolved` when the evidence
 settles an objection. Resolving a diagnostic requires citing its own result.
 A level 2 raised at selection records a final qualification. Selection can
 also request one diagnostic and return for an answer, or challenge the choice.
-An unanswered concern, invalid reference or exhausted budget cannot reach
-confirmation. Losing proposals incur no extra selection review.
+An unanswered concern or invalid reference prevents confirmation. Losing proposals incur no extra selection review.
 
 ### Independent audits
 
@@ -386,19 +436,19 @@ Independent proposals remain available. A redesigned experiment needs a new
 diagnostic request for its new inputs. Remeasuring the same experiment repeats
 its design check. A selection diagnostic applies only to its original score.
 
-## Budget and recovery
+## Stopping and recovery
 
-Each callback costs one unit, including diagnostics, audits, pilots and failures.
-The final choice needs a unit. The runner skips a full experiment
-when there is insufficient budget to execute, measure, review and choose,
-including any selection review already known to be necessary.
-Further objections can still exhaust the budget. Count nested searches,
-tokens, time and compute separately when comparing approaches.
+The policy must decide when to `finish`. There is no callback limit or reserve.
+Stop when the decision is supported, more tests cannot change it or an
+external resource limit applies. A policy that keeps requesting work can
+run indefinitely. Enforce tool timeouts and experiment limits in adapters.
+Compare search counts, elapsed time, tokens and compute separately.
+When migrating a caller, remove the `budget` argument and replace any logic
+using `remaining` with an explicit stopping rule.
 
 A failed diagnostic leaves its concern open. Other tool exceptions defer the
 active candidate. Invalid policy or review records and exceptions in those
-callbacks end the study with `failed`. Exhaustion leaves the incumbent
-in place. A nomination without an evaluator is `unconfirmed`. A separate
+callbacks end the study with `failed`. A nomination without an evaluator is `unconfirmed`. A separate
 `confirm(step)` receives only the frozen experiment and returns a record with
 boolean `accept`. Rejection, malformed output or an evaluator exception retains
 the incumbent. Confirmation never feeds back into the queue.

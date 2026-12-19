@@ -1,0 +1,161 @@
+"""Preserve alternatives, rank when needed and commit only one proposal at a time."""
+
+from .dossier import fields, new_dossier, require
+from .graph import _text
+
+
+def _signature(item):
+    # Only collapse literal repetitions. The policy judges scientific equivalence.
+    return (
+        item["observation"],
+        *(" ".join(item[k].casefold().split()) for k in ("mechanism", "prediction")),
+    )
+
+
+def add(state, rows, step):
+    require(isinstance(rows, list), "Expected a hypothesis list")
+    pool = state["hypotheses"]
+    used = set(pool) | set(state["dossiers"]) | {"discover", "finish"}
+    signatures = {
+        _signature(h): k for k, h in pool.items() if h["status"] not in ("duplicate", "withdrawn")
+    }
+    additions = {}
+    links = {}
+    for item in rows:
+        require(isinstance(item, dict), "Invalid hypothesis")
+        fields(item, "id", "observation", "mechanism", "prediction")
+        name, fact = item["id"], item["observation"]
+        require("." not in name and name not in used, "Invalid or duplicate hypothesis ID")
+        require(
+            "result_" + name not in state["facts"] and fact in state["facts"], "Invalid observation"
+        )
+        require(
+            not {"status", "step", "duplicate_of", "park_reason", "citations", "citation"}
+            & item.keys(),
+            "Reserved hypothesis field. Attach citations through discovery.",
+        )
+        used.add(name)
+        record = dict(item, step=step, status="available", citations=[])
+        match = signatures.setdefault(_signature(item), name)
+        if match != name:
+            record.update(status="duplicate", duplicate_of=match)
+        if "opportunity" in item:
+            key = item["opportunity"]
+            require(_text(key), "Expected opportunity ID")
+            source = state["opportunities"].get(key)
+            require(
+                source and source["status"] == "open" and source["observation"] == fact,
+                "Link an open opportunity with the same observation",
+            )
+            if match == name:
+                links.setdefault(key, []).append(name)
+        additions[name] = record
+    for name, item in additions.items():
+        related = item.get("related", {})
+        require(
+            isinstance(related, dict)
+            and all(
+                k != name and k in pool.keys() | additions.keys() and _text(reason)
+                for k, reason in related.items()
+            ),
+            "Describe relationships to other known hypotheses",
+        )
+    pool.update(additions)
+    for key, names in links.items():
+        state["opportunities"][key].update(status="promoted", hypotheses=names)
+
+
+def withdraw(state, fact):
+    for item in state["hypotheses"].values():
+        if item["observation"] == fact:
+            item["status"] = "withdrawn"
+    state["shortlist"] = [
+        k for k in state["shortlist"] if state["hypotheses"][k]["status"] == "available"
+    ]
+
+
+def changes(state, entries):
+    """Point to evidence since the most recent ranking, without copying trial payloads."""
+    changes = []
+    for entry in entries[state["ranked_at"] + 1 : state["callbacks"] + 1]:
+        kind, data = entry["kind"], entry["data"]
+        result = data.get("result") or {}
+        if kind in ("screen", "audit") and not (
+            data.get("override")
+            or result.get("level")
+            or result.get("concern")
+            or result.get("opportunities")
+        ):
+            continue
+        if kind == "discover" and not any(
+            result.get(key) for key in ("hypotheses", "citations", "leads", "opportunities")
+        ):
+            continue
+        if kind not in (
+            "discover",
+            "screen",
+            "audit",
+            "measure",
+            "diagnostic",
+            "verification",
+            "argue",
+            "pilot",
+            "search",
+        ) and not data.get("error"):
+            continue
+        changes.append(
+            dict(step=data["step"], kind=kind, proposal=data["proposal"], stage=data["stage"])
+        )
+    return changes
+
+
+def promote(state, view, response, step):
+    """The agent judges materiality in its reason. Omission reuses the remaining order."""
+    name = response["next"]
+    pool = state["hypotheses"]
+    require(name in pool, "Choose a known hypothesis")
+    fields(response, "falsifier")
+    require(
+        response["falsifier"].strip() != pool[name]["prediction"].strip(),
+        "Prediction repeats falsifier",
+    )
+    shortlist = response.get("shortlist", state["shortlist"])
+    require(
+        isinstance(shortlist, list)
+        and shortlist
+        and all(map(_text, shortlist))
+        and len(set(shortlist)) == len(shortlist)
+        and shortlist[0] == name,
+        "Select the head of a distinct, ordered shortlist",
+    )
+    park = response.get("park", {})
+    require(
+        isinstance(park, dict) and all(_text(v) for v in park.values()),
+        "Explain each parked hypothesis",
+    )
+    require(not set(shortlist).intersection(park), "Cannot park a shortlisted hypothesis")
+    require(
+        all(
+            k in pool and pool[k]["status"] in ("available", "parked") for k in [*shortlist, *park]
+        ),
+        "Only untested hypotheses can be ranked",
+    )
+    if "shortlist" in response:
+        require(
+            not state["shortlist"] or view["changes"],
+            "Reconsider priorities only after new evidence",
+        )
+        state["ranked_at"] = step
+    else:
+        require(not park, "Park alternatives when refreshing the shortlist")
+    for key, reason in park.items():
+        pool[key].update(status="parked", park_reason=reason)
+    for key in shortlist:
+        pool[key]["status"] = "available"
+        pool[key].pop("park_reason", None)
+    state["shortlist"] = shortlist[1:]
+    selected = pool[name]
+    selected["status"] = "promoted"
+    proposal = {k: v for k, v in selected.items() if k not in ("status", "step")}
+    proposal.update(idea=selected["mechanism"], falsifier=response["falsifier"])
+    state["dossiers"][name] = new_dossier(proposal, selected["step"])

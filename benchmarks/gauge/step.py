@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Measure a trusted local participant's Python invocations. This is not a sandbox."""
-from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -42,13 +41,13 @@ if count > 6:
     sys.exit("Budget exhausted")
 if sys.argv[1:] == ["search"]:
     # Only the outer wrapper has live access. A's submitted interpreter still uses -S.
-    from leanresearch.discovery import DiscoveryError, trial_search
+    from leanresearch.discovery import DiscoveryError, trial_search_input
 
     try:
-        result = trial_search(sys.stdin.read(), root=root, online=(root / ".online").exists())
+        result = trial_search_input(sys.stdin.read(), root=root, online=(root / ".online").exists())
     except (DiscoveryError, ValueError, OSError) as exc:
         sys.exit(f"Lean Finder search failed: {exc}")
-    print(json.dumps(asdict(result), ensure_ascii=False))
+    print(json.dumps(result, ensure_ascii=False))
     sys.exit(0)
 
 program = sys.stdin.buffer.read()

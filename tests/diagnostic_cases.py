@@ -1,4 +1,4 @@
-"""Integration checks for dossier evidence, budgets and recovery."""
+"""Integration checks for dossier evidence and recovery."""
 
 from importlib.util import find_spec
 from pathlib import Path
@@ -61,7 +61,6 @@ class DiagnosticTests(unittest.TestCase):
     def study(self, name="run", **options):
         defaults = dict(
             objective=OBJECTIVE,
-            budget=25,
             policy=policy,
             screen=review,
             tools=self.tools,
@@ -109,10 +108,7 @@ class DiagnosticTests(unittest.TestCase):
         )
         self.assertEqual(screen.call_args_list[2].args[1]["diagnostics"], dossier["diagnostics"])
 
-    def test_optional_check_preserves_review_budget_and_cannot_change_outcome(self):
-        small = self.study("small", budget=12)
-        self.assertEqual(small["status"], "recommended")
-        self.diagnostic.assert_not_called()
+    def test_failed_or_unavailable_diagnostic_requires_a_qualification(self):
         self.diagnostic.side_effect = ValueError("Missing groups")
         for key in ("failure", "absent"):
             if key == "absent":
@@ -123,13 +119,6 @@ class DiagnosticTests(unittest.TestCase):
             self.assertFalse(dossier["diagnostics"])
             self.assertEqual(dossier["comments"][0]["status"], "qualified")
         self.diagnostic.assert_called_once()
-
-    def test_preflight_reserves_a_known_selection_review_before_experiment(self):
-        result = self.study(budget=11)
-        self.trial.assert_not_called()
-        self.assertEqual(result["status"], "exhausted")
-        self.assertIsNone(result["nomination"])
-        self.confirm.assert_not_called()
 
     def test_selection_repair_reuses_only_valid_work(self):
         def screen(stage, view):
@@ -358,7 +347,7 @@ class DiagnosticTests(unittest.TestCase):
                 return dict(level=5, refs=["measurement.value"], concern="Invalid denominator")
             return review(stage, view)
 
-        result = self.study(policy=choose, screen=screen, budget=35)
+        result = self.study(policy=choose, screen=screen)
         self.assertEqual(result["nomination"], "rival")
         self.assertEqual(list(result["deferred"]), ["child"])
         self.assertNotIn("result_reverse", result["facts"])

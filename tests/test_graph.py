@@ -11,6 +11,7 @@ from leanresearch.reviewed import run_reviewed
 
 # Collect the review and diagnostic cases in the optional graph suite.
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
+from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests
 from tests.search_cases import SearchTests as SearchTests
 from tests.reviewed_cases import OBJECTIVE, ReviewedTests as ReviewedTests, approve, measure, policy
@@ -33,7 +34,6 @@ class RecoveryTests(unittest.TestCase):
             self.db,
             run_id,
             objective=OBJECTIVE,
-            budget=20,
             policy=policy,
             screen=approve,
             tools={"experiment": self.compare, "measure": measure},

@@ -72,7 +72,6 @@ state = run_reviewed(
     objective=objective,
     policy=policy,
     screen=screen,
-    budget=16,
     tools={"experiment": experiment, "measure": measure},
 )
 winner = state["completed"][state["nomination"]]

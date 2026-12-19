@@ -2,7 +2,7 @@
 
 Use the supplied leanresearch tools for discovery, verification and experiments.
 Your self-contained submission must run the reviewed workflow on development
-data. Use the following call with your own objective, callbacks and budget.
+data. Use the following call with your own objective and callbacks.
 
 ```python
 from pathlib import Path
@@ -14,7 +14,7 @@ from leanresearch.reviewed import run_reviewed
 # Use the trial's own saved results for all graph lookups.
 tools["search"] = lambda query: search(query, cache="library", online=False)
 state = run_reviewed(
-    Path(__file__).with_suffix(".db"), "trial", objective=objective, budget=32,
+    Path(__file__).with_suffix(".db"), "trial", objective=objective,
     policy=policy, screen=screen, tools=tools,
 )
 ```
@@ -27,10 +27,15 @@ pair even if it ties persistence. Use the workflow's frozen nomination to
 construct your answer. Leave confirmation to the evaluator. The runner records
 the journal automatically. Its internal callbacks share one Python invocation.
 
+- In discovery return a `hypotheses` list with `id`, `observation` (a fact ID),
+  `mechanism` and `prediction`. At prioritization select one with `next`,
+  `reason`, `falsifier` and a short ordered `shortlist` starting with that ID.
+  Reuse the remaining order by omitting the list until material evidence
+  changes the choice or the list is empty. Finish explicitly.
 - In this benchmark, `./step search` before submission is the only live search
   channel when enabled. The adapter above lets discovery replay the exact query
-  offline in the graph. Use the resulting step and rank in the proposal's
-  `citation` so the workflow can bind it to the original source.
+  offline in the graph. Use the resulting step and rank in discovery's
+  `citations` list with `hypothesis`, `assumptions`, `impact` and `reason` so the workflow can bind it to the original source.
   Local keyword matching with `match("terms", cache="library", limit=5)` returns saved hits with
   source_query, version and hit (formal_name, rank, type).
 - `check([premises], claim)` checks Z3 assertions. Use `z3.BoolVal(True)` or
