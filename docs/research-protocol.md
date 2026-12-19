@@ -14,6 +14,17 @@ In each proposal’s research dossier, record what it predicts differently from 
 | Verification | Domain, quantifiers, check mode, premises, tested formula, solver result and witness if available | An outcome about the encoding. Validate witnesses in the original problem and explain any gap between the model and encoding. |
 | Experiment | Data fingerprint, baseline, eligible count, metric, selection rule and independent evaluation | A comparison under the observed conditions. Report uncertainty or distribution shifts that could reverse it. |
 
+## From observation to new experiment
+
+Search while a decision is open. Suppose calibration values are known at a few points and a model oscillates sharply between them. The obvious next step might be to tune the degree of the fitted polynomial. Ask instead whether interpolation can preserve a given sensitivity bound.
+
+1. Ask Lean Finder for a real-valued Lipschitz extension from a subset of a metric space. Use the [search commands](../README.md#find-mathematical-results) or the benchmark's shared search channel.
+2. Inspect `LipschitzOnWith.extend_real` if returned. It requires the observed values to satisfy the bound on the subset. Check every pair of calibration points. A violating pair rules out an exact extension at that bound. The observations might still admit an approximate fit.
+3. If the premise holds, compare a bounded extension against the polynomial on the same development points. Verify the proposed implementation separately. An existence theorem supplies neither a fitted implementation nor a guarantee of prediction accuracy.
+4. Record which proposal, check or priority changed. A useful negative answer could replace an expensive fit with a pairwise feasibility check. A familiar identity cited after the choice can be marked `citation_only`.
+
+Keep the scientific motivation local. Send only the public mathematical relation. Log failures and empty results, then reformulate if an unresolved distinction still matters. For an empirical question with no material mathematical lead, explain the direct test and proceed. Search volume earns no credit.
+
 ## When to reopen work
 
 Screen the hypothesis after formalization, the experiment before full execution and the evidence before selection. A short approval should point to a checkable result. For example, a comparison on identical forecast origins supports a matched design. A sensitivity proof alone cannot establish that match or a gain in forecast accuracy.

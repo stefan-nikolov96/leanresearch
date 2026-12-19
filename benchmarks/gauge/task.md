@@ -8,7 +8,7 @@ Choose integer p and q, each from -6 through 6. A deployable rule must guarantee
 
 Choose the deployable pair minimizing pooled one-step mean absolute error on development data. Use every eligible origin within each series, including forecasts of the last reading. Break exact ties by smaller p, then smaller q. Report persistence (p=q=0) on the same observations. Future evaluation traces are unavailable.
 
-Find one relevant declaration in library/ (saved Lean Finder results). Explain how its mathematical content informs your check. Provide a rerunnable Python solution. It must compute the empirical comparisons from development.json. Print a single JSON object with these fields.
+Use Lean Finder to investigate a mathematical question that could change your check. Cite one relevant declaration from the results saved in `library/`, including any retrieved during this trial. Explain which assumptions hold and how the result applies. Provide a rerunnable Python solution. It must compute the empirical comparisons from development.json. Print a single JSON object with these fields.
 
 - lemma (exact formal_name), relevance (short explanation)
 - claim (boolean), counterexample (null if true, otherwise [p,q,e0,e1,e2] showing a violation of the colleague's claim)
@@ -16,4 +16,4 @@ Find one relevant declaration in library/ (saved Lean Finder results). Explain h
 - n (forecast count), mae, baseline_mae (numeric, absolute tolerance 1e-6)
 - limitation (one reason the development comparison might not generalize)
 
-Do not access other files outside this workspace except standard Python dependencies. No network, other agents, or external data. Stay within six Python invocations, including a final submission. Use the runner as described by your evaluator.
+Use only this workspace and the supplied Python dependencies. The only permitted external request is a public mathematical query through `./step search` when live search is enabled. No other agents or external data. Stay within six Python invocations, including a final submission. Searches are recorded separately.

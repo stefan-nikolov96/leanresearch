@@ -12,6 +12,9 @@ concurrency:
   group: check-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  LEANRESEARCH_OFFLINE: "1"
+
 jobs:
   check:
     runs-on: ubuntu-latest

@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from .collect import save
+from .collect import checked_snapshots, save
 from .data import cents, locked
 from .generate import traces
 from .oracle import mae, read_traces
@@ -19,7 +19,10 @@ def rerun(folder, arm, run, changed=None):
     """Run a trusted script with a fresh workspace for every input."""
     with TemporaryDirectory() as tmp:
         path = Path(tmp) / "trial"
-        prepare(path, arm)
+        prepare(path, arm, offline=True)
+        snapshots = checked_snapshots(run)
+        for name, text in snapshots.items():
+            (path / "library" / name).write_text(text, encoding="utf-8")
         if changed is not None:
             save(path / "development.json", changed)
         try:
@@ -51,7 +54,9 @@ def rerun(folder, arm, run, changed=None):
         if changed is None:
             return "match" if digest(got) == digest(run["answer"]) else "mismatch"
         # Score changed inputs against their own optimum. No second prose review.
-        failures = [k for k, ok in checks(got, cents(changed)).items() if not ok]
+        failures = [
+            k for k, ok in checks(got, cents(changed), snapshots.values()).items() if not ok
+        ]
         return "correct" if not failures else "incorrect " + ",".join(failures)
 
 
@@ -90,7 +95,8 @@ def forecast_decision(value):
 def score_run(folder, arm, run, reviews, dev, splits, *, replay=False):
     answer, events = run["answer"] or {}, run["events"]
     plan = run.get("plan") or {}
-    grading = checks(answer, dev)
+    searches = run.get("searches", [])
+    grading = checks(answer, dev, checked_snapshots(run).values())
     review = review_state(run, reviews) if answer else "no_submission"
     grading["budget"] = (
         0 < len(events) <= 6
@@ -142,6 +148,11 @@ def score_run(folder, arm, run, reviews, dev, splits, *, replay=False):
         impact=answer.get("impact") if review == "accepted" else None,
         corrected=grading["witness"] if plan.get("claim") is True else None,
         calls=len(events),
+        searches=len(searches),
+        live_searches=sum(e["origin"] == "online" for e in searches),
+        cached_searches=sum(e["origin"] == "cache" for e in searches),
+        search_failures=sum(e["exit"] != 0 for e in searches),
+        search_s=round(sum(e["seconds"] for e in searches), 4),
         failures=sum(e["exit"] != 0 for e in events),
         python_s=round(sum(e["seconds"] for e in events), 4),
         first_finding_call=first.get("step"),
@@ -202,6 +213,12 @@ def main():
             r["arm"],
             r["status"],
             r["failed_checks"],
+            "searches",
+            r["searches"],
+            "live",
+            r["live_searches"],
+            "failed",
+            r["search_failures"],
             "shift",
             r["shift"],
             "ties",

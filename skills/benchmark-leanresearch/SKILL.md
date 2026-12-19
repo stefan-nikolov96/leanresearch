@@ -9,10 +9,12 @@ Run `make doctor` from the repository root. Read the [protocol](../../benchmarks
 
 ## Compare A and B
 
-- **A** receives the current research skill, Python, Z3 and the local mathematical sources.
+- **A** receives the current research skill, Python, Z3, initial saved sources and Lean Finder search.
 - **B** receives the same resources plus Discovery, Verification, Experiments and the reviewed LangGraph dossier workflow.
 
 Use the same model, effort, task, budget and acceptance criteria. Give each fresh participant only its own directory and brief. Alternate order across blocks. The published data are practice fixtures. Keep new trials, exports and reviews under ignored paths.
+
+Give both arms equal access to live semantic search after the initial plan. In the gauge benchmark, use `./step search` for public mathematical questions. Keep participant Python offline. For frozen practice, stage both arms with `--offline`. When adapting the task, preserve the search channel and isolation between trials. Archive each response and record failed lookups. Report search attempts and time separately from Python calls. Check whether a lead changed the proposal, verification or experiment. Search volume alone earns no credit.
 
 Close every assignment, including failures, before looking at held-out scores. Give a reviewer the task, rubric and unlabeled queue. Inspect B's workflow journal and actual use of the tools separately from the review. Record any protocol deviations. An invocation may contain many callbacks. Report both the outer call budget and the work inside it.
 

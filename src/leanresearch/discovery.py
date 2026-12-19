@@ -1,9 +1,11 @@
-"""Explicit Lean Finder network access and reproducible local retrieval."""
+"""Semantic Lean Finder search with exact replay and local lexical matching."""
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+import time
 from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -16,6 +18,19 @@ from urllib.request import Request, urlopen
 API = "https://lean-lsp-proxy.leanfinder.workers.dev"
 VERSION = "v4.28.0"
 MAX_BYTES = 2_000_000
+DEFAULT_LIMIT = 5
+DEFAULT_CACHE = Path(".leanresearch/library")
+
+
+def offline() -> bool:
+    """Let a restricted task force all Lean Finder lookups to use saved evidence."""
+    return os.environ.get("LEANRESEARCH_OFFLINE", "").strip().lower() not in {
+        "",
+        "0",
+        "no",
+        "false",
+        "off",
+    }
 
 
 class DiscoveryError(Exception):
@@ -93,42 +108,63 @@ def _fetch(request, timeout):
     return _hits(body.get("results"), request["top_k"])
 
 
-def read_search(path: Path) -> Search:
-    """Load one snapshot, rejecting broken metadata and noncontiguous ranks."""
+def validate_search(data: dict) -> Search:
+    """Validate a serialized response before citing a declaration by rank."""
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
         request = _payload(data["query"], data["version"], data["limit"])
-        if path.name != _key(request) + ".json" or data["query"] != request["inputs"]:
+        if data["query"] != request["inputs"]:
             raise ValueError("Snapshot key mismatch")
         if datetime.fromisoformat(data["retrieved_at"]).tzinfo is None:
             raise ValueError("Missing timezone")
         hits = _hits(data["hits"], data["limit"])
-        if any(row["rank"] != h.rank for row, h in zip(data["hits"], hits)):
+        if any(
+            type(row["rank"]) is not int or row["rank"] != h.rank
+            for row, h in zip(data["hits"], hits)
+        ):
             raise ValueError("Broken rank order")
         return Search(data["query"], data["version"], data["limit"], data["retrieved_at"], hits)
-    except (KeyError, TypeError, ValueError, OSError) as exc:
+    except (KeyError, TypeError, ValueError) as exc:
+        raise DiscoveryError(f"Invalid Lean Finder response: {exc}") from exc
+
+
+def read_search(path: Path) -> Search:
+    """Reject misplaced or malformed snapshots, including noncontiguous ranks."""
+    try:
+        result = validate_search(json.loads(path.read_text(encoding="utf-8")))
+        request = _payload(result.query, result.version, result.limit)
+        if path.name != _key(request) + ".json":
+            raise ValueError("Snapshot key mismatch")
+        return result
+    except (DiscoveryError, ValueError, OSError) as exc:
         raise DiscoveryError(f"Invalid snapshot {path}: {exc}") from exc
 
 
 def search(
     query: str,
     *,
-    cache: Path | str,
-    limit: int = 5,
+    cache: Path | str = DEFAULT_CACHE,
+    limit: int = DEFAULT_LIMIT,
     version: str = VERSION,
-    online: bool = False,
+    online: bool = True,
     refresh: bool = False,
     timeout: float = 25,
 ) -> Search:
-    """Replay the exact request. Network calls require explicit opt-in."""
+    """Replay an exact hit or send the public mathematical query to Lean Finder.
+
+    For private or sealed work use online=False or set LEANRESEARCH_OFFLINE=1.
+    Only refresh=True replaces an existing snapshot.
+    """
     payload = _payload(query, version, limit)
+    online = online and not offline()
     if refresh and not online:
-        raise ValueError("refresh requires online=True")
+        raise ValueError("Cannot refresh a Lean Finder snapshot in offline mode")
     path = Path(cache) / (_key(payload) + ".json")
     if path.exists() and not refresh:
         return read_search(path)
     if not online:
-        raise CacheMiss("Exact query not cached. Try local match or opt into online search.")
+        raise CacheMiss(
+            "Exact query not cached. Offline mode allows saved results only. Try match."
+        )
     if not 0 < timeout <= 120:
         raise ValueError("timeout must be in (0, 120]")
     hits = _fetch(payload, timeout)
@@ -138,6 +174,35 @@ def search(
         tmp.write(json.dumps(asdict(result), ensure_ascii=False, indent=2) + "\n")
     Path(tmp.name).replace(path)
     return result
+
+
+def trial_search(query: str, *, root: Path, online: bool = True) -> Search:
+    """Log a participant's lookup separately from experiments in its own workspace.
+
+    Use a single writer per trial. Preserve even empty responses and failed attempts.
+    Only the public mathematical question goes to the service.
+    """
+    cache = root / "library"
+    started = time.monotonic()
+    event = dict(started=time.time(), query=query.strip() if isinstance(query, str) else "")
+    try:
+        path = cache / (_key(_payload(query, VERSION, DEFAULT_LIMIT)) + ".json")
+        origin = "cache" if path.exists() else "online"
+        result = search(query, cache=cache, online=online)
+        event.update(
+            exit=0,
+            origin=origin,
+            snapshot=path.name,
+            sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+        )
+        return result
+    except (DiscoveryError, ValueError, OSError) as exc:
+        event.update(exit=1, origin="error", error=str(exc))
+        raise
+    finally:
+        event["seconds"] = time.monotonic() - started
+        with (root / "searches.jsonl").open("a", encoding="utf-8") as log:
+            print(json.dumps(event), file=log)
 
 
 @dataclass(frozen=True)
@@ -154,7 +219,13 @@ def _tokens(text):
     )
 
 
-def match(query: str, *, cache: Path | str, limit: int = 5, version: str = VERSION) -> list[Match]:
+def match(
+    query: str,
+    *,
+    cache: Path | str = DEFAULT_CACHE,
+    limit: int = DEFAULT_LIMIT,
+    version: str = VERSION,
+) -> list[Match]:
     """Lexical ranking of saved hits. The result retains its original semantic rank."""
     request = _payload(query, version, limit)
     terms = _tokens(request["inputs"])

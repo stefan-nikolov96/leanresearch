@@ -26,6 +26,7 @@ test:
 verify:
 	$(PY) scripts/verify.py
 
+check: export LEANRESEARCH_OFFLINE = 1
 check: doctor test verify
 
 benchmark replay:

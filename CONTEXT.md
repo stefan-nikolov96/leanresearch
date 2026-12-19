@@ -4,6 +4,7 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 
 | Term | Meaning in this project |
 | --- | --- |
+| Search | A public mathematical query prompted by a local observation and a decision. A new query can retrieve previously unseen declarations. An exact replay reuses the saved response. |
 | Lead | A Lean declaration with its type, assumptions and retrieval source. Its relevance to a particular inference needs review. |
 | Proposal | A candidate idea grounded in an observation, with a distinguishing prediction and a falsifier. |
 | Research dossier | The record for a single proposal, including its claim, checks, design, experiment reference, measurement, comments and decision history. An investigation owns the shared objective, observations and budget. |
@@ -15,4 +16,4 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 | Evidence | The source, check or measurement behind a decision. A journal groups these records by run. |
 | Trial | One agent attempt under an assigned condition and budget. A replay executes its submitted program. It adds no independent agent observation. |
 
-In [A/B comparisons](benchmarks/gauge/README.md), **A** is the agent with the research skill. **B** is the same agent and skill with Discovery, Verification, Experiments and the reviewed dossier workflow. Use a fresh matched pair for every block. Keep historical labels tied to the commit that defined them.
+In [A/B comparisons](benchmarks/gauge/README.md), **A** is the agent with the research skill and access to Lean Finder. **B** is the same agent and skill with Discovery, Verification, Experiments and the reviewed dossier workflow. Use a fresh matched pair for every block. Keep historical labels tied to the commit that defined them.

@@ -54,7 +54,7 @@ def verify():
         return proc
 
     query = "Triangle inequality for the absolute value of a sum of two real numbers."
-    hit = drive("search", CLI, "search", query, "--cache", LIBRARY)
+    hit = drive("search", CLI, "search", query, "--offline", "--cache", LIBRARY)
     response = json.loads(hit.stdout)
     require(
         response["query"] == query and response["hits"][0]["formal_name"] == "AbsoluteValue.add_le",
@@ -71,7 +71,7 @@ def verify():
 
     with TemporaryDirectory() as tmp:
         db = Path(tmp) / "gauge.db"
-        miss = drive("miss", CLI, "search", query, "--cache", tmp, expected=2)
+        miss = drive("miss", CLI, "search", query, "--offline", "--cache", tmp, expected=2)
         require(
             "not cached" in miss.stderr and not list(Path(tmp).iterdir()),
             "An offline miss should leave the empty cache untouched",

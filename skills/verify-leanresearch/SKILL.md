@@ -1,6 +1,6 @@
 ---
 name: verify-leanresearch
-description: Verify the installed leanresearch CLI, offline discovery, Z3 outcomes, gauge forecasts and SQLite evidence export after a toolkit change.
+description: Verify the installed leanresearch CLI, semantic discovery and offline replay, Z3 outcomes, gauge forecasts and SQLite evidence export after a toolkit change.
 ---
 
 # Verify leanresearch
@@ -19,7 +19,7 @@ Select affected journeys in the [feature map](features/README.md). Run `make ver
 
 ## Evidence
 
-Require exit zero and the printed evidence directory. Inspect each relevant command record for arguments, exit code, stdout and stderr. Check the exported `evidence.json` against the journey. Report the commands, observed values and any unverified paths. A local search says nothing about live service availability.
+Require exit zero and the printed evidence directory. Inspect each relevant command record for arguments, exit code, stdout and stderr. Check the exported `evidence.json` against the journey. Report the commands, observed values and any unverified paths. The default checks use mocked network responses and frozen inputs. To verify the service separately, use the public mathematical example in the [discovery guide](features/discovery.md).
 
 ## Cleanup
 

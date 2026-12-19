@@ -16,10 +16,10 @@ The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running t
 
 | Arm | What the agent uses |
 | --- | --- |
-| **A · Skill** | The current research skill, Python, Z3 and the frozen Lean Finder library |
+| **A · Skill** | The current research skill, Python, Z3 and a shared Lean Finder search command |
 | **B · Reviewed workflow** | Everything in A plus the three leanresearch tools and the [LangGraph dossier workflow](docs/reviewed.md) |
 
-Use matched tasks, model settings and budgets. The published gauge traces are for practice. [Reproduce the earlier studies from Git](benchmarks/gauge/README.md#reproduce-published-results) with their original definitions.
+Use matched tasks, model settings and budgets. Both arms can send new public mathematical questions via `./step search` between planning and submission. Each trial archives its own responses and runs its Python programs offline. Use `--offline` when staging a frozen exercise. The published gauge traces are for practice. [Reproduce the earlier studies from Git](benchmarks/gauge/README.md#reproduce-published-results) with their original definitions.
 
 ## Contribute
 
@@ -47,18 +47,32 @@ For a smaller example using only the standard library, run `python3 examples/mom
 
 ## Find mathematical results
 
+Use Lean Finder while the choice of model or test is open. Suppose a fit oscillates sharply between known points. Could another model preserve a sensitivity bound between observations? Translate the question into a mathematical relation and search for it.
+
 ```sh
+leanresearch search "A real-valued Lipschitz function on a subset of a metric space extends to the whole space with the same Lipschitz constant."
+```
+
+**Search goes online on a cache miss.** The CLI and Python send the question, Mathlib version and requested result count to the public [Lean Finder](https://github.com/delta-lab-ai/lean-finder) proxy. Use abstract mathematical statements. Keep private data, project details, code and evaluation results out of queries.
+
+```python
+from leanresearch.discovery import search
+
+result = search("When does a Lipschitz map to the real numbers admit a Lipschitz extension?")
+for hit in result.hits:
+    print(hit.rank, hit.formal_name, hit.type)
+```
+
+Inspect the hypotheses. A result such as [`LipschitzOnWith.extend_real`](https://leanprover-community.github.io/mathlib4_docs/find/?pattern=LipschitzOnWith.extend_real#doc) suggests checking the known points pairwise before fitting. If a pair violates the proposed bound, reconsider exact interpolation. Otherwise compare a bounded extension against the current fit on common development points. See the [worked decision](docs/research-protocol.md#from-observation-to-new-experiment). If the results miss the condition you need, refine the statement and search again.
+
+The default library is `.leanresearch/library`. The same query, version and result count reuse the exact response, including empty results. Use `--cache` for a study-specific directory and `--refresh` only to replace an existing response. `--online` remains accepted. In Python, pass `cache=path` to choose the directory or `refresh=True` to replace the saved result.
+
+For restricted work use `--offline` or Python’s `online=False` for one lookup or set `LEANRESEARCH_OFFLINE=1` for the process. This disables the built-in client's network access even with `--online`. An offline miss is reported explicitly. `match` always uses local term overlap. It cannot discover a new declaration. For example, these commands use the bundled practice library.
+
+```sh
+leanresearch search "Triangle inequality for the absolute value of a sum of two real numbers." --offline --cache benchmarks/gauge/library
 leanresearch match "absolute value sum" --cache benchmarks/gauge/library
-leanresearch search "Triangle inequality for the absolute value of a sum of two real numbers." --cache benchmarks/gauge/library
 ```
-
-`match` ranks local hits by term overlap, taking their original rank into account. `search` replays an exact request keyed by query, version and result count. To make a fresh semantic search, explicitly enable network access. The default cache is `.leanresearch/library`. Use a separate directory for each frozen experiment.
-
-```sh
-leanresearch search "When is the absolute value of a real number zero?" --online
-```
-
-A cache miss with `--online` sends the query to the public [Lean Finder](https://github.com/delta-lab-ai/lean-finder) proxy. Add `--refresh` to replace an existing response. Keep sensitive data out of queries. The gauge task provides six responses for version v4.28.0 in [library](benchmarks/gauge/library). A retrieved declaration is a lead. Check its assumptions before applying it.
 
 ## Test a precise claim
 
@@ -100,7 +114,7 @@ Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a researc
 ## Review a research proposal
 
 The optional [reviewed workflow](docs/reviewed.md) starts with observations
-and keeps the initial explanation out of discovery. An agent prioritizes the
+and keeps the initial explanation out of discovery. Before proposing a test, the agent can ask Lean Finder about a named observation, inspect the hits, refine the question and link a proposal to a specific result. The agent prioritizes the
 queue. Each proposal gets a research dossier with its claim, checks, design,
 measurement and challenger comments. Reviewers can advise, qualify a claim,
 request a small diagnostic or stop for repair. Only a proposed winner with
