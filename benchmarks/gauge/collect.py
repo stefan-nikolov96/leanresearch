@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 
+from .prepare import read_assignments
 from .score import digest, packet
 
 
@@ -22,9 +23,9 @@ def findings(text):
 
 
 def collect(staged, dest):
-    assignments = json.loads((staged / "assignments.json").read_text())
+    assignments = read_assignments(staged)
     dest.mkdir(parents=True, exist_ok=False)
-    save(dest / "assignments.json", assignments)
+    shutil.copyfile(staged / "assignments.json", dest / "assignments.json")
     for name in assignments:
         path, target = staged / name, dest / name
         target.mkdir()
@@ -53,12 +54,15 @@ def collect(staged, dest):
         save(target / "run.json", run)
 
 
-def packets(root, *, pilot=False):
+def packets(root):
     result = {}
-    for path in root.glob("*/run.json"):
+    for trial in read_assignments(root):
+        path = root / trial / "run.json"
+        if not path.exists():
+            continue
         run = json.loads(path.read_text())
         if run["answer"]:
-            item = packet(run, pilot=pilot)
+            item = packet(run)
             result[digest(item)] = item
     return dict(sorted(result.items()))
 

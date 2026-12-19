@@ -1,9 +1,9 @@
 # A research loop with selective review
 
 Use [run_reviewed](../src/leanresearch/reviewed.py) when a proposal needs to earn an
-experiment and the measured result needs to earn a decision. For an agent choosing
-each tool call directly, use [run_research](graph.md). Both use the same local
-SQLite checkpoints, journal and confirmation boundary.
+experiment and the measured result needs to earn a decision. The workflow
+records each callback in a journal and uses local SQLite checkpoints to
+recover interrupted runs.
 
 ```mermaid
 flowchart TD
@@ -31,10 +31,13 @@ flowchart TD
 
 ## Try it offline
 
-From a checkout with the [optional dependencies](graph.md) installed, run the
-[gauge example](../examples/gauge_reviewed.py). Choose a fresh run ID each time.
+From a checkout, install the optional LangGraph dependencies. The
+[gauge example](../examples/gauge_reviewed.py) then runs offline without a
+model provider. Choose a fresh run ID for each investigation.
 
 ```sh
+make setup
+.venv/bin/python -m pip install -e '.[langgraph]'
 .venv/bin/python -m examples.gauge_reviewed --run-id practice --pause
 .venv/bin/leanresearch evidence .leanresearch/gauge-reviewed.db practice
 .venv/bin/python -m examples.gauge_reviewed --run-id practice --resume
@@ -163,7 +166,7 @@ references resolve. The reviewer judges scientific relevance.
 
 | Stage | Example references |
 | --- | --- |
-| `hypothesis` | `["facts.momentum", "verification.status"]` |
+| `hypothesis` | `["facts.site_variation", "verification.status"]` |
 | `experiment` | `["formalization.claim", "design.inputs"]` |
 | `evidence` | `["objective.metric", "measurement.value"]` |
 | `selection` | `["objective.success", "measurement.value"]` |
@@ -189,9 +192,9 @@ the original design.
 {
   "level": 3,
   "refs": ["formalization.claim", "design.inputs"],
-  "claim": "Improvements extend to individual gauges",
-  "concern": "Large gains on one gauge could hide regressions on others",
-  "diagnostic": "Compare development MAE by gauge"
+  "claim": "The treatment improves yield at every site.",
+  "concern": "Large gains at one site could hide losses elsewhere.",
+  "diagnostic": "Compare development yields by site."
 }
 ```
 
@@ -215,8 +218,8 @@ reviewer could return the following record.
   "responses": [{
     "id": 22,
     "resolution": "qualified",
-    "reason": "The pooled improvement does not extend to g01 and g04.",
-    "refs": ["measurement.value", "diagnostics.22.gain_by_gauge"]
+    "reason": "The pooled improvement does not extend to the northern site.",
+    "refs": ["measurement.value", "diagnostics.22.gain_by_site"]
   }]
 }
 ```
@@ -260,8 +263,7 @@ The final choice needs a unit. The runner skips a full experiment
 when there is insufficient budget to execute, measure, review and choose,
 including any selection review already known to be necessary.
 Further objections can still exhaust the budget. Count nested searches,
-tokens, time and compute separately when comparing with the original runner,
-which charges only for tool calls.
+tokens, time and compute separately when comparing approaches.
 
 A failed diagnostic leaves its concern open. Other tool exceptions defer the
 active candidate. Invalid policy or review records and exceptions in those
@@ -271,13 +273,13 @@ in place. A nomination without an evaluator is `unconfirmed`. A separate
 boolean `accept`. Rejection, malformed output or an evaluator exception retains
 the incumbent. Confirmation never feeds back into the queue.
 
-Use one writer and a trusted SQLite file. Checkpoints created before the
-dossier workflow require their original checkout to resume. Their evidence
-remains readable. Start new studies with a fresh run ID. Use `resume=True`
-with the same setup after a pause or interruption. Committed responses are reused. An interrupted
-callback can repeat before its evidence commits. Pin code and data yourself,
-and make costly jobs restartable. Input projection cannot isolate external
-memory shared by callbacks.
+Use one writer and a trusted SQLite file. Start new studies with a fresh run ID.
+Set `pause=True` to stop before confirmation. Use `resume=True` with the same
+database, ID and setup after a pause or interruption. The runner retains the
+original pause setting and reuses committed responses. An interrupted callback
+can repeat before its evidence commits. Pin code and data yourself, and make
+costly jobs restartable. Resume older checkpoints in their original Git
+checkout. Input projection cannot isolate external memory shared by callbacks.
 
 Run the [blind screening exercise](../benchmarks/screening/README.md) to
 evaluate a reviewer independently of the research policy. For integration tests

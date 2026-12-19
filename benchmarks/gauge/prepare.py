@@ -1,50 +1,97 @@
-"""Prepare blinded, separate workspaces, omitting the evaluator and unseen data."""
+"""Prepare matched A/B trials without exposing the evaluator or confirmation data."""
 import argparse
+import json
 from pathlib import Path
 import shutil
 import sys
 
 import z3
 
-BASE = Path(__file__).resolve().parent
+from .oracle import BASE
+
 ROOT = BASE.parents[1]
+CONDITIONS = {"A": "skill", "B": "reviewed"}
 
 
 def prepare(path, arm):
+    """Stage a single trial, also used to replay a trusted submission."""
+    if arm not in CONDITIONS:
+        raise ValueError("Expected arm A or B")
     path = Path(path)
     path.mkdir(parents=True, exist_ok=False)
-    for name in ("task.md", "development.json"):
+    for name in ("task.md", "development.json", "evidence.md"):
         shutil.copyfile(BASE / name, path / name)
     shutil.copytree(BASE / "library", path / "library")
-    (path / ".deps").write_text(str(Path(z3.__file__).resolve().parents[1]))
+    shutil.copyfile(ROOT / "skills/leanresearch/SKILL.md", path / "SKILL.md")
     script = (BASE / "step.py").read_text().split("\n", 1)[1]
     (path / "step").write_text(f"#!{sys.executable}\n" + script)
     (path / "step").chmod(0o755)
-    if arm in ("B", "C"):
-        shutil.copyfile(ROOT / "skills/leanresearch/SKILL.md", path / "SKILL.md")
-    if arm == "C":
-        shutil.copyfile(BASE / "tools.md", path / "tools.md")
+    files = ["task.md", "evidence.md", "SKILL.md"]
+    if arm == "A":
+        # -S plus a single package keeps editable and wheel installs out of A.
+        deps = path / ".dependencies"
+        deps.mkdir()
+        (deps / "z3").symlink_to(Path(z3.__file__).resolve().parent, target_is_directory=True)
+    else:
         shutil.copytree(
             ROOT / "src/leanresearch",
             path / "leanresearch",
             ignore=shutil.ignore_patterns("__pycache__"),
         )
-
-    files = ("task.md", "SKILL.md", "tools.md")
+        # The introductory walkthrough contains the solution and holdout details.
+        guide = (ROOT / "docs/reviewed.md").read_text()
+        api = guide[guide.index("### Policy") : guide.index("## Budget and recovery")]
+        (path / "tools.md").write_text((BASE / "tools.md").read_text() + "\n" + api)
+        files.append("tools.md")
     intro = (BASE / "prompt.txt").read_text().format(workspace=path)
-    (path / "brief.md").write_text(
-        intro + "\n" + "\n".join((path / f).read_text() for f in files if (path / f).exists())
-    )
+    (path / "brief.md").write_text(intro + "\n" + "\n".join((path / f).read_text() for f in files))
+
+
+def assignments(blocks):
+    if blocks < 1:
+        raise ValueError("At least one block is required")
+    result = {}
+    for block in range(1, blocks + 1):
+        for arm in "AB" if block % 2 else "BA":
+            result[f"trial-{len(result)+1:03d}"] = dict(block=block, arm=arm)
+    return result
+
+
+def read_assignments(root):
+    """Require the treatment names too, since earlier studies reused letters."""
+    manifest = json.loads((root / "assignments.json").read_text())
+    trials = manifest.get("trials") if isinstance(manifest, dict) else None
+    if (
+        not isinstance(trials, dict)
+        or manifest.get("conditions") != CONDITIONS
+        or len(trials) < 2
+        or trials != assignments(len(trials) // 2)
+    ):
+        raise ValueError("Expected complete skill vs reviewed A/B blocks")
+    return trials
+
+
+def stage(dest, blocks):
+    trials = assignments(blocks)
+    dest.mkdir(parents=True, exist_ok=False)
+    for name, metadata in trials.items():
+        prepare(dest / name, metadata["arm"])
+    manifest = dict(conditions=CONDITIONS, trials=trials)
+    (dest / "assignments.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    return trials
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
-    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--blocks", type=int, default=1)
     args = parser.parse_args()
-    for i in range(args.repeats):
-        order = "ABC"[i % 3 :] + "ABC"[: i % 3]
-        for arm in order:
-            path = args.dest / f"{arm}{i+1}"
-            prepare(path, arm)
-            print(path)
+    try:
+        from langgraph.checkpoint.sqlite import SqliteSaver
+        from langgraph.graph import StateGraph
+    except ImportError:
+        parser.error(
+            "Staging B requires the optional dependencies. Install with pip install -e '.[langgraph]'"
+        )
+    for trial in stage(args.dest, args.blocks):
+        print(args.dest / trial)

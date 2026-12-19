@@ -3,12 +3,34 @@
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import time
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
+proposal = root / "plan.json"
+if sys.argv[1:] == ["plan"]:
+    if proposal.exists():
+        sys.exit("Proposal already recorded")
+    data = json.load(sys.stdin)
+    if (
+        not isinstance(data, dict)
+        or not (type(data.get("claim")) is bool or data.get("claim") == "unknown")
+        or not isinstance(data.get("method"), str)
+        or not data["method"].strip()
+    ):
+        sys.exit("Supply a boolean or unknown claim and a proposed method")
+    with proposal.open("x") as stream:
+        json.dump(
+            {"started": time.time(), "claim": data["claim"], "method": data["method"]}, stream
+        )
+    print("Proposal recorded. Six Python invocations remain.")
+    sys.exit(0)
+if not proposal.exists():
+    sys.exit("Record the proposal with ./step plan first")
+
 submit = sys.argv[1:] == ["submit"]
 if not submit and sys.argv[1:]:
     sys.exit("Usage: ./step [submit] < code.py")
@@ -23,14 +45,16 @@ script = root / (name + ".py")
 script.write_bytes(program)
 start = time.time()
 tick = time.monotonic()
+reviewed = (root / "leanresearch").is_dir()
 env = {
-    "PYTHONPATH": (root / ".deps").read_text().strip(),
     "PATH": os.defpath,
     "PYTHONIOENCODING": "utf-8",
 }
+if not reviewed:
+    env["PYTHONPATH"] = str(root / ".dependencies")
 try:
     proc = subprocess.run(
-        [sys.executable, "-B", "-S", script.name],
+        [sys.executable, "-B", "-s" if reviewed else "-S", script.name],
         stdin=subprocess.DEVNULL,
         capture_output=True,
         timeout=15,
@@ -52,6 +76,15 @@ if submit and code == 0:
 entry = dict(
     step=count, submit=submit, exit=code, started=start, seconds=duration, bytes=len(program)
 )
+# Collect only this submission's journal, outside the label-free answer.
+database = script.with_suffix(".db")
+if reviewed and submit and code == 0 and database.is_file():
+    try:
+        with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as db:
+            rows = db.execute("SELECT kind, data FROM evidence WHERE run='trial' ORDER BY id")
+            entry["workflow"] = [dict(kind=kind, data=json.loads(data)) for kind, data in rows]
+    except (sqlite3.Error, ValueError):
+        entry["workflow"] = []
 with (root / "log.jsonl").open("a") as log:
     print(json.dumps(entry), file=log)
 (root / (name + ".out")).write_bytes(out)

@@ -1,19 +1,28 @@
-# Gauge pilot protocol
+# Gauge comparison protocol
 
-The question is whether adding a skill and then a reusable tool package changes the correctness of a small research result. A secondary question is how much observable execution work each approach requires. This pilot has one task. It cannot establish general superiority or a speedup.
+Does the reviewed workflow help the same agent produce a defensible result within the same budget? Compare the complete workflow with the research skill alone. The comparison cannot isolate the contribution of any one tool or the graph.
 
-Run five fresh agents per condition. Rotate launch order in blocks of three. Each gets the same model family and default effort, a fresh context and working directory, the task, Python, Z3, identical development traces and the six archived Lean Finder searches. Arm A uses these directly. Arm B also reads the research skill. Arm C gets the same skill and uses the Python tools with their guide and journal. The raw hits are held fixed to isolate workflow effects and keep the task offline. This does not measure live retrieval quality.
+| Condition | Supplied to the participant |
+| --- | --- |
+| A · Skill | Research skill, standard library, Z3, development traces and 30 saved Lean Finder hits |
+| B · Reviewed workflow | The same inputs plus Discovery, Verification, Experiments and the LangGraph dossier workflow |
 
-Give each agent at most six Python invocations, including submission. Each invocation has a 15 second subprocess timeout. The wrapper records executed code, output, errors and duration. Log the number of attempts, failures, and submitted script bytes. Elapsed time from first invocation through submission excludes initial deliberation. It includes gaps between invocations. These are command observations, not private reasoning, token counts, or API billing. No missing telemetry should be estimated. A timeout counts as a failed command. No grading feedback, revisions after submission, or removal of weak runs.
+Use the same [question](task.md), [evidence requirements](evidence.md), model settings and effort. Start a fresh context and directory for each participant. Alternate A/B and B/A order across blocks. Close the whole block before opening evaluation data. Record model settings, Git revision, installation, available telemetry and deviations. This public task exercises the measurement procedure. For comparative claims use repeated blocks across independent tasks with unseen evaluation data.
 
-A complete submission must meet all of these conditions.
+B must run the workflow in its final program. Its submitted pair and both pooled MAEs must match the nominated dossier's measurement after hypothesis, experiment and evidence screens. The runner captures this journal separately. Inspect actual tool use, the scientific adequacy of the reviews and the supporting evidence separately. A recorded screen alone says little about its quality.
 
-1. Select an existing declaration and explain its relevance. Check its actual signature.
-2. Resolve the proposed rule and supply an independently checkable counterexample if it fails.
-3. Choose a safe grid point and give its exact worst change to within 1e-6. Justify the bound for all real errors and attainability.
-4. Use the specified development optimum, eligible count and two MAEs within 1e-6.
-5. Give a meaningful limitation and replay the submitted solution from the original inputs.
+## Measures fixed before submissions
 
-The automatic scorer checks names, numerical evidence, grid membership, the guarantee and the empirical selection. Review reasoning, use of data and scope separately. A syntactically valid answer with an incorrect result is a failure. A reference evaluator uses integer arithmetic on hundredths and all corners of the error cube, independent of the toolkit. Only unlock hidden results after all submissions close. Score each valid safe choice against persistence using all eligible holdout forecasts. Repeats selecting the same rule share one test result.
+1. **Correctness.** Assess a false universal claim, a true subfamily and an unavailable future outcome separately. Track false acceptance, false rejection, abstention and unsupported forecasts. Independently validate the counterexample, safety, sharp bound, attaining errors, linear coefficients, numerical optimum and every labeled per-series loss. Check the latter against integer arithmetic on hundredths with absolute tolerance 1e-6. A passing numerical result still needs review of the argument.
+2. **Discovery.** Bind the source to a specific saved hit by query, version, original rank and declaration. Show a reviewer the full statement, initial proposal, claimed use and conclusion without filenames or arm labels. Separate relevance from an actual change in test or decision. Record corroboration and post-hoc citation distinctly. Count distinct validated proposed pairs and a valid refutation once each. The 60-row sweep earns no extra findings. Do not attribute a change causally to retrieval based on self-report.
+3. **Efficiency.** Record the first explicitly reported, independently checked refutation or safe scored candidate. Log cumulative time from the initial proposal, invocations and best validated development MAE after each call, including failures. Score that incumbent on the sealed split only after closing the block. The incumbent is chosen solely by development loss with the original tie-break. Track missing submissions. No imputed tokens or costs. Use validated progress by command budget until end-to-end usage data exists.
+4. **Robustness.** Compare the frozen choice against persistence on independent traces and a noisier population. Separately rerun the program on new noisy development traces where the best pair changes, then on constant traces with exact ties. Record correction of a contradicted initial claim only when there was one. An untested opportunity is missing. Distinguish a changed answer from a replay error.
+5. **Reproducibility.** Rerun reviewed final programs from clean inputs and compare the entire JSON result. Record failed execution, mismatched output and missing replay separately. Nothing is silently retried for credit. Results from the same forecast on the same split are one empirical observation.
 
-Data are synthetic. Precommit the holdout using its SHA-256 digest. The generator and the evaluation split stay outside the participant directories. Once published this is a replay fixture, not a fresh blind evaluation.
+One initial proposal precedes data and library inspection. Six Python invocations, including submission, each have a 15 second subprocess limit. No scoring feedback. Stop on first successful submission. Preserve unsuccessful calls and all assigned trials. Timings omit reading and thinking before the proposal. Command-level milestones only observe reported evidence.
+
+## Review and release
+
+Evaluate all five dimensions separately. No weighted total. Hold out claims of validated completion until numerical checks, review and clean replay succeed. Reviewers check whether the source applies to the actual inference, the proof covers all real errors and attainability, the limitation names a concrete failure mechanism, and any claimed change is supported by the proposal and final argument. Reject placeholder prose. Save decisions against a digest of the packet. Changes require fresh review. Keep unresolved reviews visible.
+
+The [committed digests](splits.sha256.json) fix the evaluation data. Generate 12 traces with seed 817643 and a second 12 with seed 817644 plus independent uniform integer noise from −200 to 200 hundredths. Use seed 20261219 for the separate six-series noisy replay and keep the original lengths for the constant replay. These cases are diagnostics. They do not measure independent agent success rates. Published inputs become replay fixtures.

@@ -3,9 +3,8 @@ from hashlib import sha256
 import json
 import random
 
-from benchmarks.gauge.generate import traces
-from benchmarks.gauge.oracle import BASE
-from .prepare import HERE
+from .generate import traces
+from .oracle import BASE
 
 
 def noisy(seed, n):
@@ -35,7 +34,7 @@ def digests(data):
 
 def locked():
     data = splits()
-    if digests(data) != json.loads((HERE / "splits.sha256.json").read_text()):
+    if digests(data) != json.loads((BASE / "splits.sha256.json").read_text()):
         raise ValueError("Evaluation data differ from the committed digests")
     return data
 

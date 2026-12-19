@@ -4,16 +4,42 @@ import argparse
 from dataclasses import asdict
 from decimal import Decimal
 from fractions import Fraction
+import hashlib
 import json
 from pathlib import Path
 
+import z3
+
 from leanresearch.discovery import match
+from leanresearch.experiments import backtest
 from leanresearch.reviewed import run_reviewed
+from leanresearch.verification import check
 
 if __package__:
-    from .gauge_graph import DATA, compare, confirm, verify
+    from .gauge import DATA, change10, forecast
 else:
-    from gauge_graph import DATA, compare, confirm, verify
+    from gauge import DATA, change10, forecast
+
+
+def verify(p, q):
+    # Isolate generated SMT identifiers from earlier checks in the same process.
+    errors = z3.Reals("e0 e1 e2", ctx=z3.Context())
+    return check([z3.Abs(e) <= 1 for e in errors], z3.Abs(change10(p, q, *errors)) <= 14)
+
+
+def compare(raw, p, q):
+    traces = json.loads(raw, parse_float=Decimal)
+    rules = {"persistence": lambda w: w[-1], "candidate": forecast(p, q)}
+    return backtest(traces, rules, history=3, exact=True)
+
+
+def confirm(step):
+    raw = (DATA / "holdout.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != (DATA / "holdout.sha256").read_text().strip():
+        raise ValueError("Unexpected holdout data")
+    result = compare(raw, **step["inputs"])
+    improved = result.scores["candidate"].mae < result.scores["persistence"].mae
+    return {"accept": improved, "evidence": result}
 
 
 def reconnaissance():

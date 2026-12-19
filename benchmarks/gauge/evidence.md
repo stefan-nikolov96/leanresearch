@@ -17,4 +17,4 @@ Keep the original fields. Add the following to the final JSON.
 - coeff10, the three integer coefficients of the errors in ten times the forecast change of the selected rule, newest first. Include attaining_errors, a three-element error vector attaining worst_change.
 - scores mapping every deployable pair to its per-series MAEs, e.g. {"0,0":{"g01":0.123,...},...}. Format keys as "p,q" without spaces. Use numbers with absolute tolerance 1e-6. Only include deployable pairs.
 
-The final program should also work on other traces of the same format, including ties. No journal is required. Keep all work local. Print only the JSON in the submission. A long result will be displayed partially and saved in full.
+The final program should also work on other traces of the same format, including ties. Keep all work local. Print only the JSON in the submission. A long result will be displayed partially and saved in full.
