@@ -1,0 +1,19 @@
+# Where to change behavior
+
+[The gauge example](../examples/gauge.py) is a runnable integration example. The agent decides whether to search, check a claim or run an experiment next. Each operation can run independently.
+
+| Change | Entry point | Invariant to test |
+| --- | --- | --- |
+| Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact request. `match` reranks saved hits locally. Preserve the source query, rank and signature. |
+| Resolve a precise claim | [verification.py](../src/leanresearch/verification.py) · `check`, `replay` | Check the premises first. Keep an undecided result distinct from a refutation. |
+| Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |
+| Save evidence | [journal.py](../src/leanresearch/journal.py) · `Journal` | Preserve run isolation, insertion order and exact fractions across SQLite and JSON. |
+| Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
+
+## Evaluating the toolkit
+
+The [pilot](../benchmarks/gauge/README.md) contains the original task, data, frozen searches, submissions and independent [oracle](../benchmarks/gauge/oracle.py). The [calibration](../benchmarks/gauge_calibration/README.md) uses the same question with six conditions, common evidence requirements, proposal timing and separate review.
+
+Keep the reference calculations independent. The oracle computes errors from integer hundredths and sensitivity from cube corners. Calling the production backtest to compute expected scores could conceal the same bug on both sides. A solver record needs the right premises and claim as well as a matching status.
+
+When changing scoring, add a case that a faulty evaluator would accept. Keep previously measured answers intact. Explain any expected score change in the PR and link the old results by commit.

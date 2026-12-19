@@ -10,11 +10,11 @@ import z3
 
 from benchmarks.gauge.evidence import audit_journal
 from benchmarks.gauge.oracle import BASE, bound10, leaderboard, read_traces
-from benchmarks.gauge_v2.collect import collect, packets
-from benchmarks.gauge_v2.data import cents, locked
-from benchmarks.gauge_v2.evaluate import evaluate, score_run
-from benchmarks.gauge_v2.prepare import ARMS, HERE, stage
-from benchmarks.gauge_v2.score import checks, digest, packet, progress, review_state
+from benchmarks.gauge_calibration.collect import collect, packets
+from benchmarks.gauge_calibration.data import cents, locked
+from benchmarks.gauge_calibration.evaluate import evaluate, score_run
+from benchmarks.gauge_calibration.prepare import ARMS, HERE, stage
+from benchmarks.gauge_calibration.score import checks, digest, packet, progress, review_state
 from leanresearch.verification import check
 
 
@@ -73,7 +73,7 @@ class JournalAudit(unittest.TestCase):
         self.assert_rejected()
 
 
-class BenchmarkV2(unittest.TestCase):
+class GaugeCalibration(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = HERE / "results"

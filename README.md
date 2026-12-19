@@ -12,7 +12,11 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 
 [The gauge pilot](benchmarks/gauge/README.md) compares a base agent, the same agent with the skill, and the same agent with the skill and tools. All 15 submissions passed. The tool-assisted runs also left replayable solver records. This one task leaves open whether the extra work improves research outcomes.
 
-[Gauge v2](benchmarks/gauge_v2/README.md) separates Discovery, Verification and Experiments across six conditions with identical evidence requirements. All six agents proposed the key check before lookup. Their common forecast beat persistence on fresh traces and lost under added noise. [Explore the evidence by call budget](benchmarks/gauge_v2/report.html).
+[Gauge calibration](benchmarks/gauge_calibration/README.md) separates Discovery, Verification and Experiments across six conditions with identical evidence requirements. All six agents proposed the key check before lookup. Their common forecast beat persistence on fresh traces and lost under added noise. [Explore the evidence by call budget](benchmarks/gauge_calibration/report.html).
+
+## Contribute
+
+Start with [AGENTS.md](AGENTS.md) for agent tasks or [CONTRIBUTING.md](CONTRIBUTING.md) for the GitHub workflow. From a clone, run `make setup` and `make check` to exercise the installed CLI, tests and benchmark grading. Use [GitHub Issues](https://github.com/stefan-nikolov96/leanresearch/issues) for bugs, proposals and research questions.
 
 ## Run locally
 
@@ -25,7 +29,7 @@ python -m pip install -e .
 python examples/gauge.py
 python -m unittest -q
 python -m benchmarks.gauge.evaluate
-python -m benchmarks.gauge_v2.evaluate
+python -m benchmarks.gauge_calibration.evaluate
 ```
 
 [The gauge example](examples/gauge.py) retrieves a mathematical lead, refutes a proposed guarantee, compares 60 admissible forecasts, checks the winner, then opens the holdout. It prints a run identifier. Use it to export the local evidence journal as JSON.

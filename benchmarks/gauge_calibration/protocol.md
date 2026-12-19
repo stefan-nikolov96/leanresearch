@@ -1,4 +1,4 @@
-# Gauge v2 protocol
+# Gauge calibration protocol
 
 **Decision.** Does adding a skill or an individual tool help a fixed agent reach defensible research findings within a fixed budget? Use this first block to validate the measurement procedure. There is one question and one development sample. No rankings or speed claims from calibration.
 
@@ -13,7 +13,7 @@ Keep the [original question](../gauge/task.md), data, baseline, 30 saved Lean Fi
 | C3 | Skill and Experiments |
 | C | Skill and all three tools |
 
-Report availability and inspect actual use separately. Compare B with A, the three individual tools with B, and C with B. Each block contains one of each in rotating order. Do not mix v1 and v2 timing or reuse the original agents. Record model settings and any missing telemetry. Prepare one calibration block first. A subsequent comparison needs repeated blocks and several independent tasks with unused evaluation data.
+Report availability and inspect actual use separately. Compare B with A, the three individual tools with B, and C with B. Each block contains one of each in rotating order. Do not mix pilot and calibration timing or reuse the original agents. Record model settings and any missing telemetry. Prepare one calibration block first. A subsequent comparison needs repeated blocks and several independent tasks with unused evaluation data.
 
 ## Measures fixed before submissions
 

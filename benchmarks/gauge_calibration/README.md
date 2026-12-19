@@ -31,24 +31,24 @@ Each selected (2, 2). Its worst change is 1.4 for any admissible error vector. T
 
 The holdout and noisy sample were fixed before staging. I added the middle row after seeing the reversal, using the original readings from seed 817644. It isolates the perturbation on those particular traces. Error reduction is one minus the ratio of pooled MAEs. The six agents chose a single forecast, giving one comparison per sample.
 
-The six new programs and the 15 [original programs](../gauge/results) all reproduced their complete original JSON. All 21 selected (−3, 2) on changed development data and (−6, −6) under an exact tie. Those replay diagnostics check recomputation and tie handling. Only the original explanations received a prose review. The [retrospective audit](pilot_audit.csv) uses the **new** evaluation splits. It leaves v1's published holdout result and timings intact. The original C1 through C5 were repetitions of the full toolkit condition.
+The six new programs and the 15 [original programs](../gauge/results) all reproduced their complete original JSON. All 21 selected (−3, 2) on changed development data and (−6, −6) under an exact tie. Those replay diagnostics check recomputation and tie handling. Only the original explanations received a prose review. The [retrospective audit](pilot_audit.csv) uses the **new** evaluation splits. It leaves the pilot's published holdout result and timings intact. The original C1 through C5 were repetitions of the full toolkit condition.
 
 ## Why these results are harder to fake
 
 - **Discovery** binds a citation to its query, version, original rank and signature. A label-free [review](reviews.json) compares the initial proposal with the cited inference. I reviewed those packets in digest order. I was also the evaluator. Solver mentions can give hints about treatment. This is a single review, with no claim of independent reviewer agreement.
 - **Verification** checks coefficients, a maximizing error vector and a strict counterexample against an independent oracle. The [pilot journal audit](../gauge/evidence.py) tests the error domain and the negated assertion separately with Z3. Checking only the joint solver status would let an unrelated true statement pass. The original ten solver records passed, including their refuting witnesses.
 - **Experiments** checks all 60 candidate labels and all six series per candidate in each new answer. The audit also checked the five original tool journals, including 300 labeled pooled scores and 1,800 individual series errors.
-- **Review and replay** remain separate. Existing reviews become invalid when a statement, proposal or answer changes. A missing review leaves the submission pending. A passing machine check alone cannot certify prose. See the [regression cases](../../tests/test_gauge_v2.py).
+- **Review and replay** remain separate. Existing reviews become invalid when a statement, proposal or answer changes. A missing review leaves the submission pending. A passing machine check alone cannot certify prose. See the [regression cases](../../tests/test_gauge_calibration.py).
 
 ## Reproduce
 
 From the repository root with the package installed, run the following. The first two commands only inspect stored results and check the recorded formulas. The last two execute trusted local Python submissions in new temporary folders. Review code before execution. Directory staging provides no OS sandbox.
 
 ```sh
-python -m benchmarks.gauge_v2.evaluate
-python -m benchmarks.gauge_v2.evaluate --pilot
-python -m benchmarks.gauge_v2.evaluate --replay --csv /tmp/gauge-v2.csv --curves /tmp/gauge-progress.json
-python -m benchmarks.gauge_v2.evaluate --pilot --replay --csv /tmp/gauge-pilot-audit.csv
+python -m benchmarks.gauge_calibration.evaluate
+python -m benchmarks.gauge_calibration.evaluate --pilot
+python -m benchmarks.gauge_calibration.evaluate --replay --csv /tmp/gauge-calibration.csv --curves /tmp/gauge-progress.json
+python -m benchmarks.gauge_calibration.evaluate --pilot --replay --csv /tmp/gauge-pilot-audit.csv
 ```
 
 A stored result without a fresh replay prints `pending_replay`. The validation status covers the original submission. Inspect `shift` and `ties` separately. Empty fields denote missing or inapplicable observations. No total score combines these measures.
@@ -58,15 +58,15 @@ A stored result without a fresh replay prints `pending_replay`. The validation s
 Use fresh paths. Give each independent participant only its directory and ask it to read `brief.md`. Wait for every assigned participant to finish or exhaust the budget. The collector keeps assigned trials even if they have no submission.
 
 ```sh
-python -m benchmarks.gauge_v2.prepare /tmp/gauge-practice --blocks 1
+python -m benchmarks.gauge_calibration.prepare /tmp/gauge-practice --blocks 1
 # After participants finish
-python -m benchmarks.gauge_v2.collect /tmp/gauge-practice /tmp/gauge-records /tmp/gauge-queue.json
+python -m benchmarks.gauge_calibration.collect /tmp/gauge-practice /tmp/gauge-records /tmp/gauge-queue.json
 ```
 
 Give the reviewer the task, [rubric](protocol.md) and queue. Store a JSON dictionary keyed by each full packet digest. Each value has boolean fields `relevance`, `proof`, `limitation` and `impact`, plus a short `note`. True for impact means the disclosure is supported, including honest confirmation or citation only. Keep the review file separate from the participant directories.
 
 ```sh
-python -m benchmarks.gauge_v2.evaluate --results /tmp/gauge-records --reviews /tmp/gauge-reviews.json --replay
+python -m benchmarks.gauge_calibration.evaluate --results /tmp/gauge-records --reviews /tmp/gauge-reviews.json --replay
 ```
 
 These public fixtures are for calibration and regression. To test whether discovery changes decisions, use an unseen task with two plausible competing mathematical checks, one of which fails an assumption. Keep the same evidence budget and require a decision before and after the search.
