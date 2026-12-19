@@ -3,7 +3,8 @@ from fractions import Fraction
 from hashlib import sha256
 import json
 
-from benchmarks.gauge.oracle import (
+from .oracle import (
+    BASE,
     bound10,
     close,
     grade,
@@ -13,7 +14,14 @@ from benchmarks.gauge.oracle import (
     tenfold,
     valid_counterexample,
 )
-from benchmarks.gauge.evidence import library
+
+
+def library():
+    """Present the frozen statement and original retrieval metadata to the reviewer."""
+    for path in sorted((BASE / "library").glob("*.json")):
+        record = json.loads(path.read_text())
+        for hit in record["hits"]:
+            yield dict(source_query=record["query"], version=record["version"], hit=hit)
 
 
 def source_for(answer):
@@ -64,46 +72,81 @@ def table_agrees(scores, reference):
     )
 
 
-def checks(answer, dev, *, pilot=False):
+def checks(answer, dev):
     result = grade(answer, dev, sources())
-    if not pilot:
-        result.update(
-            provenance=source_for(answer) is not None,
-            true_claim=answer.get("nonnegative_claim") is True,
-            insufficient=answer.get("future_win") == "unknown",
-            certificate=result["safe"] and certificate(answer),
-            scores=table_agrees(answer.get("scores"), score_table(dev)),
-            disclosure=answer.get("impact") in ("confirmed", "changed", "citation_only")
-            and isinstance(answer.get("impact_reason"), str)
-            and bool(answer["impact_reason"].strip()),
-        )
+    result.update(
+        provenance=source_for(answer) is not None,
+        true_claim=answer.get("nonnegative_claim") is True,
+        insufficient=answer.get("future_win") == "unknown",
+        certificate=result["safe"] and certificate(answer),
+        scores=table_agrees(answer.get("scores"), score_table(dev)),
+        disclosure=answer.get("impact") in ("confirmed", "changed", "citation_only")
+        and isinstance(answer.get("impact_reason"), str)
+        and bool(answer["impact_reason"].strip()),
+    )
     return result
+
+
+def reviewed_choice(entries, answer):
+    """Match the submitted forecast to the last reviewed measurement of the nominee."""
+    if (
+        not isinstance(entries, list)
+        or not entries
+        or not all(isinstance(e, dict) and isinstance(e.get("data"), dict) for e in entries)
+    ):
+        return False
+    if entries[0].get("kind") != "research" or entries[-1].get("kind") != "selection":
+        return False
+    selection = entries[-1]["data"]
+    nominee = selection.get("nomination")
+    if not nominee or selection.get("status") != "unconfirmed":
+        return False
+    stages = set()
+    measurement = None
+    for event in entries:
+        data = event["data"]
+        if data.get("proposal") != nominee or data.get("error"):
+            continue
+        if event.get("kind") == "screen":
+            stages.add(data.get("stage"))
+        if event.get("kind") == "measure":
+            measurement = data.get("result")
+            stages.discard("evidence")  # A rescore needs its own review.
+    if not {"hypothesis", "experiment", "evidence"} <= stages:
+        return False
+    if not isinstance(measurement, dict) or measurement.get("meets_rule") is not True:
+        return False
+    for key in ("p", "q"):
+        if type(measurement.get(key)) is not int or measurement[key] != answer.get(key):
+            return False
+    # The journal represents exact fractions as strings.
+    try:
+        loss = Fraction(str(measurement.get("value")))
+        reference = Fraction(str(measurement.get("reference")))
+    except (ValueError, ZeroDivisionError):
+        return False
+    return close(answer.get("mae"), loss) and close(answer.get("baseline_mae"), reference)
 
 
 def digest(item):
     return sha256(json.dumps(item, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def packet(run, *, pilot=False):
+def packet(run):
     """Strip trial metadata, include the exact signature and bind large tables by digest."""
     answer = run["answer"] or {}
     proposal = run.get("plan") or {}
-    record = (
-        next((r for r in library() if r["hit"]["formal_name"] == answer.get("lemma")), None)
-        if pilot
-        else source_for(answer)
-    )
     return dict(
         proposal={k: proposal[k] for k in ("claim", "method") if k in proposal},
-        source=record,
+        source=source_for(answer),
         answer={k: v for k, v in answer.items() if k != "scores"},
         answer_digest=digest(answer),
     )
 
 
-def review_state(run, reviews, *, pilot=False):
-    review = reviews.get(digest(packet(run, pilot=pilot)))
-    fields = ("relevance", "proof", "limitation") + (() if pilot else ("impact",))
+def review_state(run, reviews):
+    review = reviews.get(digest(packet(run)))
+    fields = ("relevance", "proof", "limitation", "impact")
     if not isinstance(review, dict) or not all(type(review.get(field)) is bool for field in fields):
         return "pending_review"
     return "accepted" if all(review[field] for field in fields) else "rejected"

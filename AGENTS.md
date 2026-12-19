@@ -10,7 +10,7 @@
 
 Run `make setup` from the root on a fresh checkout. Run `make doctor` to confirm the installed package points here. Add a failing behavioral test for a defect, fix it at the responsible module, then run `make check`. Record what was exercised and any skipped checks.
 
-Keep discovery offline by default. Keep the evaluator independent of the toolkit's calculations. Treat submitted programs as executable code. Run `make replay` only after reviewing the programs. Preserve frozen inputs, original submissions and measured results.
+Keep discovery offline by default. Keep the evaluator independent of the toolkit's calculations. Treat submitted programs as executable code. Run `make replay RESULTS=path` only after reviewing the programs. Preserve frozen inputs. Reproduce published results from the [original Git commit](benchmarks/gauge/README.md#reproduce-published-results).
 
 ## Use Git and GitHub
 

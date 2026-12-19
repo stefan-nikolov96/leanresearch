@@ -15,4 +15,4 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 | Evidence | The source, check or measurement behind a decision. A journal groups these records by run. |
 | Trial | One agent attempt under an assigned condition and budget. A replay executes its submitted program. It adds no independent agent observation. |
 
-In the gauge task, every agent chose a forecast with worst input sensitivity 1.4. Added measurement noise still made it lose to persistence. [The calibration results](benchmarks/gauge_calibration/README.md) show why a guarantee and a measured advantage need separate evidence.
+In [A/B comparisons](benchmarks/gauge/README.md), **A** is the agent with the research skill. **B** is the same agent and skill with Discovery, Verification, Experiments and the reviewed dossier workflow. Use a fresh matched pair for every block. Keep historical labels tied to the commit that defined them.

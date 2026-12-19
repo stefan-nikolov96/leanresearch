@@ -8,14 +8,14 @@
 | Resolve a precise claim | [verification.py](../src/leanresearch/verification.py) · `check`, `replay` | Check the premises first. Keep an undecided result distinct from a refutation. |
 | Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |
 | Save evidence | [journal.py](../src/leanresearch/journal.py) · `Journal` | Preserve run isolation, insertion order and exact fractions across SQLite and JSON. |
-| Orchestrate an optional run | [graph.py](../src/leanresearch/graph.py) · [run_research](graph.md) | Charge each tool attempt, persist the request before execution, and close search before confirmation. Keep LangGraph imports inside the runner. |
+| Resume or confirm a study | [graph.py](../src/leanresearch/graph.py) | Resume from a matching SQLite checkpoint, preserve committed responses and freeze the choice before confirmation. Keep LangGraph optional. |
 | Track a research dossier | [dossier.py](../src/leanresearch/dossier.py) | Keep comments local to a proposal. Preserve open qualifications through repair and link diagnostic conclusions to the original evidence. |
 | Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Require evidence at each screen, charge for review, invalidate only dependent work and confirm one eligible trial. |
 | Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
 
 ## Evaluating the toolkit
 
-The [pilot](../benchmarks/gauge/README.md) contains the original task, data, frozen searches, submissions and independent [oracle](../benchmarks/gauge/oracle.py). The [calibration](../benchmarks/gauge_calibration/README.md) uses the same question with six conditions, common evidence requirements, proposal timing and separate review.
+The [gauge benchmark](../benchmarks/gauge/README.md) pairs a skill-only agent (A) with the same agent using the toolkit and reviewed workflow (B). [Preparation](../benchmarks/gauge/prepare.py) separates the workspaces and names the treatments in the assignment file. [Collection](../benchmarks/gauge/collect.py) includes missing submissions and produces a review queue without arm labels or journals. [Evaluation](../benchmarks/gauge/evaluate.py) checks submissions against the [oracle](../benchmarks/gauge/oracle.py) and matches B's measurement to its frozen nomination. Replay requires explicit opt-in.
 
 The [screening exercise](../benchmarks/screening/README.md) separates reviewer judgments from model performance. Keep the answer key out of the reviewer packet.
 

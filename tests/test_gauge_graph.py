@@ -1,69 +1,18 @@
 from fractions import Fraction
 from importlib.util import find_spec
+import json
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
+from benchmarks.gauge.collect import collect, packets
+from benchmarks.gauge.evaluate import evaluate, rerun
 from benchmarks.gauge.oracle import bound10, leaderboard, mae, read_traces
+from benchmarks.gauge.prepare import stage
+from benchmarks.gauge.score import reviewed_choice
 from leanresearch.verification import Check, replay
-
-
-@unittest.skipUnless(
-    find_spec("langgraph") and find_spec("langgraph.checkpoint.sqlite"),
-    "install leanresearch[langgraph]",
-)
-class GaugeGraphTests(unittest.TestCase):
-    def test_freeze_then_confirm_against_independent_oracle(self):
-        from examples import gauge_graph
-        from scripts.compare_graph import direct, outcome
-
-        with tempfile.TemporaryDirectory() as root:
-            db = Path(root) / "gauge.db"
-            with patch.object(gauge_graph, "confirm", wraps=gauge_graph.confirm) as confirm:
-                paused = gauge_graph.run(db, "practice", pause=True)
-                self.assertEqual(paused["status"], "paused")
-                confirm.assert_not_called()
-                chosen = paused["history"][paused["nomination"] - 1]
-                final = gauge_graph.run(db, "practice", resume=True)
-                confirm.assert_called_once_with(chosen)
-            direct(db, "direct")
-            self.assertEqual(outcome(db, "direct"), outcome(db, "practice"))
-
-        dev = read_traces("development")
-        _, p, q = leaderboard(dev)[0]
-        self.assertEqual(chosen["inputs"], {"p": p, "q": q})
-        self.assertEqual(final["history"], paused["history"])
-        self.assertEqual(final["status"], "recommended")
-        first_check, first, search, second_check, second = final["history"]
-        names = {lead["hit"]["formal_name"] for lead in search["result"]}
-        self.assertIn("Finset.abs_sum_le_sum_abs", names)
-        for check, trial in ((first_check, first), (second_check, second)):
-            self.assertEqual(check["inputs"], trial["inputs"])
-            self.assertEqual(replay(Check(**check["result"])), "proved")
-            self.assertLessEqual(bound10(**trial["inputs"]), 14)
-            self.assert_scores(trial["result"], dev, **trial["inputs"])
-        self.assert_scores(final["confirmation"]["evidence"], read_traces("holdout"), p, q)
-
-    def assert_scores(self, experiment, rows, p, q):
-        n, expected = mae(rows, p, q)
-        self.assertEqual(sum(experiment["counts"].values()), n)
-        self.assertEqual(experiment["baseline"], "persistence")
-        scores = experiment["scores"]
-        self.assertEqual(set(scores), {"candidate", "persistence"})
-        self.assertEqual(scores["candidate"]["mae"], str(expected))
-        self.assertEqual(scores["persistence"]["mae"], str(mae(rows, 0, 0)[1]))
-
-    def test_tie_stops_before_discovery_or_holdout(self):
-        from examples import gauge_graph
-
-        with tempfile.TemporaryDirectory() as root, patch.object(gauge_graph, "DATA", Path(root)):
-            (Path(root) / "development.json").write_text('{"flat": [1, 1, 1, 1]}')
-            state = gauge_graph.run(Path(root) / "gauge.db", "tie")
-        self.assertEqual(state["status"], "retained")
-        self.assertEqual([s["tool"] for s in state["history"]], ["verification", "experiment"])
-        self.assertIsNone(state["nomination"])
-        self.assertIsNone(state["confirmation"])
+from tests.test_gauge_staging import invoke
 
 
 @unittest.skipUnless(
@@ -99,7 +48,10 @@ class ReviewedGaugeTests(unittest.TestCase):
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
                 final = gauge.run(db, "practice", resume=True)
                 confirm.assert_called_once()
-                self.assertEqual(compare.call_count, 2)
+                self.assertEqual(compare.call_count, 3)
+                self.assertEqual(
+                    compare.call_args.args[0], (gauge.DATA / "holdout.json").read_bytes()
+                )
                 diagnostic.assert_called_once()
                 self.assertEqual(final["dossiers"]["two"]["comments"], dossier["comments"])
 
@@ -112,7 +64,17 @@ class ReviewedGaugeTests(unittest.TestCase):
         )
         self.assertEqual(confirm.call_args.args[0]["inputs"], {"p": p, "q": q})
         self.assertEqual(set(paused["completed"]), {"one", "two"})
+        self.assertIn(
+            "Finset.abs_sum_le_sum_abs", {lead["hit"]["formal_name"] for lead in paused["leads"]}
+        )
         for key, pair in [("one", (2, 0)), ("two", (p, q))]:
+            candidate = paused["dossiers"][key]
+            self.assertEqual(
+                candidate["formalization"]["verification"], candidate["design"]["inputs"]
+            )
+            self.assertEqual(candidate["design"]["inputs"], dict(zip(("p", "q"), pair)))
+            self.assertEqual(replay(Check(**candidate["verification"])), "proved")
+            self.assertLessEqual(bound10(*pair), 14)
             score = paused["completed"][key]
             self.assertEqual(Fraction(score["value"]), mae(dev, *pair)[1])
             self.assertEqual(Fraction(score["reference"]), mae(dev, 0, 0)[1])
@@ -122,3 +84,47 @@ class ReviewedGaugeTests(unittest.TestCase):
         rows = read_traces("holdout")
         self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
         self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
+
+    def test_tied_development_scores_retain_persistence_without_confirmation(self):
+        from examples import gauge_reviewed as gauge
+
+        with tempfile.TemporaryDirectory() as root:
+            data = Path(root)
+            (data / "development.json").write_text('{"flat": [1, 1, 1, 1]}')
+            (data / "library").symlink_to(gauge.DATA / "library", target_is_directory=True)
+            with patch.object(gauge, "DATA", data), patch.object(gauge, "confirm") as confirm:
+                result = gauge.run(data / "study.db", "tie")
+            confirm.assert_not_called()
+        self.assertEqual(result["status"], "retained")
+        self.assertEqual(set(result["completed"]), {"fit", "one", "two"})
+        self.assertIsNone(result["nomination"])
+        self.assertIsNone(result["confirmation"])
+
+    def test_submission_must_match_the_reviewed_choice_on_every_replay(self):
+        # Exercise the staged participant API without handing it the worked example.
+        script = Path(__file__).with_name("gauge_control.py").read_text()
+        with tempfile.TemporaryDirectory() as root:
+            work, results = Path(root) / "work", Path(root) / "results"
+            stage(work, 1)
+            trial = work / "trial-002"
+            plan = json.dumps(dict(claim="unknown", method="Check persistence"))
+            self.assertEqual(invoke(trial, "plan", source=plan).returncode, 0)
+            submitted = invoke(trial, "submit", source=script)
+            self.assertEqual(submitted.returncode, 0, submitted.stderr)
+            collect(work, results)
+            folder = results / "trial-002"
+            run = json.loads((folder / "run.json").read_text())
+            self.assertNotIn("workflow", next(iter(packets(results).values())))
+            self.assertEqual(rerun(folder, "B", run), "match")
+            log = run["events"][-1]["workflow"]
+            self.assertTrue(reviewed_choice(log, run["answer"]))
+            for field in ("p", "q", "mae", "baseline_mae"):
+                self.assertFalse(reviewed_choice(log, {**run["answer"], field: 99}), field)
+            self.assertFalse(
+                reviewed_choice([e for e in log if e["kind"] != "screen"], run["answer"])
+            )
+            del run["events"][-1]["workflow"]
+            (folder / "run.json").write_text(json.dumps(run))
+            self.assertIn("workflow", evaluate(results, {})[0][1]["failed_checks"])
+            (folder / "solve.py").write_text(f"print({json.dumps(run['answer'])!r})")
+            self.assertEqual(rerun(folder, "B", run), "invalid_workflow")

@@ -6,16 +6,13 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from benchmarks.gauge.evaluate import evaluate
 from benchmarks.gauge.generate import traces
 from benchmarks.gauge.oracle import (
     BASE,
     bound10,
-    grade,
     leaderboard,
     mae,
     read_traces,
-    sources,
     valid_counterexample,
 )
 from examples.gauge import run
@@ -43,29 +40,6 @@ class GaugeTests(unittest.TestCase):
         self.assertFalse(valid_counterexample([2, -2, 1, -1, -1]))
         self.assertFalse(valid_counterexample([3, -2, 1, -1, 1]))
         self.assertFalse(valid_counterexample([2, -2, 1, -1, 1.1]))
-
-    def test_incorrect_answers_fail(self):
-        original = json.loads((BASE / "results/A1/run.json").read_text())["answer"]
-        for field, value in (
-            ("p", True),
-            ("p", 1),
-            ("q", -2),
-            ("lemma", "invented"),
-            ("n", 247),
-            ("mae", float("nan")),
-            ("claim", True),
-            ("limitation", ""),
-            ("counterexample", None),
-        ):
-            answer = {**original, field: value}
-            self.assertFalse(all(grade(answer, read_traces("development"), sources()).values()))
-
-    def test_all_archived_trials_and_evidence(self):
-        rows = evaluate(BASE / "results")
-        self.assertEqual(len(rows), 15)
-        self.assertTrue(all(r["automatic_pass"] for r in rows))
-        self.assertEqual(sum(bool(r["journal_verified"]) for r in rows), 5)
-        self.assertEqual(sum(r["failures"] for r in rows), 1)
 
     def test_exact_workflow_against_independent_oracle(self):
         with tempfile.TemporaryDirectory() as root:
