@@ -96,9 +96,10 @@ Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a researc
 
 The optional [reviewed workflow](docs/reviewed.md) starts with observations
 and keeps the initial explanation out of discovery. An agent prioritizes the
-queue, then screens the claim, design and measured result. A concern triggers
-a specific repair. An uncertain idea gets a small pilot when available.
-The runner records each decision and freezes one candidate before confirmation.
+queue. Each proposal gets a research dossier with its claim, checks, design,
+measurement and challenger comments. Reviewers can advise, qualify a claim,
+request a small diagnostic or stop for repair. Only a proposed winner with
+outstanding concerns needs an extra review before the runner freezes the choice.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 
@@ -109,7 +110,9 @@ Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 .venv/bin/python -m examples.gauge_reviewed --run-id practice --resume
 ```
 
-The example rejects a fitted rule before spending a backtest on it. Use the
+The example rejects a fitted rule before spending a backtest on it.
+The winning dossier shows why a lower pooled error supports a narrower
+claim than improvement on every gauge. Use the
 [12-case screening exercise](benchmarks/screening/README.md) to check a
 reviewer's judgment separately, including whether it accepts unusual ideas
 that have a clear test.

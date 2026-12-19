@@ -150,25 +150,67 @@ def measure(view):
     }
 
 
+def diagnostic(view):
+    """Reuse the matched development errors. Positive gains favor the candidate."""
+    scores = view["result"]["scores"]
+    baseline = scores[view["objective"]["baseline"]]["per_series"]
+    candidate = scores["candidate"]["per_series"]
+    return {
+        "gain_by_gauge": {
+            key: Fraction(value) - Fraction(candidate[key]) for key, value in baseline.items()
+        }
+    }
+
+
+def answer_concern(comment, diagnostics):
+    key = str(comment["id"])
+    gains = diagnostics.get(key, {}).get("gain_by_gauge")
+    response = {
+        "id": comment["id"],
+        "resolution": "qualified",
+        "reason": "The measured gain supports only the pooled comparison.",
+        "refs": ["measurement.value"],
+    }
+    if gains:
+        response["refs"].append(f"diagnostics.{key}.gain_by_gauge")
+        exceptions = [name for name, gain in gains.items() if Fraction(gain) <= 0]
+        if exceptions:
+            response["reason"] = f"The pooled MAE gain does not extend to {', '.join(exceptions)}."
+        else:
+            response.update(resolution="resolved", reason="MAE fell on every development gauge.")
+    return response
+
+
 def screen(stage, view):
+    def block(concern, ref):
+        return {"level": 5, "concern": concern, "refs": [ref]}
+
     if stage == "hypothesis":
         check = view["verification"]
         if check["status"] == "refuted":
-            return {"verdict": "CHALLENGE", "concern": f"Counterexample {check['witness']}"}
+            return block(f"Counterexample {check['witness']}", "verification.witness")
         if check["status"] != "proved":
             return {"verdict": "INCONCLUSIVE", "concern": "The sensitivity bound remains open."}
         refs = ["facts.momentum", "verification.status"]
     elif stage == "experiment":
         design = view["design"]
         if design["inputs"] != view["formalization"]["verification"]:
-            return {"verdict": "CHALLENGE", "concern": "Design uses uncertified coefficients."}
+            return block("Design uses uncertified coefficients.", "design.inputs")
         if design["control"] != view["objective"]["baseline"]:
-            return {"verdict": "CHALLENGE", "concern": "Comparison changed the baseline."}
+            return block("Comparison changed the baseline.", "design.control")
         refs = ["formalization.claim", "design.inputs"]
+        if view["proposal"]["id"] == "two":
+            return {
+                "level": 3,
+                "refs": refs,
+                "claim": view["proposal"]["prediction"],
+                "concern": "Using a longer trend could hurt some gauges even if pooled MAE falls.",
+                "diagnostic": "Compare MAE against persistence separately on each gauge.",
+            }
     elif stage == "evidence":
         result = view["result"]
         if sum(result["counts"].values()) != view["facts"]["momentum"]["origins"]:
-            return {"verdict": "CHALLENGE", "concern": "Some forecast origins are missing."}
+            return block("Forecast origin count changed.", "result.counts")
         metric = view["objective"]["metric"]
         control = view["objective"]["baseline"]
         score = view["measurement"]
@@ -179,11 +221,21 @@ def screen(stage, view):
             or score["reference"] != reference
             or score["meets_rule"] != (Fraction(value) < Fraction(reference))
         ):
-            return {"verdict": "CHALLENGE", "concern": "Reported score differs from target MAE."}
+            return block("Reported score differs from target MAE.", "measurement.value")
         refs = ["objective.metric", "measurement.value"]
+    elif stage == "selection":
+        return {
+            "level": 0,
+            "refs": ["objective.success", "measurement.value"],
+            "responses": [
+                answer_concern(comment, view["diagnostics"])
+                for comment in view["comments"]
+                if comment["status"] == "unresolved"
+            ],
+        }
     else:
         raise ValueError(stage)
-    return {"verdict": "PASS", "refs": refs}
+    return {"level": 0, "refs": refs}
 
 
 def run(database, run_id, *, resume=False, pause=False):
@@ -204,6 +256,7 @@ def run(database, run_id, *, resume=False, pause=False):
             "verification": verify,
             "experiment": lambda p, q: compare((DATA / "development.json").read_bytes(), p, q),
             "measure": measure,
+            "diagnostic": diagnostic,
         },
         confirm=confirm,
         pause=pause,

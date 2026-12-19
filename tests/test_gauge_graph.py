@@ -79,6 +79,7 @@ class ReviewedGaugeTests(unittest.TestCase):
             with (
                 patch.object(gauge, "policy", wraps=gauge.policy) as policy,
                 patch.object(gauge, "compare", wraps=gauge.compare) as compare,
+                patch.object(gauge, "diagnostic", wraps=gauge.diagnostic) as diagnostic,
                 patch.object(gauge, "confirm", wraps=gauge.confirm) as confirm,
             ):
                 paused = gauge.run(db, "practice", pause=True)
@@ -89,13 +90,26 @@ class ReviewedGaugeTests(unittest.TestCase):
                 rejected = concerns[0]["formalization"]["verification"]
                 self.assertGreater(bound10(**rejected), 14)
                 self.assertEqual(compare.call_count, 2)
+                diagnostic.assert_called_once()
+                dossier = paused["dossiers"]["two"]
+                (comment,) = (c for c in dossier["comments"] if c["level"] == 3)
+                self.assertEqual(comment["stage"], "experiment")
+                self.assertEqual(comment["status"], "qualified")
+                gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
+                self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
                 final = gauge.run(db, "practice", resume=True)
                 confirm.assert_called_once()
                 self.assertEqual(compare.call_count, 2)
+                diagnostic.assert_called_once()
+                self.assertEqual(final["dossiers"]["two"]["comments"], dossier["comments"])
 
         dev = read_traces("development")
         _, p, q = leaderboard(dev)[0]
         self.assertEqual(paused["nomination"], "two")
+        self.assertEqual(
+            sorted(map(Fraction, gains.values())),
+            sorted(mae([row], 0, 0)[1] - mae([row], p, q)[1] for row in dev),
+        )
         self.assertEqual(confirm.call_args.args[0]["inputs"], {"p": p, "q": q})
         self.assertEqual(set(paused["completed"]), {"one", "two"})
         for key, pair in [("one", (2, 0)), ("two", (p, q))]:

@@ -1,0 +1,196 @@
+"""Research dossiers are JSON records. Shared observations stay in the investigation."""
+
+from .graph import _text
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def fields(record, *keys):
+    for key in keys:
+        require(_text(record.get(key)), f"Missing or empty {key}")
+
+
+def new_dossier(proposal, step):
+    return dict(proposal=proposal, status="queued", steps=[step], comments=[], diagnostics={})
+
+
+def visible_comments(dossier, *, blind_step=None):
+    return [
+        c
+        for c in dossier["comments"]
+        if c["level"] and c["status"] != "superseded" and c["id"] != blind_step
+    ]
+
+
+def unresolved(dossier):
+    return [c for c in dossier["comments"] if c["status"] == "unresolved"]
+
+
+def summary(dossier):
+    """Prioritization needs the prediction and caveats, without trial inputs or results."""
+    return dict(
+        proposal=dossier["proposal"],
+        status=dossier["status"],
+        comments=visible_comments(dossier),
+        diagnostics=dossier["diagnostics"],
+    )
+
+
+def validate_refs(view, refs):
+    require(isinstance(refs, list) and refs and all(map(_text, refs)), "Cite evidence references")
+    sources = {
+        "objective",
+        "facts",
+        "proposal",
+        "formalization",
+        "verification",
+        "design",
+        "result",
+        "measurement",
+        "pilot",
+        "diagnostics",
+    }
+    require(
+        any(r.partition(".")[0] in sources and "." in r for r in refs),
+        "Cite a specific observation, claim, requirement or result",
+    )
+    for path in refs:
+        value = view
+        for key in path.split("."):
+            require(isinstance(value, dict) and key in value, f"Unknown evidence {path}")
+            value = value[key]
+        require(value not in (None, "", [], {}), f"Empty evidence {path}")
+
+
+def validate_pass(view, refs):
+    """Require resolvable references on both sides of the comparison at each gate."""
+    validate_refs(view, refs)
+    fact = "facts." + view["proposal"]["observation"]
+    claim = "verification.status" if "verification" in view else "formalization.claim"
+    required = {
+        "hypothesis": ((fact,), (claim,)),
+        "experiment": (("formalization.claim",), ("design.inputs", "design.protocol")),
+        "evidence": (("objective.metric", "objective.success"), ("measurement.value",)),
+        "selection": (("objective.success",), ("measurement.value",)),
+    }
+    for choices in required[view["stage"]]:
+        require(
+            any(r == key or r.startswith(key + ".") for r in refs for key in choices),
+            f"PASS needs a reference to {' or '.join(choices)}",
+        )
+    if "pilot" in view:
+        require(any(r.startswith("pilot.") for r in refs), "PASS must cite the pilot")
+
+
+def review_level(view, response):
+    """One action per review. Inconclusive is a request for the existing pilot path."""
+    if "level" in response:
+        level = response["level"]
+        require("verdict" not in response, "Supply a level or a verdict, not both")
+        require(type(level) is int and 0 <= level <= 5, "Expected a level from 0 to 5")
+        if level >= 4:
+            validate_refs(view, response.get("refs"))
+    else:
+        verdict = response.get("verdict")
+        require(verdict in ("PASS", "CHALLENGE", "INCONCLUSIVE"), "Invalid screening verdict")
+        if verdict == "INCONCLUSIVE":
+            fields(response, "concern")
+            return None
+        level = 0 if verdict == "PASS" else 4
+    if level or "concern" in response:
+        fields(response, "concern")
+    if 1 <= level <= 3:
+        fields(response, "claim")
+    if level == 3:
+        require(view["stage"] != "hypothesis", "Request diagnostics on a design or result")
+        fields(response, "diagnostic")
+    if level < 4:
+        validate_pass(view, response.get("refs"))
+    return level
+
+
+def comment(dossier, stage, step, level, response):
+    if not level and "concern" not in response:
+        return
+    status = ("recorded", "advisory", "unresolved", "unresolved", "challenged", "blocked")[level]
+    note = dict(id=step, stage=stage, level=level, status=status, concern=response["concern"])
+    for key in ("claim", "refs"):
+        if key in response:
+            note[key] = response[key]
+    if level in (2, 3):
+        note["revisit_at"] = "selection"
+    if level == 3:
+        note.update(diagnostic=response["diagnostic"], diagnostic_status="pending")
+    dossier["comments"].append(note)
+
+
+def answer_concerns(dossier, view, responses):
+    """Settle every outstanding claim on this candidate before freezing it."""
+    pending = {c["id"]: c for c in unresolved(dossier)}
+    require(isinstance(responses, list), "Selection needs responses to open concerns")
+    answers = {}
+    for answer in responses:
+        require(isinstance(answer, dict), "Invalid response to a concern")
+        key = answer.get("id")
+        require(
+            type(key) is int and key in pending and key not in answers,
+            "Unknown or repeated concern",
+        )
+        require(
+            answer.get("resolution") in ("qualified", "resolved"), "Qualify or resolve the claim"
+        )
+        fields(answer, "reason")
+        validate_refs(view, answer.get("refs"))
+        if pending[key]["level"] == 3 and answer["resolution"] == "resolved":
+            require(
+                any(r.startswith(f"diagnostics.{key}.") for r in answer["refs"]),
+                "Resolving a diagnostic requires its result. Otherwise qualify the claim.",
+            )
+        answers[key] = answer
+    require(answers.keys() == pending.keys(), "Unanswered selection concern")
+    for key, answer in answers.items():
+        pending[key].update(status=answer["resolution"], answer=answer)
+
+
+def repair(dossier, route, feedback):
+    """Invalidate dependent material. Journal steps remain available for inspection."""
+    keep = {
+        "formalize": (),
+        "design": ("formalization", "verification"),
+        "measure": ("formalization", "verification", "design", "experiment_step"),
+    }
+    require(route in keep, "Invalid repair route")
+    if route == "design":
+        require("design" in dossier, "Design cannot bypass hypothesis review")
+    if route == "measure":
+        require("measurement" in dossier, "Remeasurement requires an existing measurement")
+    for key in (
+        "formalization",
+        "verification",
+        "design",
+        "experiment_step",
+        "measurement",
+        "concern",
+        "pilot",
+        "selection_reason",
+    ):
+        if key not in keep[route]:
+            dossier.pop(key, None)
+    affected = {
+        "formalize": ("hypothesis", "experiment", "evidence", "selection"),
+        "design": ("experiment", "evidence", "selection"),
+        "measure": ("evidence", "selection"),
+    }
+    for note in dossier["comments"]:
+        # A repair invalidates evidence, not the obligation to address an open claim.
+        if note["status"] == "unresolved":
+            if note["level"] == 3:
+                note["diagnostic_status"] = (
+                    "pending" if note["stage"] == "experiment" else "superseded"
+                )
+        elif note["stage"] in affected[route]:
+            note["status"] = "superseded"
+    dossier.update(status="active", feedback=feedback, diagnostics={})

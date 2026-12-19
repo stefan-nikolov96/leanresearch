@@ -10,6 +10,7 @@ from leanresearch.discovery import CacheMiss
 from leanresearch.journal import Journal
 
 # Collect both runners under the optional graph suite.
+from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
 from tests.reviewed_cases import ReviewedTests as ReviewedTests
 
 AVAILABLE = (
