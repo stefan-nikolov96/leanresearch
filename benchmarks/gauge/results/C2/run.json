@@ -1,0 +1,48 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674365.488683,
+      "seconds": 0.08961734594777226,
+      "bytes": 324
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674374.0409644,
+      "seconds": 0.14598484290763736,
+      "bytes": 626
+    },
+    {
+      "step": 3,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674394.1883764,
+      "seconds": 0.8280316102318466,
+      "bytes": 2998
+    }
+  ],
+  "answer": {
+    "lemma": "AbsoluteValue.add_le",
+    "relevance": "Apply the declaration twice with the ordinary real absolute value to bound a sum of three weighted errors by the sum of their magnitudes.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the forecast change is (10+p)e0 + (q-p)e1 - q e2. For all real errors of magnitude at most one, the triangle inequality bounds its magnitude by |10+p| + |q-p| + |q|. Choosing each error to match its coefficient's sign attains this sum. The cutoff is therefore 14 inclusive. At (2,-2) the given errors yield 1.8, while (2,2) attains 1.4.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selecting the lowest MAE on these same six traces can overstate the improvement on independent traces."
+  }
+}

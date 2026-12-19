@@ -1,0 +1,4 @@
+interface:
+  display_name: "leanresearch"
+  short_description: "Test mathematical hypotheses against reproducible experiments"
+  default_prompt: "Use $leanresearch to investigate a bounded modeling question with a reproducible test."

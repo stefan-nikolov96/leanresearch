@@ -1,0 +1,48 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674397.7207665,
+      "seconds": 0.09477962506935,
+      "bytes": 320
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674420.7015529,
+      "seconds": 0.1997015168890357,
+      "bytes": 2664
+    },
+    {
+      "step": 3,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674423.4487934,
+      "seconds": 0.5030044689774513,
+      "bytes": 3027
+    }
+  ],
+  "answer": {
+    "lemma": "Finset.abs_sum_le_sum_abs",
+    "relevance": "The reals satisfy the ordered additive group assumptions. Apply the finite sum inequality to the three weighted errors to bound their sum in absolute value.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the change is (10+p)e0+(q-p)e1-qe2. For all real |ei| <= 1 its magnitude is bounded by |10+p|+|q-p|+|q|. Choosing each error as the sign of its coefficient attains the bound. Accept exactly sums at most 14. The counterexample gives 12+4+2=18, hence a change of 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selecting the lowest MAE from many rules on these same six series may overstate the improvement on independent traces."
+  }
+}

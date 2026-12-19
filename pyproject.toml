@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "leanresearch"
+version = "0.1.0"
+description = "Discover mathematical leads, check claims, and test forecasts."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["z3-solver>=4.13,<5"]
+
+[project.scripts]
+leanresearch = "leanresearch.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.black]
+line-length = 100

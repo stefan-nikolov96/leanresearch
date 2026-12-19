@@ -1,0 +1,43 @@
+{
+  "query": "Triangle inequality for the absolute value of a sum of two real numbers.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:55:55.630361+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "AbsoluteValue.add_le",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_5} {S : Type u_6} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  (abv : AbsoluteValue R S) (x y : R), abv (x + y) ≤ abv x + abv y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.add_le#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "IsAbsoluteValue.abv_add",
+      "kind": "theorem",
+      "type": "∀ {S : Type u_5} [inst : Semiring S] [inst_1 : PartialOrder S] {R : Type u_6} [inst_2 : Semiring R] (abv : R → S)\n  [IsAbsoluteValue abv] (x y : R), abv (x + y) ≤ abv x + abv y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=IsAbsoluteValue.abv_add#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "AbsoluteValue.add_le'",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_5} {S : Type u_6} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  (self : AbsoluteValue R S) (x y : R), self.toFun (x + y) ≤ self.toFun x + self.toFun y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.add_le'#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "AbsoluteValue.le_add",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_3} {S : Type u_4} [inst : CommRing S] [inst_1 : PartialOrder S] [IsOrderedRing S] [inst_3 : Ring R]\n  (abv : AbsoluteValue R S) [NoZeroDivisors S] (a b : R), abv a - abv b ≤ abv (a + b)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.le_add#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "IsAbsoluteValue.abv_add'",
+      "kind": "theorem",
+      "type": "∀ {S : Type u_5} {inst : Semiring S} {inst_1 : PartialOrder S} {R : Type u_6} {inst_2 : Semiring R} {f : R → S}\n  [self : IsAbsoluteValue f] (x y : R), f (x + y) ≤ f x + f y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=IsAbsoluteValue.abv_add'#doc"
+    }
+  ]
+}

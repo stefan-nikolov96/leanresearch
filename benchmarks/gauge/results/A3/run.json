@@ -1,0 +1,48 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674374.5833905,
+      "seconds": 0.03824661718681455,
+      "bytes": 244
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674381.292189,
+      "seconds": 0.0598433930426836,
+      "bytes": 617
+    },
+    {
+      "step": 3,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674393.673591,
+      "seconds": 0.28081126883625984,
+      "bytes": 1442
+    }
+  ],
+  "answer": {
+    "lemma": "Finset.abs_sum_le_sum_abs",
+    "relevance": "The absolute value of a finite sum is bounded by the sum of absolute values. Apply it to the three weighted error terms after collecting each reading once.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the forecast change equals (10+p)e0 + (q-p)e1 - q e2. Each real error has magnitude at most one, so the absolute change is at most (|10+p|+|q-p|+|q|)/10. Choosing each error to match the sign of its coefficient attains the bound, with zero allowed for a zero coefficient. Thus the numerator must be at most 14. For (2,-2) the given errors yield (12+4+2)/10 = 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selecting and evaluating the pair on the same six traces can overstate its improvement on new traces."
+  }
+}

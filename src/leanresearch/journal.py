@@ -1,0 +1,46 @@
+"""Small local evidence journal. No implicit network calls or automatic decisions."""
+from __future__ import annotations
+
+from dataclasses import asdict, is_dataclass
+from fractions import Fraction
+import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+
+class Journal:
+    def __init__(self, path: str | Path):
+        self.path = Path(path)
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute(
+                """CREATE TABLE IF NOT EXISTS evidence(
+                id INTEGER PRIMARY KEY, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                run TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, data TEXT NOT NULL)"""
+            )
+
+    def record(self, run: str, kind: str, label: str, data) -> int:
+        """Append serializable evidence. Label it with the question or decision it supports."""
+        if not all(isinstance(k, str) and k.strip() for k in (run, kind, label)):
+            raise ValueError("run, kind and label must be nonempty strings")
+
+        def encode(v):
+            if isinstance(v, Fraction):
+                return str(v)
+            if is_dataclass(v):
+                return asdict(v)
+            raise TypeError(f"Unsupported evidence type: {type(v).__name__}")
+
+        blob = json.dumps(data, default=encode, allow_nan=False, sort_keys=True, ensure_ascii=False)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            return db.execute(
+                "INSERT INTO evidence(run,kind,label,data) VALUES(?,?,?,?)",
+                (run, kind, label, blob),
+            ).lastrowid
+
+    def entries(self, run: str) -> list[dict]:
+        with closing(sqlite3.connect(self.path)) as db:
+            db.row_factory = sqlite3.Row
+            rows = db.execute("SELECT * FROM evidence WHERE run=? ORDER BY id", (run,))
+            return [{**dict(row), "data": json.loads(row["data"])} for row in rows]

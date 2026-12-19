@@ -1,0 +1,56 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674348.6250029,
+      "seconds": 0.021091036964207888,
+      "bytes": 144
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674351.734313,
+      "seconds": 0.03792563593015075,
+      "bytes": 152
+    },
+    {
+      "step": 3,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674358.439445,
+      "seconds": 0.24050611024722457,
+      "bytes": 603
+    },
+    {
+      "step": 4,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674369.7076774,
+      "seconds": 0.23182466020807624,
+      "bytes": 1344
+    }
+  ],
+  "answer": {
+    "lemma": "Finset.abs_sum_le_sum_abs",
+    "relevance": "Applied to the three real error contributions, the lemma bounds the absolute change by the sum of their magnitudes.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Let a=(10+p,q-p,-q). The forecast changes by sum(a_i e_i)/10. Since each |e_i| <= 1, the absolute change is at most sum(|a_i|)/10. Independent errors e_i=sign(a_i) attain this bound. For (2,-2), the given errors yield (12+4+2)/10=1.8. For (2,2), the bound is (12+0+2)/10=1.4, which is allowed.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Choosing the pair on the same six traces used to measure MAE may overstate its improvement on new traces."
+  }
+}

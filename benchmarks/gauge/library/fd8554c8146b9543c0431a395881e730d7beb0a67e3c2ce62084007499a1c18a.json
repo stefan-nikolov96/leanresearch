@@ -1,0 +1,43 @@
+{
+  "query": "Cauchy Schwarz inequality for finite sums of products of real numbers.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:56:03.133914+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "Real.sum_mul_le_sqrt_mul_sqrt",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_2} (s : Finset ι) (f g : ι → ℝ), ∑ i ∈ s, f i * g i ≤ √(∑ i ∈ s, f i ^ 2) * √(∑ i ∈ s, g i ^ 2)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Real.sum_mul_le_sqrt_mul_sqrt#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "Finset.sum_mul_sq_le_sq_mul_sq",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {R : Type u_2} [inst : CommSemiring R] [inst_1 : LinearOrder R] [IsStrictOrderedRing R]\n  [ExistsAddOfLE R] (s : Finset ι) (f g : ι → R), (∑ i ∈ s, f i * g i) ^ 2 ≤ (∑ i ∈ s, f i ^ 2) * ∑ i ∈ s, g i ^ 2",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.sum_mul_sq_le_sq_mul_sq#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "NNReal.sum_mul_le_sqrt_mul_sqrt",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_2} (s : Finset ι) (f g : ι → NNReal),\n  ∑ i ∈ s, f i * g i ≤ NNReal.sqrt (∑ i ∈ s, f i ^ 2) * NNReal.sqrt (∑ i ∈ s, g i ^ 2)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=NNReal.sum_mul_le_sqrt_mul_sqrt#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "sq_sum_le_card_mul_sum_sq",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {α : Type u_2} [inst : Semiring α] [inst_1 : LinearOrder α] [IsStrictOrderedRing α] [ExistsAddOfLE α]\n  {s : Finset ι} {f : ι → α}, (∑ i ∈ s, f i) ^ 2 ≤ ↑s.card * ∑ i ∈ s, f i ^ 2",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=sq_sum_le_card_mul_sum_sq#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "Finset.sum_sq_le_sum_mul_sum_of_sq_eq_mul",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {R : Type u_2} [inst : CommSemiring R] [inst_1 : LinearOrder R] [IsStrictOrderedRing R]\n  [ExistsAddOfLE R] (s : Finset ι) {r f g : ι → R},\n  (∀ i ∈ s, 0 ≤ f i) →\n    (∀ i ∈ s, 0 ≤ g i) → (∀ i ∈ s, r i ^ 2 = f i * g i) → (∑ i ∈ s, r i) ^ 2 ≤ (∑ i ∈ s, f i) * ∑ i ∈ s, g i",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.sum_sq_le_sum_mul_sum_of_sq_eq_mul#doc"
+    }
+  ]
+}

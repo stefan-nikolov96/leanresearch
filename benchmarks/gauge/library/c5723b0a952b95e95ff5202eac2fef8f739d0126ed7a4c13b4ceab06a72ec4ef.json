@@ -1,0 +1,43 @@
+{
+  "query": "Bound the absolute value of a finite sum of real numbers by the sum of their absolute values.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:55:53.291329+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "AbsoluteValue.sum_le",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {R : Type u_2} {S : Type u_3} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  [IsOrderedRing S] (abv : AbsoluteValue R S) (s : Finset ι) (f : ι → R), abv (∑ i ∈ s, f i) ≤ ∑ i ∈ s, abv (f i)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.sum_le#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "IsAbsoluteValue.abv_sum",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {R : Type u_2} {S : Type u_3} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  [IsOrderedRing S] (abv : R → S) [IsAbsoluteValue abv] (f : ι → R) (s : Finset ι),\n  abv (∑ i ∈ s, f i) ≤ ∑ i ∈ s, abv (f i)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=IsAbsoluteValue.abv_sum#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "nat_abs_sum_le",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} (s : Finset ι) (f : ι → ℤ), (∑ i ∈ s, f i).natAbs ≤ ∑ i ∈ s, (f i).natAbs",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=nat_abs_sum_le#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "Finset.abs_sum_le_sum_abs",
+      "kind": "theorem",
+      "type": "∀ {ι : Type u_1} {G : Type u_9} [inst : AddCommGroup G] [inst_1 : LinearOrder G] [IsOrderedAddMonoid G] (f : ι → G)\n  (s : Finset ι), |∑ i ∈ s, f i| ≤ ∑ i ∈ s, |f i|",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.abs_sum_le_sum_abs#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "AbsoluteValue.listSum_le",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_5} {S : Type u_6} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  (abv : AbsoluteValue R S) [AddLeftMono S] (l : List R), abv l.sum ≤ (List.map (⇑abv) l).sum",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.listSum_le#doc"
+    }
+  ]
+}

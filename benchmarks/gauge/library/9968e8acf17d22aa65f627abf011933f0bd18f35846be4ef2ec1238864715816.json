@@ -1,0 +1,43 @@
+{
+  "query": "The absolute value of a product of two real numbers is the product of their absolute values.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:55:57.978093+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "abs_mul",
+      "kind": "theorem",
+      "type": "∀ {α : Type u_1} [inst : Ring α] [inst_1 : LinearOrder α] [IsOrderedRing α] (a b : α), |a * b| = |a| * |b|",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=abs_mul#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "IsAbsoluteValue.abv_mul",
+      "kind": "theorem",
+      "type": "∀ {S : Type u_5} [inst : Semiring S] [inst_1 : PartialOrder S] {R : Type u_6} [inst_2 : Semiring R] (abv : R → S)\n  [IsAbsoluteValue abv] (x y : R), abv (x * y) = abv x * abv y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=IsAbsoluteValue.abv_mul#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "IsAbsoluteValue.abv_mul'",
+      "kind": "theorem",
+      "type": "∀ {S : Type u_5} {inst : Semiring S} {inst_1 : PartialOrder S} {R : Type u_6} {inst_2 : Semiring R} {f : R → S}\n  [self : IsAbsoluteValue f] (x y : R), f (x * y) = f x * f y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=IsAbsoluteValue.abv_mul'#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "AbsoluteValue.map_mul",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_5} {S : Type u_6} [inst : Semiring R] [inst_1 : Semiring S] [inst_2 : PartialOrder S]\n  (abv : AbsoluteValue R S) (x y : R), abv (x * y) = abv x * abv y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=AbsoluteValue.map_mul#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "EReal.abs_mul",
+      "kind": "theorem",
+      "type": "∀ (x y : EReal), (x * y).abs = x.abs * y.abs",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=EReal.abs_mul#doc"
+    }
+  ]
+}

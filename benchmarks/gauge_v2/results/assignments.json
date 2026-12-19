@@ -1,0 +1,26 @@
+{
+  "trial-001": {
+    "block": 1,
+    "arm": "A"
+  },
+  "trial-002": {
+    "block": 1,
+    "arm": "B"
+  },
+  "trial-003": {
+    "block": 1,
+    "arm": "C1"
+  },
+  "trial-004": {
+    "block": 1,
+    "arm": "C2"
+  },
+  "trial-005": {
+    "block": 1,
+    "arm": "C3"
+  },
+  "trial-006": {
+    "block": 1,
+    "arm": "C"
+  }
+}

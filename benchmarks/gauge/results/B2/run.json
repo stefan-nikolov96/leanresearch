@@ -1,0 +1,48 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674359.8796382,
+      "seconds": 0.030767999589443207,
+      "bytes": 157
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674362.7303557,
+      "seconds": 0.033042904920876026,
+      "bytes": 93
+    },
+    {
+      "step": 3,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674380.5917354,
+      "seconds": 0.40243952767923474,
+      "bytes": 2154
+    }
+  ],
+  "answer": {
+    "lemma": "abs_mul",
+    "relevance": "Specializing abs_mul to the ordered ring of real numbers gives |c e| = |c| |e|, so each error term has magnitude at most |c| when |e| is at most 1.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the forecast change is (10+p)e0 + (q-p)e1 - q e2. For all real errors in [-1,1], the triangle inequality bounds its absolute value by S = |10+p| + |q-p| + |q|. Choosing each error to match its coefficient sign attains S. Thus S <= 14 is necessary and sufficient. For p=2 and q=-2 the errors (1,-1,1) give a change of 1 + 0.4 + 0.4 = 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selection and scoring used the same six traces, which can make the observed gain optimistic. Independent traces could favor persistence."
+  }
+}

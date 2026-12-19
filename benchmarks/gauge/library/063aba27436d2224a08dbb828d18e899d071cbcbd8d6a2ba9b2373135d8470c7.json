@@ -1,0 +1,43 @@
+{
+  "query": "For a finite family of real numbers, the minimum is attained by some element of a nonempty finite set.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:56:05.284916+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "Finset.min_of_nonempty",
+      "kind": "theorem",
+      "type": "∀ {α : Type u_2} [inst : LinearOrder α] {s : Finset α}, s.Nonempty → ∃ a, s.min = ↑a",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.min_of_nonempty#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "Set.exists_min_image",
+      "kind": "theorem",
+      "type": "∀ {α : Type u} {β : Type v} [inst : LinearOrder β] (s : Set α) (f : α → β),\n  s.Finite → s.Nonempty → ∃ a ∈ s, ∀ b ∈ s, f a ≤ f b",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Set.exists_min_image#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "Finset.min_of_mem",
+      "kind": "theorem",
+      "type": "∀ {α : Type u_2} [inst : LinearOrder α] {s : Finset α} {a : α}, a ∈ s → ∃ b, s.min = ↑b",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.min_of_mem#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "Finite.exists_min",
+      "kind": "theorem",
+      "type": "∀ {α : Type u_2} {β : Type u_3} [Finite α] [Nonempty α] [inst : LinearOrder β] (f : α → β), ∃ x₀, ∀ (x : α), f x₀ ≤ f x",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finite.exists_min#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "Finset.min'_mem",
+      "kind": "theorem",
+      "type": "∀ {α : Type u_2} [inst : LinearOrder α] (s : Finset α) (H : s.Nonempty), s.min' H ∈ s",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.min'_mem#doc"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674372.1007826,
+      "seconds": 0.08267200086265802,
+      "bytes": 268
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 1,
+      "started": 1797674387.5114365,
+      "seconds": 0.4556399346329272,
+      "bytes": 1864
+    },
+    {
+      "step": 3,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674391.933283,
+      "seconds": 0.4725516247563064,
+      "bytes": 1863
+    },
+    {
+      "step": 4,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674401.333571,
+      "seconds": 0.8029814939945936,
+      "bytes": 3045
+    }
+  ],
+  "answer": {
+    "lemma": "AbsoluteValue.add_le",
+    "relevance": "Apply the inequality twice with ordinary real absolute value to bound the magnitude of the sum of three weighted errors by the sum of their magnitudes.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the change is (10+p)e0+(q-p)e1-qe2. For all real |ei| <= 1 the triangle inequality bounds its magnitude by |10+p|+|q-p|+|q|. Choosing each error to match its coefficient's sign attains this sum. Thus keep exactly sums <= 14, including 14 for (2,2). At (2,-2) the errors (1,-1,1) give change 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Choosing the minimum on the same six traces used to report MAE may overstate the improvement. Independent traces could reverse the ranking."
+  }
+}

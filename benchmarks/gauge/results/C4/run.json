@@ -1,0 +1,48 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674390.3332667,
+      "seconds": 0.083328059874475,
+      "bytes": 282
+    },
+    {
+      "step": 2,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674412.547853,
+      "seconds": 0.4753356287255883,
+      "bytes": 1875
+    },
+    {
+      "step": 3,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674415.7293463,
+      "seconds": 0.7161194840446115,
+      "bytes": 3052
+    }
+  ],
+  "answer": {
+    "lemma": "AbsoluteValue.add_le",
+    "relevance": "Applied twice with ordinary real absolute value, this bounds the magnitude of the three error terms added together by the sum of their magnitudes.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the forecast change equals (10+p)e0 + (q-p)e1 - q e2. For all real |ei| <= 1, the triangle inequality bounds its magnitude by |10+p| + |q-p| + |q|. Choosing each error to be the sign of its coefficient attains the bound. I kept exactly the pairs with sum <= 14. For (2,-2), errors (1,-1,1) give a change of 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selecting the lowest MAE on these same six traces can overstate the improvement on independent traces."
+  }
+}

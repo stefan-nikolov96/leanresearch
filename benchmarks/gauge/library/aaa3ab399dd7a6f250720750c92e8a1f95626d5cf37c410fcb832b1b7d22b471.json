@@ -1,0 +1,43 @@
+{
+  "query": "The weighted average of real numbers with nonnegative weights summing to one stays in a closed interval.",
+  "version": "v4.28.0",
+  "limit": 5,
+  "retrieved_at": "2026-12-19T09:56:00.636804+00:00",
+  "hits": [
+    {
+      "rank": 1,
+      "formal_name": "Set.Icc.le_convexCombo",
+      "kind": "theorem",
+      "type": "∀ {a b : ℝ} {x y : ↑(Set.Icc a b)}, x ≤ y → ∀ (t : ↑unitInterval), x ≤ Set.Icc.convexCombo x y t",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Set.Icc.le_convexCombo#doc"
+    },
+    {
+      "rank": 2,
+      "formal_name": "Set.Icc.convexCombo_le",
+      "kind": "theorem",
+      "type": "∀ {a b : ℝ} {x y : ↑(Set.Icc a b)}, x ≤ y → ∀ (t : ↑unitInterval), Set.Icc.convexCombo x y t ≤ y",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Set.Icc.convexCombo_le#doc"
+    },
+    {
+      "rank": 3,
+      "formal_name": "Finset.centerMass_le_sup",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_1} {ι : Type u_5} {α : Type u_7} [inst : Field R] [inst_1 : AddCommGroup α] [inst_2 : LinearOrder α]\n  [inst_3 : Module R α] [inst_4 : LinearOrder R] [IsOrderedAddMonoid α] [PosSMulMono R α] {s : Finset ι} {f : ι → α}\n  {w : ι → R} (hw₀ : ∀ i ∈ s, 0 ≤ w i) (hw₁ : 0 < ∑ i ∈ s, w i), s.centerMass w f ≤ s.sup' ⋯ f",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.centerMass_le_sup#doc"
+    },
+    {
+      "rank": 4,
+      "formal_name": "Convex.mem_Icc",
+      "kind": "theorem",
+      "type": "∀ {𝕜 : Type u_1} [inst : Field 𝕜] [inst_1 : LinearOrder 𝕜] [IsStrictOrderedRing 𝕜] {x y z : 𝕜},\n  x ≤ y → (z ∈ Set.Icc x y ↔ ∃ a b, 0 ≤ a ∧ 0 ≤ b ∧ a + b = 1 ∧ a * x + b * y = z)",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Convex.mem_Icc#doc"
+    },
+    {
+      "rank": 5,
+      "formal_name": "Convex.finsum_mem",
+      "kind": "theorem",
+      "type": "∀ {R : Type u_1} {E : Type u_3} [inst : Field R] [inst_1 : AddCommGroup E] [inst_2 : Module R E]\n  [inst_3 : LinearOrder R] [IsStrictOrderedRing R] {ι : Sort u_8} {w : ι → R} {z : ι → E} {s : Set E},\n  Convex R s → (∀ (i : ι), 0 ≤ w i) → ∑ᶠ (i : ι), w i = 1 → (∀ (i : ι), w i ≠ 0 → z i ∈ s) → ∑ᶠ (i : ι), w i • z i ∈ s",
+      "url": "https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Convex.finsum_mem#doc"
+    }
+  ]
+}

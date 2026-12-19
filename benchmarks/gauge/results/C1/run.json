@@ -1,0 +1,40 @@
+{
+  "events": [
+    {
+      "step": 1,
+      "submit": false,
+      "exit": 0,
+      "started": 1797674356.8311913,
+      "seconds": 0.09030628390610218,
+      "bytes": 355
+    },
+    {
+      "step": 2,
+      "submit": true,
+      "exit": 0,
+      "started": 1797674379.8398783,
+      "seconds": 1.0102585777640343,
+      "bytes": 3228
+    }
+  ],
+  "answer": {
+    "lemma": "Finset.abs_sum_le_sum_abs",
+    "relevance": "Applying the finite-sum triangle inequality to three terms in the ordered additive group of reals bounds the absolute forecast change by the sum of their magnitudes.",
+    "claim": false,
+    "counterexample": [
+      2,
+      -2,
+      1,
+      -1,
+      1
+    ],
+    "p": 2,
+    "q": 2,
+    "worst_change": 1.4,
+    "proof": "Ten times the change is (10+p)e0+(q-p)e1-qe2. Since each real error has magnitude at most 1, its absolute value is bounded by |10+p|+|q-p|+|q|. Choosing each error as its coefficient's sign attains that sum. Thus sums at most 14 qualify, including equality. The counterexample gives 10+2(2)-2(-2)=18, a change of 1.8.",
+    "n": 246,
+    "mae": 0.928520325203252,
+    "baseline_mae": 1.0964227642276423,
+    "limitation": "Selection and scoring used the same six traces. Independent traces could reverse the ranking if their noise differs."
+  }
+}

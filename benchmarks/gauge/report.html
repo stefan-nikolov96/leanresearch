@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>leanresearch · Gauge pilot</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:24px clamp(15px,5vw,56px) 68px;max-width:1070px;background:#fcfcf8;color:#173040;font:16px/1.53 system-ui,sans-serif}
+header,.pair,.buttons{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #becdc8;padding-bottom:16px;margin-bottom:32px}
+h1,h2{font:normal clamp(38px,5.9vw,66px)/1.07 Georgia,serif;letter-spacing:-.04em;margin:12px 0 16px;text-wrap:balance}
+h2{font-size:clamp(25px,3vw,34px);margin-top:32px}
+p{max-width:82ch}.k,header{font-weight:bold;font-size:12px;letter-spacing:.13em;text-transform:uppercase;color:#12695c}header b{font-size:21px;text-transform:lowercase;letter-spacing:-.05em}
+.lede{font-size:19px;color:#294a5b}
+.table{overflow:auto}table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px;white-space:nowrap}td,th{padding:10px 12px;text-align:right;font-variant-numeric:tabular-nums;border-bottom:1px solid #d5e0df}th{color:white;background:#19394a;font-size:13px}td:first-child,th:first-child{text-align:left;font-weight:bold}
+summary,button{cursor:pointer}summary,a{color:#08685b;text-underline-offset:3px}
+.small,details{font-size:14px;color:#435e6c;margin:12px 0}article{padding:22px;border-radius:10px;background:#ebf3ee;margin:15px 0}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:26px;align-items:center}
+label{display:flex;align-items:center;gap:12px;margin:12px 0;font-weight:bold}
+input{flex:1;accent-color:#08695f;width:100%;min-width:0}output{min-width:24px;text-align:right;font-variant-numeric:tabular-nums}
+.buttons{justify-content:flex-start;gap:8px}button{border:1px solid #64887f;border-radius:6px;color:#135348;background:#fff;padding:7px 10px;font:600 13px system-ui}
+button:hover,button:focus{background:#d0e6dc}pre{white-space:pre-wrap;font-size:14px}
+.stats{border:1px solid #bacfc6;border-radius:8px;background:#fff;padding:12px 18px;font-variant-numeric:tabular-nums}
+.stats strong{font-size:22px}#status{margin-top:10px;padding:8px;background:#e6f4f0;border-radius:5px;color:#075e54;font-weight:650}#status.bad{background:#fbede4;color:#9e3f0b}
+footer{padding-top:18px;border-top:1px solid #bacfc6;margin-top:25px}code{overflow-wrap:anywhere}
+@media(max-width:700px){.columns{grid-template-columns:1fr;gap:16px}article{padding:14px}table{font-size:14px}td,th{padding:8px}}
+</style></head>
+<body><header><b>leanresearch</b> <span>Gauge pilot &nbsp; / &nbsp; 19 Dec 2026</span></header>
+<div class="k">One forecasting task · Five trials per condition</div>
+<h1>Three approaches, one forecast</h1>
+<p class="lede">All 15 agents found the right rule and reproduced their results. The tools added a record of each solver decision and all 60 admissible forecasts. The baseline agent already solved the task on every run.</p>
+<div class="table"><table><thead><tr><th>Agent setup</th><th>Passes</th><th>Python calls</th><th>Interval</th><th>Failed calls</th></tr></thead><tbody>
+<tr><td>A · Base agent</td><td>5 / 5</td><td>3</td><td>20.6 s</td><td>0</td></tr>
+<tr><td>B · Agent + skill</td><td>5 / 5</td><td>3</td><td>22.3 s</td><td>0</td></tr>
+<tr><td>C · Agent + skill + tools</td><td>5 / 5</td><td>3</td><td>26.2 s</td><td>1</td></tr>
+</tbody></table></div>
+<p class="small">Calls and intervals are medians. Failures are totals. The interval spans the first Python call through submission. It omits initial planning and includes time between calls. Runs overlapped, and C also had to record evidence. These timings do not establish which workflow is faster.</p>
+<details><summary>Inspect all 15 trials</summary><div class="table"><table><thead><tr><th>Trial</th><th>Calls</th><th>Failures</th><th>Interval (s)</th><th>Python (s)</th><th>Submitted bytes</th></tr></thead><tbody><tr><td>A1</td><td>4</td><td>0</td><td>21.3145</td><td>0.5313</td><td>1344</td></tr><tr><td>A2</td><td>3</td><td>0</td><td>20.6287</td><td>0.8079</td><td>1697</td></tr><tr><td>A3</td><td>3</td><td>0</td><td>19.371</td><td>0.3789</td><td>1442</td></tr><tr><td>A4</td><td>3</td><td>0</td><td>20.7693</td><td>0.7815</td><td>1568</td></tr><tr><td>A5</td><td>2</td><td>0</td><td>12.1412</td><td>0.3976</td><td>1466</td></tr><tr><td>B1</td><td>3</td><td>0</td><td>22.485</td><td>0.8956</td><td>2006</td></tr><tr><td>B2</td><td>3</td><td>0</td><td>21.1145</td><td>0.4663</td><td>2154</td></tr><tr><td>B3</td><td>3</td><td>0</td><td>22.2858</td><td>0.4192</td><td>1868</td></tr><tr><td>B4</td><td>3</td><td>0</td><td>22.2601</td><td>0.4281</td><td>1916</td></tr><tr><td>B5</td><td>3</td><td>0</td><td>24.1713</td><td>0.799</td><td>1984</td></tr><tr><td>C1</td><td>2</td><td>0</td><td>24.0189</td><td>1.1006</td><td>3228</td></tr><tr><td>C2</td><td>3</td><td>0</td><td>29.5277</td><td>1.0636</td><td>2998</td></tr><tr><td>C3</td><td>4</td><td>1</td><td>30.0358</td><td>1.8138</td><td>3045</td></tr><tr><td>C4</td><td>3</td><td>0</td><td>26.1122</td><td>1.2748</td><td>3052</td></tr><tr><td>C5</td><td>3</td><td>0</td><td>26.231</td><td>0.7975</td><td>3027</td></tr></tbody></table></div></details>
+<h2>How much noise can a forecast amplify?</h2>
+<p>Predict the next reading from the latest three, using two weighted changes. Each input can be wrong by one unit in either direction. A rule qualifies only if the resulting forecast can change by at most <b>1.4 units</b>. All 169 coefficient pairs are available below.</p>
+<article>
+<pre>forecast = x₀ + (p/10)(x₀ − x₁) + (q/10)(x₁ − x₂)</pre>
+<div class="columns"><div>
+<label>p<input type="range" id="p" min="-6" max="6" value="2"><output id="pv" for="p">2</output></label>
+<label>q<input type="range" id="q" min="-6" max="6" value="2"><output id="qv" for="q">2</output></label>
+<div class="buttons"><button data-pair="2,2">Selected</button><button data-pair="2,-2">Counterexample</button><button data-pair="0,0">Persistence</button><button data-pair="4,3">Ignore limit</button></div>
+</div>
+<div class="stats" aria-live="polite">
+<div class="pair">Development MAE <strong id="loss">0.92852</strong></div>
+<div class="pair">Worst change <strong id="bound">1.4</strong></div>
+<div id="status">Meets the limit</div>
+</div></div>
+<p id="witness" class="small">Errors (+1, 0, −1) attain the maximum.</p>
+</article>
+<p>The <a href="https://leanprover-community.github.io/mathlib4_docs/find/?pattern=Finset.abs_sum_le_sum_abs#doc">finite-sum triangle inequality</a> bounds the change by <code>(|10+p| + |q−p| + |q|) / 10</code>. Aligning the three error signs with the coefficients attains that value. Even two small parameters can fail. The pair (2, −2) allows a change of 1.8.</p>
+<h2>The held-out result</h2>
+<p>All participants selected (2, 2) on 246 development forecasts. That simplifies to <b>1.2 x₀ − 0.2 x₂</b>. On the 495 forecasts from 12 unseen traces the mean absolute error was <b>0.78255</b>, down 11.71% from persistence at 0.88630. This is one forecast comparison shared by all agents.</p>
+<h2>What the extra tools did</h2>
+<p><b>Discovery.</b> Six Lean Finder searches supplied 30 ranked declarations. The same snapshots were available to every agent. C could also rank them locally. This setup leaves live query formulation untested.</p>
+<p><b>Verification.</b> Every answer included a counterexample and an argument covering all real errors. C also saved ten Z3 checks, all of which replayed. No Lean proof was compiled.</p>
+<p><b>Experiments.</b> An independent evaluator used integer arithmetic and all eight corners of the error cube. All candidate error distributions saved by C agreed. In trial C3 an assertion caught an invalid counterexample before submission.</p>
+<footer class="small">One synthetic task with fixed input and identical model settings. Full token cost was unavailable. The base agent reached the maximum score, so this pilot cannot tell whether extra tools help on harder research problems.</footer>
+<script>
+const grid={"-6,-6":[10,1.9644878],"-6,-5":[10,1.87969106],"-6,-4":[10,1.79588618],"-6,-3":[10,1.71500813],"-6,-2":[10,1.63949593],"-6,-1":[10,1.57247967],"-6,0":[10,1.51380488],"-6,1":[12,1.46260976],"-6,2":[14,1.41957724],"-6,3":[16,1.38263415],"-6,4":[18,1.3477561],"-6,5":[20,1.3195935],"-6,6":[22,1.29861789],"-5,-6":[12,1.88776423],"-5,-5":[10,1.80292683],"-5,-4":[10,1.71898374],"-5,-3":[10,1.63789431],"-5,-2":[10,1.56217886],"-5,-1":[10,1.49505691],"-5,0":[10,1.43426829],"-5,1":[12,1.38418699],"-5,2":[14,1.34196748],"-5,3":[16,1.30321138],"-5,4":[18,1.26868293],"-5,5":[20,1.24378049],"-5,6":[22,1.22533333],"-4,-6":[14,1.81411382],"-4,-5":[12,1.72786992],"-4,-4":[10,1.64390244],"-4,-3":[10,1.56241463],"-4,-2":[10,1.48697561],"-4,-1":[10,1.41955285],"-4,0":[10,1.35917073],"-4,1":[12,1.31012195],"-4,2":[14,1.26614634],"-4,3":[16,1.22625203],"-4,4":[18,1.19572358],"-4,5":[20,1.17313008],"-4,6":[22,1.15793496],"-3,-6":[16,1.74169919],"-3,-5":[14,1.65457724],"-3,-4":[12,1.56911382],"-3,-3":[10,1.48966667],"-3,-2":[10,1.41626829],"-3,-1":[10,1.34745528],"-3,0":[10,1.28789431],"-3,1":[12,1.23738211],"-3,2":[14,1.19334146],"-3,3":[16,1.15580488],"-3,4":[18,1.12711382],"-3,5":[20,1.10852033],"-3,6":[22,1.09419512],"-2,-6":[18,1.66986992],"-2,-5":[16,1.58293496],"-2,-4":[14,1.49829268],"-2,-3":[12,1.42039837],"-2,-2":[10,1.34734959],"-2,-1":[10,1.27803252],"-2,0":[10,1.21939837],"-2,1":[12,1.16923577],"-2,2":[14,1.12556098],"-2,3":[16,1.08933333],"-2,4":[18,1.06460163],"-2,5":[20,1.04815447],"-2,6":[22,1.03502439],"-1,-6":[20,1.60177236],"-1,-5":[18,1.51554472],"-1,-4":[16,1.43184553],"-1,-3":[14,1.35478049],"-1,-2":[12,1.2805122],"-1,-1":[10,1.21282927],"-1,0":[10,1.1543252],"-1,1":[12,1.1058374],"-1,2":[14,1.06441463],"-1,3":[16,1.03113008],"-1,4":[18,1.00942276],"-1,5":[20,0.99115447],"-1,6":[22,0.98068293],"0,-6":[22,1.53978862],"0,-5":[20,1.45365854],"0,-4":[18,1.37045528],"0,-3":[16,1.29447154],"0,-2":[14,1.22198374],"0,-1":[12,1.15411382],"0,0":[10,1.09642276],"0,1":[12,1.0501626],"0,2":[14,1.01146341],"0,3":[16,0.98271545],"0,4":[18,0.95879675],"0,5":[20,0.94313008],"0,6":[22,0.93847154],"1,-6":[24,1.48084553],"1,-5":[22,1.39473171],"1,-4":[20,1.31442276],"1,-3":[18,1.24061789],"1,-2":[16,1.16828455],"1,-1":[14,1.10290244],"1,0":[12,1.04681301],"1,1":[12,1.00118699],"1,2":[14,0.96727642],"1,3":[16,0.93969919],"1,4":[18,0.91838211],"1,5":[20,0.90772358],"1,6":[22,0.91418699],"2,-6":[26,1.42538211],"2,-5":[24,1.3419187],"2,-4":[22,1.26357724],"2,-3":[20,1.18986992],"2,-2":[18,1.11952846],"2,-1":[16,1.05628455],"2,0":[14,1.00419512],"2,1":[14,0.96072358],"2,2":[14,0.92852033],"2,3":[16,0.90453659],"2,4":[18,0.8896748],"2,5":[20,0.88841463],"2,6":[22,0.90403252],"3,-6":[28,1.37606504],"3,-5":[26,1.29495935],"3,-4":[24,1.21786179],"3,-3":[22,1.14691057],"3,-2":[20,1.07797561],"3,-1":[18,1.01853659],"3,0":[16,0.96907317],"3,1":[16,0.93095935],"3,2":[16,0.899],"3,3":[16,0.88111382],"3,4":[18,0.87297561],"3,5":[20,0.88334959],"3,6":[22,0.90726829],"4,-6":[30,1.33341463],"4,-5":[28,1.25362602],"4,-4":[26,1.17910569],"4,-3":[24,1.10917886],"4,-2":[22,1.04300813],"4,-1":[20,0.98696748],"4,0":[18,0.94479675],"4,1":[18,0.90765041],"4,2":[18,0.88437398],"4,3":[18,0.87104878],"4,4":[18,0.87434146],"4,5":[20,0.89437398],"4,6":[22,0.92526829],"5,-6":[32,1.2973252],"5,-5":[30,1.2198374],"5,-4":[28,1.14586179],"5,-3":[26,1.07484553],"5,-2":[24,1.0125935],"5,-1":[22,0.96497561],"5,0":[20,0.92605691],"5,1":[20,0.89602439],"5,2":[20,0.87882927],"5,3":[20,0.87508943],"5,4":[20,0.8916748],"5,5":[20,0.92028455],"5,6":[22,0.9570813],"6,-6":[34,1.26557724],"6,-5":[32,1.18968293],"6,-4":[30,1.11603252],"6,-3":[28,1.04827642],"6,-2":[26,0.99263415],"6,-1":[24,0.95152033],"6,0":[22,0.9175122],"6,1":[22,0.89557724],"6,2":[22,0.88634146],"6,3":[22,0.89842276],"6,4":[22,0.92497561],"6,5":[22,0.95553659],"6,6":[22,0.99525203]};
+const el=id=>document.getElementById(id);
+function update() {
+ const p=+el('p').value,q=+el('q').value;
+ const [b,loss]=grid[[p,q].join(',')];
+ el('pv').value=p;el('qv').value=q;
+ el('loss').textContent=loss.toFixed(5);
+ el('bound').textContent=(b/10).toFixed(1);
+ el('status').classList.toggle('bad',b>14);
+ el('status').textContent=b>14?'Exceeds the limit':'Meets the limit';
+ const s=[10+p,q-p,-q].map(x=>x>0?'+1':x<0?'−1':'0');
+ el('witness').textContent='Errors ('+s.join(', ')+') attain the maximum.';
+}
+document.querySelectorAll('input').forEach(e=>e.addEventListener('input',update));
+document.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+ [el('p').value,el('q').value]=b.dataset.pair.split(',');update();
+});
+update();
+</script></body></html>
