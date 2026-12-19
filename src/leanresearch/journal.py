@@ -9,6 +9,19 @@ from contextlib import closing
 from pathlib import Path
 
 
+def _evidence_json(data) -> str:
+    """Serialize a tool result consistently for the journal and its readers."""
+
+    def encode(v):
+        if isinstance(v, Fraction):
+            return str(v)
+        if is_dataclass(v):
+            return asdict(v)
+        raise TypeError(f"Unsupported evidence type: {type(v).__name__}")
+
+    return json.dumps(data, default=encode, allow_nan=False, sort_keys=True, ensure_ascii=False)
+
+
 class Journal:
     def __init__(self, path: str | Path):
         self.path = Path(path)
@@ -25,14 +38,7 @@ class Journal:
         if not all(isinstance(k, str) and k.strip() for k in (run, kind, label)):
             raise ValueError("run, kind and label must be nonempty strings")
 
-        def encode(v):
-            if isinstance(v, Fraction):
-                return str(v)
-            if is_dataclass(v):
-                return asdict(v)
-            raise TypeError(f"Unsupported evidence type: {type(v).__name__}")
-
-        blob = json.dumps(data, default=encode, allow_nan=False, sort_keys=True, ensure_ascii=False)
+        blob = _evidence_json(data)
         with closing(sqlite3.connect(self.path)) as db, db:
             return db.execute(
                 "INSERT INTO evidence(run,kind,label,data) VALUES(?,?,?,?)",
