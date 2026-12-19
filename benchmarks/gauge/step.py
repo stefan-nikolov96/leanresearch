@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Measure a trusted local participant's Python invocations. This is not a sandbox."""
+from dataclasses import asdict
 import json
 import os
 from pathlib import Path
@@ -31,14 +32,25 @@ if sys.argv[1:] == ["plan"]:
 if not proposal.exists():
     sys.exit("Record the proposal with ./step plan first")
 
-submit = sys.argv[1:] == ["submit"]
-if not submit and sys.argv[1:]:
-    sys.exit("Usage: ./step [submit] < code.py")
 if (root / "answer.json").exists():
     sys.exit("Submission is final")
+submit = sys.argv[1:] == ["submit"]
+if not submit and sys.argv[1:] not in ([], ["search"]):
+    sys.exit("Usage: ./step [plan|search|submit] < input")
 count = len(list(root.glob("step-*.py"))) + 1
 if count > 6:
     sys.exit("Budget exhausted")
+if sys.argv[1:] == ["search"]:
+    # Only the outer wrapper has live access. A's submitted interpreter still uses -S.
+    from leanresearch.discovery import DiscoveryError, trial_search
+
+    try:
+        result = trial_search(sys.stdin.read(), root=root, online=(root / ".online").exists())
+    except (DiscoveryError, ValueError, OSError) as exc:
+        sys.exit(f"Lean Finder search failed: {exc}")
+    print(json.dumps(asdict(result), ensure_ascii=False))
+    sys.exit(0)
+
 program = sys.stdin.buffer.read()
 name = f"step-{count}"
 script = root / (name + ".py")
@@ -49,6 +61,7 @@ reviewed = (root / "leanresearch").is_dir()
 env = {
     "PATH": os.defpath,
     "PYTHONIOENCODING": "utf-8",
+    "LEANRESEARCH_OFFLINE": "1",
 }
 if not reviewed:
     env["PYTHONPATH"] = str(root / ".dependencies")

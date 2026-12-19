@@ -1,11 +1,16 @@
 import io
 import json
+import os
+from contextlib import redirect_stderr, redirect_stdout
+from hashlib import sha256
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 
+from leanresearch import discovery
+from leanresearch.__main__ import main
 from leanresearch.discovery import CacheMiss, DiscoveryError, VERSION, match, read_search, search
 
 HIT = {
@@ -28,13 +33,68 @@ class DiscoveryTests(unittest.TestCase):
         mock = patch("leanresearch.discovery.urlopen")
         self.get = mock.start()
         self.addCleanup(mock.stop)
+        mode = patch.dict(os.environ, LEANRESEARCH_OFFLINE="0")
+        mode.start()
+        self.addCleanup(mode.stop)
 
-    def test_exact_lookup_is_offline_unless_allowed(self):
+    def test_search_fetches_a_new_question_by_default_and_replays_exactly(self):
+        self.get.return_value = response(HIT)
+        self.assertEqual(search("group", cache=self.root).hits[0].formal_name, "abs_mul")
+        search("group", cache=self.root, online=False)
+        self.get.assert_called_once()
+
+    def test_explicit_offline_always_wins(self):
         with self.assertRaises(CacheMiss):
-            search("group", cache=self.root)
+            search("group", cache=self.root, online=False)
         with self.assertRaises(ValueError):
-            search("group", cache=self.root, refresh=True)
+            search("group", cache=self.root, refresh=True, online=False)
+        with patch.dict(os.environ, LEANRESEARCH_OFFLINE="1"):
+            with self.assertRaises(CacheMiss):
+                search("group", cache=self.root, online=True)
+            with self.assertRaises(ValueError):
+                search("group", cache=self.root, refresh=True)
         self.get.assert_not_called()
+
+    def test_cli_default_and_offline(self):
+        command = ["leanresearch", "search", "public math", "--cache", str(self.root)]
+        self.get.return_value = response(HIT)
+        with patch("sys.argv", command), redirect_stdout(io.StringIO()) as out:
+            main()
+        self.assertEqual(json.loads(out.getvalue())["hits"][0]["formal_name"], "abs_mul")
+        with patch("sys.argv", command + ["--offline"]), redirect_stdout(io.StringIO()):
+            main()
+        with patch("sys.argv", command + ["--offline", "--limit", "3"]):
+            with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
+                main()
+            self.assertIn("not cached", err.getvalue())
+        self.get.assert_called_once()
+
+    def test_trial_records_empty_result_cache_hit_and_service_failure(self):
+        self.get.side_effect = [response(), URLError("unavailable")]
+        for _ in range(2):
+            self.assertEqual(discovery.trial_search(" question ", root=self.root).hits, ())
+        with self.assertRaises(DiscoveryError):
+            discovery.trial_search("refinement", root=self.root)
+        log = (self.root / "searches.jsonl").read_text().splitlines()
+        first, again, failed = map(json.loads, log)
+        self.assertEqual(
+            [first["origin"], again["origin"], failed["origin"]], ["online", "cache", "error"]
+        )
+        self.assertEqual(first["query"], "question")
+        snapshot = self.root / "library" / first["snapshot"]
+        self.assertEqual(first["sha256"], sha256(snapshot.read_bytes()).hexdigest())
+        self.assertEqual(first["sha256"], again["sha256"])
+        self.assertEqual(failed["exit"], 1)
+        self.assertIn("unavailable", failed["error"])
+        self.assertNotIn("snapshot", failed)
+        self.assertEqual(self.get.call_count, 2)
+
+    def test_trial_respects_forced_offline_mode(self):
+        with patch.dict(os.environ, LEANRESEARCH_OFFLINE="1"):
+            with self.assertRaises(CacheMiss):
+                discovery.trial_search("missing", root=self.root)
+        self.get.assert_not_called()
+        self.assertEqual(json.loads((self.root / "searches.jsonl").read_text())["exit"], 1)
 
     def test_roundtrip_and_request(self):
         self.get.return_value = response(HIT)
@@ -49,7 +109,7 @@ class DiscoveryTests(unittest.TestCase):
         self.get.assert_called_once()
         for kwargs in ({"version": "other"}, {"limit": 1}):
             with self.assertRaises(CacheMiss):
-                search("absolute ∑", cache=self.root, **kwargs)
+                search("absolute ∑", cache=self.root, online=False, **kwargs)
 
     def test_broken_refresh_preserves_cache(self):
         self.get.side_effect = [response(HIT), URLError("timeout")]

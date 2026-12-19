@@ -11,6 +11,7 @@ from leanresearch.reviewed import run_reviewed
 
 # Collect the review and diagnostic cases in the optional graph suite.
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
+from tests.search_cases import SearchTests as SearchTests
 from tests.reviewed_cases import OBJECTIVE, ReviewedTests as ReviewedTests, approve, measure, policy
 
 

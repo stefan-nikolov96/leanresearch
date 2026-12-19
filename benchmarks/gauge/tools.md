@@ -6,11 +6,13 @@ data. Use the following call with your own objective, callbacks and budget.
 
 ```python
 from pathlib import Path
-from leanresearch.discovery import match
+from leanresearch.discovery import match, search
 from leanresearch.verification import check
 from leanresearch.experiments import backtest
 from leanresearch.reviewed import run_reviewed
 
+# Use the trial's own saved results for all graph lookups.
+tools["search"] = lambda query: search(query, cache="library", online=False)
 state = run_reviewed(
     Path(__file__).with_suffix(".db"), "trial", objective=objective, budget=32,
     policy=policy, screen=screen, tools=tools,
@@ -25,9 +27,14 @@ pair even if it ties persistence. Use the workflow's frozen nomination to
 construct your answer. Leave confirmation to the evaluator. The runner records
 the journal automatically. Its internal callbacks share one Python invocation.
 
-- `match("terms", cache="library", limit=5)` returns saved hits with
+- In this benchmark, `./step search` before submission is the only live search
+  channel when enabled. The adapter above lets discovery replay the exact query
+  offline in the graph. Use the resulting step and rank in the proposal's
+  `citation` so the workflow can bind it to the original source.
+  Local keyword matching with `match("terms", cache="library", limit=5)` returns saved hits with
   source_query, version and hit (formal_name, rank, type).
-- `check([premises], claim)` checks Z3 assertions. Inspect status and witness.
+- `check([premises], claim)` checks Z3 assertions. Use `z3.BoolVal(True)` or
+  `z3.BoolVal(False)` for constant claims. Inspect status and witness.
 - `backtest(series, rules, history=3, horizon=1, baseline="name", exact=True)`
   takes dictionaries. Each rule receives a chronological tuple. Use integers
   or Fractions in exact mode. Inspect counts, scores[name].mae and per_series.

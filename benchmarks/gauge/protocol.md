@@ -4,7 +4,7 @@ Does the reviewed workflow help the same agent produce a defensible result withi
 
 | Condition | Supplied to the participant |
 | --- | --- |
-| A · Skill | Research skill, standard library, Z3, development traces and 30 saved Lean Finder hits |
+| A · Skill | Research skill, standard library, Z3, development traces, 30 initial Lean Finder hits and `./step search` |
 | B · Reviewed workflow | The same inputs plus Discovery, Verification, Experiments and the LangGraph dossier workflow |
 
 Use the same [question](task.md), [evidence requirements](evidence.md), model settings and effort. Start a fresh context and directory for each participant. Alternate A/B and B/A order across blocks. Close the whole block before opening evaluation data. Record model settings, Git revision, installation, available telemetry and deviations. This public task exercises the measurement procedure. For comparative claims use repeated blocks across independent tasks with unseen evaluation data.
@@ -19,7 +19,9 @@ B must run the workflow in its final program. Its submitted pair and both pooled
 4. **Robustness.** Compare the frozen choice against persistence on independent traces and a noisier population. Separately rerun the program on new noisy development traces where the best pair changes, then on constant traces with exact ties. Record correction of a contradicted initial claim only when there was one. An untested opportunity is missing. Distinguish a changed answer from a replay error.
 5. **Reproducibility.** Rerun reviewed final programs from clean inputs and compare the entire JSON result. Record failed execution, mismatched output and missing replay separately. Nothing is silently retried for credit. Results from the same forecast on the same split are one empirical observation.
 
-One initial proposal precedes data and library inspection. Six Python invocations, including submission, each have a 15 second subprocess limit. No scoring feedback. Stop on first successful submission. Preserve unsuccessful calls and all assigned trials. Timings omit reading and thinking before the proposal. Command-level milestones only observe reported evidence.
+One initial proposal precedes data inspection and discovery. Both arms can query Lean Finder through `./step search` until submission. Use the same search mode throughout a block. By default, new public mathematical queries go to Lean Finder. Stage with `--offline` to restrict the entire block to the frozen library. Record search attempts, failures and elapsed search time separately from the Python budget. Keep retrieved sources within their trial and restore them offline for replay.
+
+Six Python invocations, including submission, each have a 15-second subprocess limit. No scoring feedback. Stop on first successful submission. Preserve unsuccessful calls and all assigned trials. Timings omit reading and thinking before the proposal. Command-level milestones only observe reported evidence.
 
 ## Review and release
 

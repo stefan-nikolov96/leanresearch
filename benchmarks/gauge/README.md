@@ -14,6 +14,8 @@ make setup
 .venv/bin/python -m benchmarks.gauge.prepare .leanresearch/work --blocks 1
 ```
 
+Both agents can use `./step search` after recording their plan and before submitting. By default a cache miss sends the public mathematical question to Lean Finder. Add `--offline` to the preparation command for frozen practice. Each trial starts with the same six saved responses. Its own `library/` preserves new responses, including empty results. Inspect `searches.jsonl` for attempts and errors separately from the six Python calls.
+
 Record the Git commit, model settings and effort. Give each fresh agent just its printed directory and the instruction to read `brief.md`. A gets Z3 without the installed toolkit. B gets the toolkit and the [workflow instructions](tools.md) with the API reference. The worked solution, evaluator and confirmation data stay outside both workspaces. This harness runs trusted local code with the caller's privileges. File staging provides no OS sandbox.
 
 B's final program calls `run_reviewed` without confirmation. Each callback runs inside the same Python invocation. The runner records the submission's workflow journal and checks the nominated measurement against the submitted pair and both pooled errors during evaluation. Inspect tool use and internal work separately from the six-call budget.
@@ -30,7 +32,7 @@ Give a reviewer the task, evidence requirements, protocol and queue. Keep assign
 
 ## Grade and replay
 
-Grade stored answers offline without executing submissions.
+Grade stored answers offline without executing submissions. Collection preserves each trial's retrieved sources for provenance checks. Trusted replay restores them without contacting Lean Finder.
 
 ```sh
 make benchmark RESULTS=.leanresearch/results REVIEWS=.leanresearch/reviews.json

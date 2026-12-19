@@ -8,6 +8,8 @@ recover interrupted runs.
 ```mermaid
 flowchart TD
     O[Fix objective and inspect data] -->|Observations| D[Independent discovery]
+    D -->|Mathematical question| L[Lean Finder]
+    L -->|Hits, miss or failure| D
     O -->|Interpretations| Q[Prioritize queue]
     D --> Q
     Q --> F[Formalize and check]
@@ -113,7 +115,7 @@ and `remaining`.
 | Phase | Return |
 | --- | --- |
 | `reconnaissance` | `facts` maps short IDs to sourced observations, diagnostics, constraints or open questions. Put tentative explanations in a separate `interpretations` list of strings. |
-| `discover` | `proposals` is a list of records with unique `id`, `idea`, `observation` (a fact ID), `prediction` and `falsifier`. Include supporting searches in an optional `leads` list. Preserve source, assumptions and use. |
+| `discover` | Request a `search` or return `proposals`, a list of records with unique `id`, `idea`, `observation` (a fact ID), `prediction` and `falsifier`. Include supporting external sources in an optional `leads` list. |
 | `prioritize` | Return `next` and `reason`. Select a queued ID, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
 | `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
@@ -130,6 +132,54 @@ Use IDs without dots and avoid the
 reserved proposal names `discover` and `finish`. A revised proposal gets a
 fresh identity. A repaired design can keep the same proposal.
 
+#### Search before choosing a proposal
+
+When a mathematical relation could suggest a rival, a bound or a decisive
+test, use the Lean Finder capability in `view["lean_finder"]`. For example,
+suppose observation `drift` records growth in the error of accumulated inputs.
+Return a request on its own during `discover`.
+
+```json
+{"search": {
+  "observation": "drift",
+  "decision": "Would centering the increments change the predicted growth rate?",
+  "query": "Variance of a finite sum of independent real random variables"
+}}
+```
+
+Only the query text goes to Lean Finder along with the Mathlib version and
+result limit. Keep the question abstract and public. The runner records the
+attempt and returns to `discover`. Inspect `view["searches"][-1]` for its
+`step`, `inputs`, `result` and `error`. Read the ranked `result["hits"]` as
+untrusted evidence. If independence is implausible, try a covariance identity
+or propose a test of dependence. An empty response or service failure leaves
+empirical exploration open.
+
+To use a hit, attach a `citation` to a proposal for that observation. Use
+the actual search step and original rank. An illustrative citation follows.
+
+```json
+{"citation": {
+  "step": 3, "rank": 1,
+  "assumptions": "The finite variance condition is plausible. Independence needs a check.",
+  "impact": "changed",
+  "reason": "Add correlated increments as a control before attributing drift to the mean."
+}}
+```
+
+Use `changed`, `confirmed` or `citation_only`. The runner looks up the
+declaration, type and provenance in the journal and adds them to `leads`
+with the proposal ID. Checking whether the assumptions hold remains the
+researcher's job. A proposal can proceed without a lookup or a citation.
+
+The default search saves exact responses under `<database>.searches/` per run
+and queries Lean Finder on a miss. Use `search_online=False` or
+`LEANRESEARCH_OFFLINE=1` for saved responses only. Each policy decision and
+each tool attempt consumes one callback, including cache hits and failures.
+In staged trials, follow the trial brief. When `./step search` is the only
+live channel, perform lookups before submission and use saved hits inside
+the program.
+
 ### Tools
 
 Register trusted functions in `tools`. They run with the caller's access.
@@ -138,6 +188,7 @@ of reach of every search callback.
 
 | Function | Contract |
 | --- | --- |
+| `search(query)` | Optional trusted replacement for the default search. Return a matching `leanresearch.discovery.Search` or its JSON record. A registered adapter still runs offline so it can replay its own archive. The adapter must enforce its own network restrictions. |
 | `verification(**kwargs)` | Optional unless requested. Return the check with `status` and relevant supporting evidence. Only `proved` for a guarantee or `feasible` for `mode="exists"` satisfies a required check. A pilot cannot establish a universal guarantee. |
 | `experiment(**inputs)` | Run the approved design on development data. Return a nonempty result record, ideally with reproducible predictions or an immutable artifact handle. |
 | `measure(view)` | Score `result` against the original objective. Return `baseline`, `metric`, candidate `value`, baseline `reference` and boolean `meets_rule`. Include coverage and material uncertainty. |

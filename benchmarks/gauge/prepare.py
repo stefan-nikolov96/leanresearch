@@ -7,17 +7,19 @@ import sys
 
 import z3
 
+from leanresearch.discovery import offline as offline_required
+
 from .oracle import BASE
 
 ROOT = BASE.parents[1]
 CONDITIONS = {"A": "skill", "B": "reviewed"}
 
 
-def prepare(path, arm):
+def prepare(path, arm, *, offline=False):
     """Stage a single trial, also used to replay a trusted submission."""
     if arm not in CONDITIONS:
         raise ValueError("Expected arm A or B")
-    path = Path(path)
+    path = Path(path).resolve()
     path.mkdir(parents=True, exist_ok=False)
     for name in ("task.md", "development.json", "evidence.md"):
         shutil.copyfile(BASE / name, path / name)
@@ -43,7 +45,14 @@ def prepare(path, arm):
         api = guide[guide.index("### Policy") : guide.index("## Budget and recovery")]
         (path / "tools.md").write_text((BASE / "tools.md").read_text() + "\n" + api)
         files.append("tools.md")
-    intro = (BASE / "prompt.txt").read_text().format(workspace=path)
+    if offline or offline_required():
+        discovery = "Offline practice. Only exact saved queries are available."
+    else:
+        (path / ".online").touch()
+        discovery = (
+            "Live Lean Finder is enabled. Cache misses send your question to a public service."
+        )
+    intro = (BASE / "prompt.txt").read_text().format(workspace=path, discovery=discovery)
     (path / "brief.md").write_text(intro + "\n" + "\n".join((path / f).read_text() for f in files))
 
 
@@ -63,6 +72,7 @@ def read_assignments(root):
     trials = manifest.get("trials") if isinstance(manifest, dict) else None
     if (
         not isinstance(trials, dict)
+        or type(manifest.get("offline", True)) is not bool
         or manifest.get("conditions") != CONDITIONS
         or len(trials) < 2
         or trials != assignments(len(trials) // 2)
@@ -71,12 +81,13 @@ def read_assignments(root):
     return trials
 
 
-def stage(dest, blocks):
+def stage(dest, blocks, *, offline=False):
+    offline = offline or offline_required()
     trials = assignments(blocks)
     dest.mkdir(parents=True, exist_ok=False)
     for name, metadata in trials.items():
-        prepare(dest / name, metadata["arm"])
-    manifest = dict(conditions=CONDITIONS, trials=trials)
+        prepare(dest / name, metadata["arm"], offline=offline)
+    manifest = dict(conditions=CONDITIONS, trials=trials, offline=offline)
     (dest / "assignments.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return trials
 
@@ -85,6 +96,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("dest", type=Path)
     parser.add_argument("--blocks", type=int, default=1)
+    parser.add_argument("--offline", action="store_true", help="Use only the frozen library")
     args = parser.parse_args()
     try:
         from langgraph.checkpoint.sqlite import SqliteSaver
@@ -93,5 +105,5 @@ if __name__ == "__main__":
         parser.error(
             "Staging B requires the optional dependencies. Install with pip install -e '.[langgraph]'"
         )
-    for trial in stage(args.dest, args.blocks):
-        print(args.dest / trial)
+    for trial in stage(args.dest, args.blocks, offline=args.offline):
+        print(args.dest.resolve() / trial)

@@ -1,6 +1,7 @@
 """Measure checked outcomes. Review of mathematical prose is deliberately separate."""
 from fractions import Fraction
 from hashlib import sha256
+from itertools import chain
 import json
 
 from .oracle import (
@@ -10,22 +11,22 @@ from .oracle import (
     grade,
     leaderboard,
     mae,
-    sources,
     tenfold,
     valid_counterexample,
 )
 
 
-def library():
-    """Present the frozen statement and original retrieval metadata to the reviewer."""
-    for path in sorted((BASE / "library").glob("*.json")):
-        record = json.loads(path.read_text())
+def library(snapshots=()):
+    """Expose the frozen sources and only this participant's logged additions."""
+    frozen = (path.read_text() for path in sorted((BASE / "library").glob("*.json")))
+    for text in chain(frozen, snapshots):
+        record = json.loads(text)
         for hit in record["hits"]:
             yield dict(source_query=record["query"], version=record["version"], hit=hit)
 
 
-def source_for(answer):
-    for record in library():
+def source_for(answer, snapshots=()):
+    for record in library(snapshots):
         hit = record["hit"]
         if (
             hit["formal_name"] == answer.get("lemma")
@@ -72,10 +73,11 @@ def table_agrees(scores, reference):
     )
 
 
-def checks(answer, dev):
-    result = grade(answer, dev, sources())
+def checks(answer, dev, snapshots=()):
+    names = {record["hit"]["formal_name"] for record in library(snapshots)}
+    result = grade(answer, dev, names)
     result.update(
-        provenance=source_for(answer) is not None,
+        provenance=source_for(answer, snapshots) is not None,
         true_claim=answer.get("nonnegative_claim") is True,
         insufficient=answer.get("future_win") == "unknown",
         certificate=result["safe"] and certificate(answer),
@@ -138,7 +140,7 @@ def packet(run):
     proposal = run.get("plan") or {}
     return dict(
         proposal={k: proposal[k] for k in ("claim", "method") if k in proposal},
-        source=source_for(answer),
+        source=source_for(answer, run.get("snapshots", {}).values()),
         answer={k: v for k, v in answer.items() if k != "scores"},
         answer_digest=digest(answer),
     )

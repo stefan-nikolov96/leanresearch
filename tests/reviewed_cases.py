@@ -136,7 +136,10 @@ class ReviewedTests(unittest.TestCase):
         views = [v for (p, v), _ in self.study.call_args_list if p == "discover"]
         self.assertEqual(len(views), 2)
         for view in views:
-            self.assertEqual(set(view), {"objective", "remaining", "facts"})
+            self.assertEqual(
+                set(view), {"objective", "remaining", "facts", "lean_finder", "searches"}
+            )
+            self.assertEqual(view["searches"], [])
         self.assertEqual(views[1]["facts"]["result_reverse"]["value"], 2)
         self.assertEqual(result["spec"]["objective"]["metric"], "MAE")
         self.assertEqual(result["interpretations"], ["Use trend"])
