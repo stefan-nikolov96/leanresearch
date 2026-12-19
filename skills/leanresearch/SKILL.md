@@ -17,6 +17,12 @@ Collect sourced observations about the domain, data availability, established me
 
 Keep the objective, budget, observations and search leads with the investigation. Give each proposal its own dossier. Link the prediction, falsifier, formal claim, checks, design, recorded trial, primary measurement, challenger comments and decision by proposal ID. Keep the scope of each claim clear. A reviewer can record a competing explanation in the journal. Only discovery adds proposals to the queue.
 
+## Preserve opportunities
+
+Keep a short list within this investigation. When a contrast could change the next test, give it an ID and preserve its source, the unexplained difference and the cheapest test that could distinguish explanations. A failed trial, surprising subgroup, theorem premise, review or diagnostic can all expose a useful question. Keep the observation separate from guesses about the cause. Skip routine findings.
+
+Before selecting more work or stopping, compare the strongest open opportunity with your preferred action. Explain what you would learn and why you are pursuing it or leaving it open. Discovery alone turns an opportunity into a proposal with a prediction and falsifier. Link the two records. Withdraw opportunities based on invalidated evidence. No minimum number of alternatives is required.
+
 ## Discovery with Lean Finder
 
 Use Lean Finder **before ranking proposals** when a mathematical result could change the model, distinguish explanations, expose an assumption or give a sharper test. Reopen discovery after a surprising measurement, a failed guarantee or an unexplained residual. Give a promising observation that the current model leaves unexplained the same consideration as a refinement of the leader.
@@ -65,7 +71,7 @@ Use the lightest action justified by the evidence. Escalate a concrete defect at
 - **0 Observe** — Continue. Optionally keep a silent note in the dossier.
 - **1 Advise** — Point out a limitation to later stages and continue.
 - **2 Qualify** — Identify the unsupported claim and keep exploring. Revisit it if nominated.
-- **3 Diagnose** — Request one cheap secondary measurement on existing development outputs. Explain how it bears on the claim. Preserve the primary score and threshold.
+- **3 Diagnose** — Name the specific claim and strongest rival explanation. Request one measurement on saved development outputs that distinguishes them. Say what each outcome changes before seeing it. If the concern is dependence on a group, test that group directly. A refit or a changed rule requires its own experiment. Preserve the primary score and threshold.
 - **4 Challenge** — Pause. Explain what could change the decision and the cheapest decisive test. Cite an answer or reopen only the affected work.
 - **5 Block** — Cite a demonstrated violation. Repair and repeat the affected check, defer or reject this proposal. Avoid generalizing to its family.
 
@@ -73,7 +79,7 @@ If the next decision genuinely requires missing evidence, request one bounded pi
 
 ## Decision
 
-For the proposed winner, answer each outstanding comment with evidence. Mark it resolved when the evidence settles it, or qualified when the narrower claim still supports selection. Report qualifications with the recommendation. If a concern invalidates the comparison, return to the responsible step. Leave other dossiers available without requiring answers for every candidate.
+At the next prioritization, explain how each new diagnostic finding changes the choice or limits a claim. A missing check leaves the question open. For the proposed winner, answer each outstanding comment with evidence. Mark it resolved when the evidence settles it, or qualified when the narrower claim still supports selection. Report qualifications with the recommendation. If a concern invalidates the comparison, return to the responsible step. Leave other dossiers available without requiring answers for every candidate.
 
 Record the source, assumption, test, outcome and scope together. Keep replayable inputs and outputs where possible. Say where the model might fail. Stop when the decision is supported, the next test cannot change it, or the budget runs out.
 

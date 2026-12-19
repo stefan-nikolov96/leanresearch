@@ -9,12 +9,14 @@ import json
 from pathlib import Path
 from typing import Callable, Mapping
 
-from . import discovery
+from . import discovery, opportunities
 from .dossier import (
+    acknowledge,
     answer_concerns,
     comment,
     fields as _fields,
     new_dossier,
+    pending_diagnostics,
     repair,
     require as _require,
     review_level,
@@ -79,6 +81,7 @@ def _withdraw(state):
     invalid = ["result_" + state["active"]]
     while invalid:
         fact = invalid.pop()
+        opportunities.withdraw(state, fact)
         if fact not in state["facts"]:
             continue
         del state["facts"][fact]
@@ -163,9 +166,17 @@ def _pending_diagnostic(state):
     )
 
 
-def _finish_diagnostic(state, result, error):
+def _finish_diagnostic(state, result, error, step):
     dossier = _active(state)
     request = _pending_diagnostic(state)
+    if isinstance(result, dict) and "opportunities" in result:
+        result = result.copy()
+        rows = result.pop("opportunities")
+        if result and not error:
+            try:
+                opportunities.record(state, {"opportunities": rows}, step)
+            except ValueError as exc:
+                error = str(exc)
     if error or not isinstance(result, dict) or not result:
         request.update(diagnostic_status="failed", error=error or "Missing diagnostic evidence")
     else:
@@ -215,7 +226,10 @@ def _review(state, view, response, step, tools, audit_due):
     state.pop("blind_step", None)
     if stage == "selection" and level == 3:
         _require(
-            not any(c["stage"] == stage and c["level"] == 3 for c in unresolved(dossier)),
+            not any(
+                c["stage"] == stage and c["level"] == 3 and c["diagnostic_status"] != "superseded"
+                for c in unresolved(dossier)
+            ),
             "Selection already requested a diagnostic",
         )
     comment(dossier, stage, step, level, response)
@@ -314,6 +328,8 @@ def _discover(state, view, response, step):
         if "citation" in item:
             citations.append(_resolve_citation(item, view["searches"]))
         used.add(name)
+    opportunities.record(state, response, step)
+    opportunities.promote(state, proposals)
     for item in proposals:
         state["dossiers"][item["id"]] = new_dossier(item, step)
     state["leads"].extend(leads)
@@ -322,8 +338,12 @@ def _discover(state, view, response, step):
     state["phase"] = "prioritize"
 
 
-def _prioritize(state, response, step):
+def _prioritize(state, view, response, step):
     _fields(response, "reason", "next")
+    opportunities.compare(view, response)
+    acknowledge(
+        state["dossiers"], view["pending_diagnostics"], response.get("diagnostic_impacts", {})
+    )
     name = response["next"]
     if name == "finish":
         nomination = response.get("nomination")
@@ -373,11 +393,13 @@ def _advance(state, view, response, step, tools, audit_due):
         _require(
             isinstance(priors, list) and all(map(_text, priors)), "List interpretations separately"
         )
-        state.update(facts=facts, interpretations=priors, phase="discover")
+        state.update(facts=facts, interpretations=priors)
+        opportunities.record(state, response, step)
+        state["phase"] = "discover"
     elif phase == "discover":
         _discover(state, view, response, step)
     elif phase == "prioritize":
-        _prioritize(state, response, step)
+        _prioritize(state, view, response, step)
     elif phase == "formalize":
         _fields(response, "domain", "claim")
         work["formalization"] = response
@@ -395,6 +417,7 @@ def _advance(state, view, response, step, tools, audit_due):
         work["verification"] = response
         _screen(state, "hypothesis")
     elif phase in ("screen", "audit"):
+        opportunities.record(state, response, step)
         return _review(state, view, response, step, tools, audit_due)
     elif phase == "argue":
         _repair(state, view, response, step, tools, audit_due)
@@ -419,7 +442,8 @@ def _advance(state, view, response, step, tools, audit_due):
             and type(response.get("meets_rule")) is bool,
             "Invalid measurement",
         )
-        work["measurement"] = response
+        opportunities.record(state, response, step)
+        work["measurement"] = {k: v for k, v in response.items() if k != "opportunities"}
         if not _schedule_diagnostic(state, "experiment", tools, audit_due, step):
             _screen(state, "evidence")
 
@@ -430,6 +454,12 @@ def _view(state, entries):
     )
     phase = state["phase"]
     if phase == "discover":
+        # Keep suggested explanations and tests out of independent discovery.
+        if opened := opportunities.available(state):
+            view["opportunities"] = {
+                k: {"observation": v["observation"], "contrast": v["contrast"]}
+                for k, v in opened.items()
+            }
         if "feedback" in state:
             view["feedback"] = state["feedback"]
         mode = "offline"
@@ -452,6 +482,8 @@ def _view(state, entries):
             **view,
             **_index(state),
             "interpretations": state["interpretations"],
+            "opportunities": opportunities.available(state),
+            "pending_diagnostics": pending_diagnostics(state["dossiers"]),
             "leads": state["leads"],
             "dossiers": {k: summary(d) for k, d in state["dossiers"].items()},
         }
@@ -585,6 +617,7 @@ def run_reviewed(
         if phase == "search":
             request["inputs"] = view
         elif phase == "diagnostic":
+            view["step"] = step
             request["comment_id"] = view["comment"]["id"]
         elif phase == "experiment":
             request["inputs"] = view["design"]["inputs"]
@@ -612,7 +645,7 @@ def run_reviewed(
             state.pop("search")
             state["phase"] = "discover"
         elif phase == "diagnostic":
-            _finish_diagnostic(state, data["result"], data["error"])
+            _finish_diagnostic(state, data["result"], data["error"], step)
         elif data["error"]:
             if phase in tools:
                 _close(state, "deferred", data["error"])
@@ -665,6 +698,7 @@ def run_reviewed(
         stage=None,
         active=None,
         dossiers={},
+        opportunities={},
         facts={},
         search_steps=[],
         leads=[],

@@ -11,6 +11,7 @@ from benchmarks.gauge.evaluate import evaluate, rerun
 from benchmarks.gauge.oracle import bound10, leaderboard, mae, read_traces
 from benchmarks.gauge.prepare import stage
 from benchmarks.gauge.score import reviewed_choice
+from leanresearch.journal import Journal
 from leanresearch.verification import Check, replay
 from tests.test_gauge_staging import invoke
 
@@ -46,6 +47,22 @@ class ReviewedGaugeTests(unittest.TestCase):
                 self.assertEqual(comment["status"], "qualified")
                 gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
+                self.assertIn("g01, g04", comment["impact"])
+                self.assertEqual(paused["remaining"], 4)
+                self.assertEqual(paused["queue"], [])
+                ((key, opportunity),) = paused["opportunities"].items()
+                self.assertEqual(opportunity["observation"], "result_two")
+                self.assertIn("g01, g04", opportunity["contrast"])
+                choices = [
+                    entry["data"]["result"]
+                    for entry in Journal(db).entries("practice")
+                    if entry["kind"] == "prioritize"
+                ]
+                self.assertEqual(choices[-1]["next"], "finish")
+                self.assertEqual(choices[-1]["comparison"]["opportunity"], key)
+                self.assertEqual(
+                    choices[-1]["diagnostic_impacts"], {str(comment["id"]): comment["impact"]}
+                )
                 final = gauge.run(db, "practice", resume=True)
                 confirm.assert_called_once()
                 self.assertEqual(compare.call_count, 3)
@@ -85,6 +102,34 @@ class ReviewedGaugeTests(unittest.TestCase):
         self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
         self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
 
+    def test_repeated_diagnostic_after_repair_preserves_new_observation(self):
+        from examples import gauge_reviewed as gauge
+
+        screen = gauge.screen
+
+        def revise(stage, view):
+            if stage == "evidence" and view["proposal"]["id"] == "two" and "feedback" not in view:
+                return dict(level=4, concern="Review the controls", refs=["measurement.value"])
+            return screen(stage, view)
+
+        from leanresearch.reviewed import run_reviewed
+
+        def study(*args, **kwargs):
+            return run_reviewed(*args, **dict(kwargs, budget=48))
+
+        with tempfile.TemporaryDirectory() as root, patch.object(
+            gauge, "screen", revise
+        ), patch.object(gauge, "run_reviewed", study):
+            result = gauge.run(Path(root) / "study.db", "repair", pause=True)
+        self.assertEqual(result["status"], "paused", result["reason"])
+        self.assertEqual(result["nomination"], "two")
+        self.assertCountEqual(
+            [o["status"] for o in result["opportunities"].values()], ["withdrawn", "open"]
+        )
+        dossier = result["dossiers"]["two"]
+        self.assertEqual(len(dossier["diagnostics"]), 1)
+        self.assertTrue(any("g01" in c.get("impact", "") for c in dossier["comments"]))
+
     def test_tied_development_scores_retain_persistence_without_confirmation(self):
         from examples import gauge_reviewed as gauge
 
@@ -97,6 +142,9 @@ class ReviewedGaugeTests(unittest.TestCase):
             confirm.assert_not_called()
         self.assertEqual(result["status"], "retained")
         self.assertEqual(set(result["completed"]), {"fit", "one", "two"})
+        self.assertFalse(result["opportunities"])
+        (comment,) = result["dossiers"]["two"]["comments"]
+        self.assertIn("flat", comment["impact"])
         self.assertIsNone(result["nomination"])
         self.assertIsNone(result["confirmation"])
 

@@ -8,7 +8,17 @@ from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import IDEA, OBJECTIVE, REFS, measure, policy, qualify
+from tests.reviewed_cases import IDEA, OBJECTIVE, REFS, measure, policy as base_policy, qualify
+
+
+def policy(phase, view):
+    answer = base_policy(phase, view)
+    if phase == "prioritize" and view.get("pending_diagnostics"):
+        answer["diagnostic_impacts"] = {
+            key: f"{finding['result']['losses']} delayed losses limit the claim to pooled MAE."
+            for key, finding in view["pending_diagnostics"].items()
+        }
+    return answer
 
 
 def review(stage, view):
@@ -24,7 +34,12 @@ def review(stage, view):
             refs=REFS[stage],
             claim="Improves every reading",
             concern="A pooled gain can conceal reversals",
-            diagnostic="Count losses on delayed readings",
+            diagnostic=dict(
+                measurement="Count losses on delayed readings",
+                if_supported="Zero losses support the claim on this sample",
+                if_refuted="Any loss limits the claim to pooled performance",
+                inputs={"group": "delayed"},
+            ),
         )
     return dict(level=0, refs=REFS[stage])
 
@@ -77,6 +92,9 @@ class DiagnosticTests(unittest.TestCase):
         dossier = result["dossiers"]["reverse"]
         (comment,) = dossier["comments"]
         self.assertEqual(comment["status"], "qualified")
+        self.assertIn("2 delayed losses", comment["impact"])
+        request = self.diagnostic.call_args.args[0]["comment"]["diagnostic"]
+        self.assertEqual(request["inputs"], {"group": "delayed"})
         self.assertEqual(dossier["measurement"]["value"], 2)
         self.assertTrue(dossier["measurement"]["meets_rule"])
         self.assertEqual(dossier["diagnostics"][str(comment["id"])]["losses"], 2)
@@ -151,6 +169,78 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(result["status"], "recommended")
         self.assertEqual(self.diagnostic.call_args.args[0]["comment"]["stage"], "evidence")
         self.diagnostic.assert_called_once()
+        self.trial.assert_called_once()
+
+    def test_diagnostic_requires_distinguishable_outcomes_and_a_decision(self):
+        def generic(stage, view):
+            response = review(stage, view)
+            if stage == "experiment":
+                response["diagnostic"] = request
+            return response
+
+        for i, request in enumerate(
+            [
+                "Check robustness",
+                dict(measurement="Count losses", if_supported="continue"),
+                dict(measurement="Count losses", if_supported="continue", if_refuted="continue"),
+            ]
+        ):
+            self.assertEqual(self.study(str(i), screen=generic)["status"], "failed")
+        self.trial.assert_not_called()
+        result = self.study("ignored", policy=base_policy)
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("diagnostic", result["reason"])
+        self.confirm.assert_not_called()
+
+    def test_redesign_replaces_old_diagnostic_inputs(self):
+        def screen(stage, view):
+            if stage == "evidence" and "feedback" not in view:
+                return dict(level=4, concern="The control missed a group", refs=REFS[stage])
+            answer = review(stage, view)
+            if stage == "experiment" and "feedback" in view:
+                answer["diagnostic"]["inputs"] = {"group": "revised"}
+            return answer
+
+        def revise(phase, view):
+            answer = policy(phase, view)
+            if phase == "argue":
+                answer["route"] = "design"
+            return answer
+
+        result = self.study(screen=screen, policy=revise)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertEqual(
+            [
+                call.args[0]["comment"]["diagnostic"]["inputs"]
+                for call in self.diagnostic.call_args_list
+            ],
+            [{"group": "delayed"}, {"group": "revised"}],
+        )
+        self.assertEqual(len(result["dossiers"]["reverse"]["diagnostics"]), 1)
+
+    def test_superseded_selection_check_allows_a_fresh_one_after_remeasurement(self):
+        def screen(stage, view):
+            if stage == "selection":
+                if not view["diagnostics"]:
+                    return dict(
+                        review("experiment", view), refs=["objective.success", "measurement.value"]
+                    )
+                if "feedback" not in view:
+                    return dict(level=4, concern="Check denominator", refs=["measurement.value"])
+                return review(stage, view)
+            if stage == "hypothesis":
+                return dict(level=2, refs=REFS[stage], claim="Stable", concern="Delayed updates")
+            return dict(level=0, refs=REFS[stage])
+
+        def revise(phase, view):
+            answer = policy(phase, view)
+            if phase == "argue":
+                answer["route"] = "measure"
+            return answer
+
+        result = self.study(screen=screen, policy=revise)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertEqual(self.diagnostic.call_count, 2)
         self.trial.assert_called_once()
 
     def test_confirming_a_diagnostic_claim_requires_its_evidence(self):
@@ -255,7 +345,11 @@ class DiagnosticTests(unittest.TestCase):
                 }
             if phase == "prioritize" and "reverse" in view["completed"]:
                 if not view["queue"]:
-                    return dict(next="discover", reason="Consider a new direction")
+                    return dict(
+                        next="discover",
+                        reason="Consider a new direction",
+                        diagnostic_impacts=policy(phase, view)["diagnostic_impacts"],
+                    )
                 return dict(next="finish", nomination="reverse", reason="Prefer this result")
             return policy(phase, view)
 

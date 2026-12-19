@@ -96,36 +96,55 @@ def discover(facts):
     }
 
 
+def choose_next(view):
+    scores = view["completed"]
+    pending = {item["id"] for item in view["queue"]}
+    if "fit" in pending:
+        return {"next": "fit", "reason": "Can the fitted slope meet the sensitivity limit?"}
+    if "one" in pending and "fit" in view["rejected"]:
+        return {
+            "next": "one",
+            "reason": "The fit violated the limit. Test damping alone first.",
+        }
+    if "two" in pending:
+        return {
+            "next": "two",
+            "reason": "Check whether cancellation leaves room for a second change.",
+        }
+    if "one" in pending:
+        return {"next": "one", "reason": "Compare with the simpler damped alternative."}
+    eligible = [k for k, s in scores.items() if s["meets_rule"]]
+    if not eligible:
+        return {"next": "finish", "reason": "No certified rule improved MAE."}
+    return {
+        "next": "finish",
+        "nomination": min(eligible, key=lambda k: Fraction(scores[k]["value"])),
+        "reason": "Smallest development MAE among the certified improvements.",
+    }
+
+
 def policy(phase, view):
     if phase == "reconnaissance":
         return reconnaissance()
     if phase == "discover":
         return discover(view["facts"])
     if phase == "prioritize":
-        scores = view["completed"]
-        pending = {item["id"] for item in view["queue"]}
-        if "fit" in pending:
-            return {"next": "fit", "reason": "Can the fitted slope meet the sensitivity limit?"}
-        if "one" in pending and "fit" in view["rejected"]:
-            return {
-                "next": "one",
-                "reason": "The fit violated the limit. Test damping alone first.",
+        decision = choose_next(view)
+        if view.get("pending_diagnostics"):
+            decision["diagnostic_impacts"] = {
+                key: gauge_impact(check["result"]["gain_by_gauge"])
+                for key, check in view["pending_diagnostics"].items()
             }
-        if "two" in pending:
-            return {
-                "next": "two",
-                "reason": "Check whether cancellation leaves room for a second change.",
+        if view["opportunities"]:
+            decision["comparison"] = {
+                "opportunity": next(iter(view["opportunities"])),
+                "reason": (
+                    "Test the shorter trend as a direct control before seeking new data."
+                    if decision["next"] == "one"
+                    else "Choose on pooled MAE. Testing the observed split needs fresh traces."
+                ),
             }
-        if "one" in pending:
-            return {"next": "one", "reason": "Compare with the simpler damped alternative."}
-        eligible = [k for k, s in scores.items() if s["meets_rule"]]
-        if not eligible:
-            return {"next": "finish", "reason": "No certified rule improved MAE."}
-        return {
-            "next": "finish",
-            "nomination": min(eligible, key=lambda k: Fraction(scores[k]["value"])),
-            "reason": "Smallest development MAE among the certified improvements.",
-        }
+        return decision
     if phase == "formalize":
         inputs = view["proposal"]["inputs"]
         p, q = inputs["p"], inputs["q"]
@@ -181,11 +200,27 @@ def diagnostic(view):
     scores = view["result"]["scores"]
     baseline = scores[view["objective"]["baseline"]]["per_series"]
     candidate = scores["candidate"]["per_series"]
-    return {
-        "gain_by_gauge": {
-            key: Fraction(value) - Fraction(candidate[key]) for key, value in baseline.items()
-        }
-    }
+    gains = {key: Fraction(value) - Fraction(candidate[key]) for key, value in baseline.items()}
+    result = {"gain_by_gauge": gains}
+    losses = [key for key, gain in gains.items() if gain < 0]
+    wins = [key for key, gain in gains.items() if gain > 0]
+    if losses and wins:
+        result["opportunities"] = [
+            {
+                "id": f"mixed_gains_{view['step']}",
+                "observation": "result_two",
+                "contrast": f"MAE rose on {', '.join(losses)} and fell on {', '.join(wins)}.",
+                "test": "On fresh traces, compare how often changes reverse in the two groups.",
+            }
+        ]
+    return result
+
+
+def gauge_impact(gains):
+    exceptions = [name for name, gain in gains.items() if Fraction(gain) <= 0]
+    if exceptions:
+        return f"Judge on pooled MAE only. No improvement on {', '.join(exceptions)}."
+    return "MAE fell on every development gauge. Report that consistency with the pooled score."
 
 
 def answer_concern(comment, diagnostics):
@@ -199,11 +234,9 @@ def answer_concern(comment, diagnostics):
     }
     if gains:
         response["refs"].append(f"diagnostics.{key}.gain_by_gauge")
-        exceptions = [name for name, gain in gains.items() if Fraction(gain) <= 0]
-        if exceptions:
-            response["reason"] = f"The pooled MAE gain does not extend to {', '.join(exceptions)}."
-        else:
-            response.update(resolution="resolved", reason="MAE fell on every development gauge.")
+        response["reason"] = comment["impact"]
+        if all(Fraction(gain) > 0 for gain in gains.values()):
+            response["resolution"] = "resolved"
     return response
 
 
@@ -229,9 +262,13 @@ def screen(stage, view):
             return {
                 "level": 3,
                 "refs": refs,
-                "claim": view["proposal"]["prediction"],
-                "concern": "Using a longer trend could hurt some gauges even if pooled MAE falls.",
-                "diagnostic": "Compare MAE against persistence separately on each gauge.",
+                "claim": "The two-step trend reduces MAE on every development gauge.",
+                "concern": "Large MAE gains on a few gauges could mask losses on others.",
+                "diagnostic": {
+                    "measurement": "Subtract two-step MAE from persistence MAE on each gauge.",
+                    "if_supported": "Report consistent gains across the development gauges.",
+                    "if_refuted": "Limit the conclusion to pooled MAE and name the exceptions.",
+                },
             }
     elif stage == "evidence":
         result = view["result"]

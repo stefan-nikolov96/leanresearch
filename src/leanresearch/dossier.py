@@ -106,7 +106,14 @@ def review_level(view, response):
         fields(response, "claim")
     if level == 3:
         require(view["stage"] != "hypothesis", "Request diagnostics on a design or result")
-        fields(response, "diagnostic")
+        request = response.get("diagnostic")
+        require(isinstance(request, dict), "Specify a targeted diagnostic")
+        fields(request, "measurement", "if_supported", "if_refuted")
+        require(
+            request["if_supported"].strip() != request["if_refuted"].strip(),
+            "Specify how different diagnostic outcomes change the decision",
+        )
+        require(isinstance(request.get("inputs", {}), dict), "Invalid diagnostic inputs")
     if level < 4:
         validate_pass(view, response.get("refs"))
     return level
@@ -125,6 +132,38 @@ def comment(dossier, stage, step, level, response):
     if level == 3:
         note.update(diagnostic=response["diagnostic"], diagnostic_status="pending")
     dossier["comments"].append(note)
+
+
+def pending_diagnostics(dossiers):
+    """Only new, valid results need an impact at the next prioritization."""
+    pending = {}
+    for name, dossier in dossiers.items():
+        if dossier["status"] != "completed":
+            continue
+        for note in unresolved(dossier):
+            if note.get("diagnostic_status") == "completed" and "impact" not in note:
+                key = str(note["id"])
+                pending[key] = dict(
+                    proposal=name,
+                    claim=note["claim"],
+                    concern=note["concern"],
+                    diagnostic=note["diagnostic"],
+                    result=dossier["diagnostics"][key],
+                )
+    return pending
+
+
+def acknowledge(dossiers, pending, impacts):
+    require(
+        isinstance(impacts, dict)
+        and impacts.keys() == pending.keys()
+        and all(map(_text, impacts.values())),
+        "Give the decision impact of each pending diagnostic",
+    )
+    for key, finding in pending.items():
+        dossier = dossiers[finding["proposal"]]
+        note = next(c for c in unresolved(dossier) if str(c["id"]) == key)
+        note["impact"] = impacts[key]
 
 
 def answer_concerns(dossier, view, responses):
@@ -188,8 +227,11 @@ def repair(dossier, route, feedback):
         # A repair invalidates evidence, not the obligation to address an open claim.
         if note["status"] == "unresolved":
             if note["level"] == 3:
+                note.pop("impact", None)
                 note["diagnostic_status"] = (
-                    "pending" if note["stage"] == "experiment" else "superseded"
+                    "pending"
+                    if route == "measure" and note["stage"] == "experiment"
+                    else "superseded"
                 )
         elif note["stage"] in affected[route]:
             note["status"] = "superseded"
