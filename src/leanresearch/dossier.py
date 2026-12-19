@@ -229,7 +229,9 @@ def repair(dossier, route, feedback):
             if note["level"] == 3:
                 note.pop("impact", None)
                 note["diagnostic_status"] = (
-                    "pending" if note["stage"] == "experiment" else "superseded"
+                    "pending"
+                    if route == "measure" and note["stage"] == "experiment"
+                    else "superseded"
                 )
         elif note["stage"] in affected[route]:
             note["status"] = "superseded"

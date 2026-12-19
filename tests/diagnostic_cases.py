@@ -192,6 +192,57 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn("diagnostic", result["reason"])
         self.confirm.assert_not_called()
 
+    def test_redesign_replaces_old_diagnostic_inputs(self):
+        def screen(stage, view):
+            if stage == "evidence" and "feedback" not in view:
+                return dict(level=4, concern="The control missed a group", refs=REFS[stage])
+            answer = review(stage, view)
+            if stage == "experiment" and "feedback" in view:
+                answer["diagnostic"]["inputs"] = {"group": "revised"}
+            return answer
+
+        def revise(phase, view):
+            answer = policy(phase, view)
+            if phase == "argue":
+                answer["route"] = "design"
+            return answer
+
+        result = self.study(screen=screen, policy=revise)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertEqual(
+            [
+                call.args[0]["comment"]["diagnostic"]["inputs"]
+                for call in self.diagnostic.call_args_list
+            ],
+            [{"group": "delayed"}, {"group": "revised"}],
+        )
+        self.assertEqual(len(result["dossiers"]["reverse"]["diagnostics"]), 1)
+
+    def test_superseded_selection_check_allows_a_fresh_one_after_remeasurement(self):
+        def screen(stage, view):
+            if stage == "selection":
+                if not view["diagnostics"]:
+                    return dict(
+                        review("experiment", view), refs=["objective.success", "measurement.value"]
+                    )
+                if "feedback" not in view:
+                    return dict(level=4, concern="Check denominator", refs=["measurement.value"])
+                return review(stage, view)
+            if stage == "hypothesis":
+                return dict(level=2, refs=REFS[stage], claim="Stable", concern="Delayed updates")
+            return dict(level=0, refs=REFS[stage])
+
+        def revise(phase, view):
+            answer = policy(phase, view)
+            if phase == "argue":
+                answer["route"] = "measure"
+            return answer
+
+        result = self.study(screen=screen, policy=revise)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertEqual(self.diagnostic.call_count, 2)
+        self.trial.assert_called_once()
+
     def test_confirming_a_diagnostic_claim_requires_its_evidence(self):
         def resolve(stage, view):
             response = review(stage, view)

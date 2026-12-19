@@ -135,9 +135,9 @@ def policy(phase, view):
                 key: gauge_impact(check["result"]["gain_by_gauge"])
                 for key, check in view["pending_diagnostics"].items()
             }
-        if "mixed_gains" in view.get("opportunities", {}):
+        if view["opportunities"]:
             decision["comparison"] = {
-                "opportunity": "mixed_gains",
+                "opportunity": next(iter(view["opportunities"])),
                 "reason": (
                     "Test the shorter trend as a direct control before seeking new data."
                     if decision["next"] == "one"
@@ -207,7 +207,7 @@ def diagnostic(view):
     if losses and wins:
         result["opportunities"] = [
             {
-                "id": "mixed_gains",
+                "id": f"mixed_gains_{view['step']}",
                 "observation": "result_two",
                 "contrast": f"MAE rose on {', '.join(losses)} and fell on {', '.join(wins)}.",
                 "test": "On fresh traces, compare how often changes reverse in the two groups.",

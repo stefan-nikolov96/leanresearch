@@ -226,7 +226,10 @@ def _review(state, view, response, step, tools, audit_due):
     state.pop("blind_step", None)
     if stage == "selection" and level == 3:
         _require(
-            not any(c["stage"] == stage and c["level"] == 3 for c in unresolved(dossier)),
+            not any(
+                c["stage"] == stage and c["level"] == 3 and c["diagnostic_status"] != "superseded"
+                for c in unresolved(dossier)
+            ),
             "Selection already requested a diagnostic",
         )
     comment(dossier, stage, step, level, response)
@@ -614,6 +617,7 @@ def run_reviewed(
         if phase == "search":
             request["inputs"] = view
         elif phase == "diagnostic":
+            view["step"] = step
             request["comment_id"] = view["comment"]["id"]
         elif phase == "experiment":
             request["inputs"] = view["design"]["inputs"]

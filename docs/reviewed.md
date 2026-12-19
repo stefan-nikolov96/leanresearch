@@ -156,6 +156,8 @@ Use a known fact ID. A measurement and subsequent reviews or diagnostics can
 also cite their current `result_<id>`. The runner keeps the recording phase
 and journal step. Withdrawing a result invalidates its opportunities, even
 if the same proposal is later remeasured. Use fresh IDs for new evidence.
+A diagnostic can use its journal index `view["step"]` to distinguish a
+new finding after a repair.
 
 Discovery sees the open contrasts and fact IDs separately from proposed tests
 and interpretations. To promote one, add `"opportunity": "split"` to a new
@@ -327,7 +329,10 @@ Return one nonempty implication for each of those IDs alongside `next` and
 
 The dossier stores each `impact` on its comment. This records why the next
 action is justified. The comment stays open for selection. A diagnostic
-requested at selection goes directly back to the reviewer.
+requested at selection goes directly back to the reviewer. At that point
+prioritization has already chosen a nominee. A new opportunity recorded at
+selection stays available for follow-up. If it could reverse the decision,
+challenge the selection to reopen work.
 
 Only an eligible proposed winner with unresolved level 2 or 3 comments triggers
 `screen("selection", view)`. Use `selection_reason` and the dossier to answer
@@ -377,7 +382,9 @@ The affected callback receives `feedback`. Earlier stages cannot jump past
 their own review. Prior evidence stays in the journal. Open claims survive
 repair. A reopened score leaves the fact set. A proposal citing that exact
 score as its motivating observation is deferred, as are its dependents.
-Independent proposals remain available.
+Independent proposals remain available. A redesigned experiment needs a new
+diagnostic request for its new inputs. Remeasuring the same experiment repeats
+its design check. A selection diagnostic applies only to its original score.
 
 ## Budget and recovery
 
