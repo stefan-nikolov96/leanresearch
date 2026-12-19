@@ -11,6 +11,7 @@ from benchmarks.gauge.evaluate import evaluate, rerun
 from benchmarks.gauge.oracle import bound10, leaderboard, mae, read_traces
 from benchmarks.gauge.prepare import stage
 from benchmarks.gauge.score import reviewed_choice
+from leanresearch.journal import Journal
 from leanresearch.verification import Check, replay
 from tests.test_gauge_staging import invoke
 
@@ -46,6 +47,22 @@ class ReviewedGaugeTests(unittest.TestCase):
                 self.assertEqual(comment["status"], "qualified")
                 gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
+                self.assertIn("g01, g04", comment["impact"])
+                self.assertEqual(paused["remaining"], 4)
+                self.assertEqual(paused["queue"], [])
+                opportunity = paused["opportunities"]["mixed_gains"]
+                self.assertEqual(opportunity["observation"], "result_two")
+                self.assertIn("g01, g04", opportunity["contrast"])
+                choices = [
+                    entry["data"]["result"]
+                    for entry in Journal(db).entries("practice")
+                    if entry["kind"] == "prioritize"
+                ]
+                self.assertEqual(choices[-1]["next"], "finish")
+                self.assertEqual(choices[-1]["comparison"]["opportunity"], "mixed_gains")
+                self.assertEqual(
+                    choices[-1]["diagnostic_impacts"], {str(comment["id"]): comment["impact"]}
+                )
                 final = gauge.run(db, "practice", resume=True)
                 confirm.assert_called_once()
                 self.assertEqual(compare.call_count, 3)
@@ -97,6 +114,9 @@ class ReviewedGaugeTests(unittest.TestCase):
             confirm.assert_not_called()
         self.assertEqual(result["status"], "retained")
         self.assertEqual(set(result["completed"]), {"fit", "one", "two"})
+        self.assertFalse(result["opportunities"])
+        (comment,) = result["dossiers"]["two"]["comments"]
+        self.assertIn("flat", comment["impact"])
         self.assertIsNone(result["nomination"])
         self.assertIsNone(result["confirmation"])
 

@@ -114,10 +114,12 @@ Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a researc
 ## Review a research proposal
 
 The optional [reviewed workflow](docs/reviewed.md) starts with observations
-and keeps the initial explanation out of discovery. Before proposing a test, the agent can ask Lean Finder about a named observation, inspect the hits, refine the question and link a proposal to a specific result. The agent prioritizes the
-queue. Each proposal gets a research dossier with its claim, checks, design,
+and keeps the initial explanation out of discovery. Before proposing a test, the agent can ask Lean Finder about a named observation, inspect the hits, refine the question and link a proposal to a specific result. A reviewer can flag an unexplained contrast without adding a proposal.
+The agent weighs the strongest open opportunity against its preferred action.
+Only discovery can put a proposal in the queue. Each proposal gets a research dossier with its claim, checks, design,
 measurement and challenger comments. Reviewers can advise, qualify a claim,
-request a small diagnostic or stop for repair. Only a proposed winner with
+request a targeted diagnostic on saved outputs or stop for repair. The next
+decision records what the diagnostic changed. Only a proposed winner with
 outstanding concerns needs an extra review before the runner freezes the choice.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.

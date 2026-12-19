@@ -14,6 +14,12 @@ In each proposal’s research dossier, record what it predicts differently from 
 | Verification | Domain, quantifiers, check mode, premises, tested formula, solver result and witness if available | An outcome about the encoding. Validate witnesses in the original problem and explain any gap between the model and encoding. |
 | Experiment | Data fingerprint, baseline, eligible count, metric, selection rule and independent evaluation | A comparison under the observed conditions. Report uncertainty or distribution shifts that could reverse it. |
 
+Preserve a surprising contrast as an [opportunity](reviewed.md#opportunities).
+Link its source and name a test that could separate explanations. Before
+refining a candidate or stopping, compare that action with the strongest
+open opportunity. A reviewer can identify a contrast without committing
+the investigation to a new experiment.
+
 ## From observation to new experiment
 
 Search while a decision is open. Suppose calibration values are known at a few points and a model oscillates sharply between them. The obvious next step might be to tune the degree of the fitted polynomial. Ask instead whether interpolation can preserve a given sensitivity bound.
@@ -29,7 +35,7 @@ Keep the scientific motivation local. Send only the public mathematical relation
 
 Screen the hypothesis after formalization, the experiment before full execution and the evidence before selection. A short approval should point to a checkable result. For example, a comparison on identical forecast origins supports a matched design. A sensitivity proof alone cannot establish that match or a gain in forecast accuracy.
 
-Use the [review levels](reviewed.md#review-levels) to separate uncertainty about a mechanism from an invalid experiment. If a pooled gain might conceal losses for some groups, request a cheap breakdown from existing predictions. Keep the agreed pooled metric. Record the qualification against this proposal and address it when choosing a winner. Discovery alone can turn a competing explanation into a queued proposal.
+Use the [review levels](reviewed.md#review-levels) to separate uncertainty about a mechanism from an invalid experiment. If a pooled gain might conceal losses for some groups, identify the groups in question and state how gains or losses in them would change the claim. Compute that contrast on saved predictions. Explain its effect at the next decision. Keep the agreed pooled metric. Record the qualification against this proposal and address it when choosing a winner. Discovery alone can turn a competing explanation into a queued proposal.
 
 For a challenge or demonstrated violation, give the strongest objection, its effect on the decision and the cheapest test that could settle it. Route the feedback to the source of the problem.
 

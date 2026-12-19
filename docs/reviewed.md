@@ -12,6 +12,7 @@ flowchart TD
     L -->|Hits, miss or failure| D
     O -->|Interpretations| Q[Prioritize queue]
     D --> Q
+    Q -->|Explore an open opportunity| D
     Q --> F[Formalize and check]
     F --> H{Hypothesis screen}
     H -->|Pass| P[Design experiment]
@@ -21,6 +22,8 @@ flowchart TD
     E -->|Requested breakdown| B[Diagnostic on saved results]
     B --> R
     R -->|Pass| Q
+    R -->|Specific concern| M[Diagnostic on saved results]
+    M --> Q
     H & X & R -->|Challenge or block| A[Explain objection and route repair]
     H & X & R -->|Uncertain| T[One pilot then rescreen or defer]
     Q -->|Eligible nominee with open concerns| N{Selection review}
@@ -55,7 +58,8 @@ A local Lean Finder result motivates combining errors before applying the
 triangle inequality. Two forecasts pass verification and run on identical
 windows. The rule using both changes wins on pooled development MAE.
 A challenger requests a per-gauge breakdown. The diagnostic reuses the saved
-errors and finds regressions on `g01` and `g04`. At selection the reviewer
+errors and finds regressions on `g01` and `g04`. Prioritization records that
+testing why these gauges differ requires fresh traces. At selection the reviewer
 limits the conclusion to pooled MAE. The original decision rule still holds.
 
 The runner freezes the candidate before opening the public practice holdout.
@@ -73,15 +77,14 @@ has the same index because the study specification occupies index zero.
 
 | Scope | Stored information |
 | --- | --- |
-| Investigation | Objective, budget, sourced facts, interpretations, leads, active proposal ID and final decision |
+| Investigation | Objective, budget, sourced facts, opportunities, interpretations, leads, active proposal ID and final decision |
 | Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, comments, diagnostic observations and journal step references as available |
 | Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, selection and independent confirmation |
 
 The queue and outcome maps are views over dossier status. The result still
 exposes `queue`, `completed`, `rejected`, `deferred`, `work` and `trials`.
-Only discovery adds proposals. A reviewer can put an observation or rival
-explanation in its journal response. There is no automatic conversion to a
-proposal, fact or discovery prompt. A fresh run starts with an empty collection.
+Only discovery adds proposals. Each investigation starts with empty dossiers
+and an empty set of opportunities.
 
 ## Connect an agent
 
@@ -131,6 +134,52 @@ step. Each reviewed measurement becomes a fact named `result_<id>`.
 Use IDs without dots and avoid the
 reserved proposal names `discover` and `finish`. A revised proposal gets a
 fresh identity. A repaired design can keep the same proposal.
+
+#### Opportunities
+
+Attach an optional `opportunities` list to reconnaissance, a discovery response
+with proposals, a screen, audit, measurement or diagnostic. An observation can
+motivate several distinct questions. Preserve the contrast while its cause
+remains uncertain.
+
+```json
+{"opportunities": [{
+  "id": "split",
+  "observation": "result_trend",
+  "contrast": "Two gauges regressed while the others improved.",
+  "test": "Compare reversal rates across these groups on fresh traces."
+}]}
+```
+
+Each ID is unique within the investigation and contains no dots.
+Use a known fact ID. A measurement and subsequent reviews or diagnostics can
+also cite their current `result_<id>`. The runner keeps the recording phase
+and journal step. Withdrawing a result invalidates its opportunities, even
+if the same proposal is later remeasured. Use fresh IDs for new evidence.
+
+Discovery sees the open contrasts and fact IDs separately from proposed tests
+and interpretations. To promote one, add `"opportunity": "split"` to a new
+proposal with the same `observation`. This links the opportunity to its
+dossier. Only discovery changes the queue. Other observations remain open.
+
+Prioritization sees the full open records keyed by ID in `opportunities`.
+Whenever any are open, compare the strongest alternative with the next
+action, including when finishing. Explain the tradeoff in `comparison`.
+
+```json
+{
+  "next": "discover",
+  "reason": "A general claim needs an explanation for the regressions.",
+  "comparison": {
+    "opportunity": "split",
+    "reason": "Another pooled fit cannot tell us why the two gauges differ."
+  }
+}
+```
+
+The runner validates the link and requires a reason. The policy judges
+which alternatives are strongest. There is no extra phase or exploration quota.
+The final state retains open, promoted and withdrawn records in `opportunities`.
 
 #### Search before choosing a proposal
 
@@ -245,9 +294,19 @@ the original design.
   "refs": ["formalization.claim", "design.inputs"],
   "claim": "The treatment improves yield at every site.",
   "concern": "Large gains at one site could hide losses elsewhere.",
-  "diagnostic": "Compare development yields by site."
+  "diagnostic": {
+    "measurement": "Compute the treatment minus control yield within each site.",
+    "if_supported": "Report consistent gains at the observed sites.",
+    "if_refuted": "Restrict the conclusion to pooled yield and name the exceptions."
+  }
 }
 ```
+
+Use the object above in place of the former free-text `diagnostic`. State the
+rival explanation in `concern`. A trusted adapter can take optional
+`diagnostic.inputs` to select the relevant groups or contrasts. It should
+reject unsupported requests and operate only on saved development outputs.
+A refit or different policy needs a separate experiment.
 
 A design request runs after primary measurement and before evidence review.
 An evidence request runs after that review. The callback receives the original
@@ -256,6 +315,19 @@ current measurement. Extra requests remain open. A missing tool, failure or
 insufficient budget leaves a qualification to address. Secondary results stay
 in `diagnostics` keyed by the string form of the comment ID. They cannot change
 the primary score, acceptance criterion or queue.
+
+At the next prioritization, `pending_diagnostics` maps each new successful
+comment ID to the proposal ID, claim, concern, diagnostic request and result.
+Return one nonempty implication for each of those IDs alongside `next` and
+`reason`, including on a finish decision.
+
+```json
+{"diagnostic_impacts": {"22": "The northern site lost yield. Judge only the pooled gain."}}
+```
+
+The dossier stores each `impact` on its comment. This records why the next
+action is justified. The comment stays open for selection. A diagnostic
+requested at selection goes directly back to the reviewer.
 
 Only an eligible proposed winner with unresolved level 2 or 3 comments triggers
 `screen("selection", view)`. Use `selection_reason` and the dossier to answer
