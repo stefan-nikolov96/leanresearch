@@ -90,4 +90,17 @@ The default uses floats. For exact arithmetic supply integers, `Decimal` or `Fra
 
 ## Use the skill
 
-Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a research question. Include the tool examples above when the package is available. The [benchmark guide](benchmarks/gauge/tools.md) records the exact pre-pilot interface presented to C. No orchestration framework or API key is required to run the included examples.
+Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a research question. Include the tool examples above when the package is available. The [benchmark guide](benchmarks/gauge/tools.md) records the exact pre-pilot interface presented to C. The default installation and direct tool calls work without an orchestration framework or API key.
+
+## Run C with LangGraph (optional)
+
+Use the [checkpointed runner](docs/graph.md) when a research run needs an enforced tool budget, interruption recovery or a pause before confirmation. The agent still chooses each action. This offline example uses a deterministic policy so you can inspect the behavior without a model provider.
+
+```sh
+.venv/bin/python -m pip install -e '.[langgraph]'
+.venv/bin/python -m examples.gauge_graph --run-id practice --pause
+.venv/bin/leanresearch evidence .leanresearch/gauge-graph.db practice
+.venv/bin/python -m examples.gauge_graph --run-id practice --resume
+```
+
+Use a new run ID for a fresh investigation. The public gauge data are practice material. The [example](examples/gauge_graph.py) demonstrates routing and recovery, with no claim that orchestration improves research outcomes.

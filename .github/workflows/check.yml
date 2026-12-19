@@ -30,3 +30,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: make setup
       - run: make check
+      - name: Exercise the optional LangGraph runner
+        run: |
+          .venv/bin/python -m pip install -e '.[langgraph]'
+          .venv/bin/python -m unittest -v tests.test_graph tests.test_gauge_graph
