@@ -51,6 +51,119 @@ def _hypotheses(values):
     return list(values)
 
 
+def _langgraph():
+    try:
+        from langgraph.checkpoint.sqlite import SqliteSaver
+        from langgraph.graph import END, START, StateGraph
+    except ImportError as exc:
+        raise ImportError("Install leanresearch[langgraph] to use a graph runner") from exc
+    return StateGraph, START, END, SqliteSaver
+
+
+def _attempt(call):
+    # A failed callback is evidence. A failed journal write must escape for recovery.
+    try:
+        return dict(result=json.loads(_evidence_json(call())), error=None)
+    except Exception as exc:
+        return dict(result=None, error=f"{type(exc).__name__}: {exc}")
+
+
+def _confirm(callback, trial):
+    result = _attempt(lambda: callback(deepcopy(trial)))
+    response = result["result"]
+    if not isinstance(response, dict) or type(response.get("accept")) is not bool:
+        error = result["error"] or "ValueError: Confirmation must return a boolean accept field"
+        return dict(accept=False, error=error)
+    return response
+
+
+def _add_decision(graph, end, entries, append, confirm, step_for):
+    """Seal both workflows after one journal entry per charged call."""
+
+    def selection(state):
+        return {k: state[k] for k in ("nomination", "reason", "status")}
+
+    def freeze(state):
+        index = 1 + state["spec"]["budget"] - state["remaining"]
+        if len(entries) == index:
+            append("selection", state["reason"], selection(state))
+        elif (
+            len(entries) != index + 1
+            or entries[index]["kind"] != "selection"
+            or entries[index]["data"] != selection(state)
+        ):
+            raise ValueError("Conflicting nomination")
+        return state
+
+    def evaluate(state):
+        index = 1 + state["spec"]["budget"] - state["remaining"]
+        if (
+            len(entries) not in (index + 1, index + 2)
+            or entries[index]["kind"] != "selection"
+            or entries[index]["data"] != selection(state)
+        ):
+            raise ValueError("Missing or incompatible frozen selection")
+        step = step_for(state)
+        trial = entries[step]
+        if trial["kind"] != "experiment" or trial["data"]["step"] != step or trial["data"]["error"]:
+            raise ValueError("Invalid frozen experiment")
+        if len(entries) == index + 1:
+            append("confirmation", "Frozen experiment", _confirm(confirm, trial["data"]))
+        decision = entries[-1]
+        if (
+            decision["kind"] != "confirmation"
+            or not isinstance(decision["data"], dict)
+            or type(decision["data"].get("accept")) is not bool
+        ):
+            raise ValueError("Invalid saved confirmation")
+        status = "recommended" if decision["data"]["accept"] else "retained"
+        return {**state, "status": status}
+
+    graph.add_node("freeze", freeze)
+    graph.add_node("confirm", evaluate)
+    graph.add_conditional_edges(
+        "freeze",
+        lambda s: "confirm" if s["nomination"] and confirm is not None else end,
+        ["confirm", end],
+    )
+    graph.add_edge("confirm", end)
+
+
+def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, limit):
+    """Both workflows share the same run identity, synchronous recovery and pause boundary."""
+    config = {"configurable": {"thread_id": run_id}, "recursion_limit": limit}
+    with saver.from_conn_string(str(database)) as store:
+        app = graph.compile(checkpointer=store)
+        current = app.get_state(config)
+        if resume:
+            if not current.values or current.values.get("spec") != initial["spec"]:
+                raise ValueError("Missing or incompatible saved investigation")
+            initial["pause"] = current.values["pause"]
+            if not entries:
+                # The first synchronous checkpoint can precede the first journal insert.
+                if current.next != (first,) or current.values != initial:
+                    raise ValueError("Missing evidence for saved investigation")
+            elif entries[0]["kind"] != "research" or entries[0]["data"] != initial["spec"]:
+                raise ValueError("Incompatible evidence for saved investigation")
+        elif current.values or entries:
+            raise ValueError("Run ID already exists. Resume or choose a new ID.")
+        if not resume or current.next:
+            app.invoke(
+                None if resume else initial,
+                config,
+                durability="sync",
+                interrupt_before=["confirm"] if initial["pause"] else [],
+            )
+            current = app.get_state(config)
+        result = dict(current.values)
+        if current.next:
+            result["status"] = "paused"
+        result["confirmation"] = (
+            entries[-1]["data"] if entries[-1]["kind"] == "confirmation" else None
+        )
+        return result
+
+
 def run_research(
     database: str | Path,
     run_id: str,
@@ -74,11 +187,7 @@ def run_research(
     Use one writer per run and trusted, repeatable callbacks. A process killed inside
     a callback before it records evidence may repeat the callback on recovery.
     """
-    try:
-        from langgraph.checkpoint.sqlite import SqliteSaver
-        from langgraph.graph import END, START, StateGraph
-    except ImportError as exc:
-        raise ImportError("Install leanresearch[langgraph] to use run_research") from exc
+    StateGraph, START, END, saver = _langgraph()
 
     if not _text(question) or not _text(run_id) or str(database) in ("", ":memory:"):
         raise ValueError("Provide a question, a unique run ID and a local database path")
@@ -159,12 +268,7 @@ def run_research(
         request = state["pending"]
         index = request["step"]
         if len(entries) == index:
-            try:
-                raw = tools[request["tool"]](**deepcopy(request["inputs"]))
-                response = dict(result=json.loads(_evidence_json(raw)), error=None)
-            except Exception as exc:
-                # A failed tool is evidence. A failed journal write must escape for recovery.
-                response = dict(result=None, error=f"{type(exc).__name__}: {exc}")
+            response = _attempt(lambda: tools[request["tool"]](**deepcopy(request["inputs"])))
             append(request["tool"], request["reason"], {**request, **response})
         else:
             # Evidence may have committed just before the process lost its checkpoint.
@@ -173,85 +277,38 @@ def run_research(
                 raise ValueError("Evidence does not match pending action")
         return {"pending": None}
 
-    def freeze(state):
-        selection = {k: state[k] for k in ("nomination", "reason", "status")}
-        if entries[-1]["kind"] != "selection":
-            append("selection", state["reason"], selection)
-        elif entries[-1]["data"] != selection:
-            raise ValueError("Conflicting nomination")
-        return selection
-
-    def evaluate(state):
-        if entries[-1]["kind"] != "confirmation":
-            trial = history()[state["nomination"] - 1]
-            try:
-                response = json.loads(_evidence_json(confirm(deepcopy(trial))))
-                if not isinstance(response, dict) or type(response.get("accept")) is not bool:
-                    raise ValueError("Confirmation must return a boolean accept field")
-            except Exception as exc:
-                response = {"accept": False, "error": f"{type(exc).__name__}: {exc}"}
-            append("confirmation", "Frozen experiment", response)
-        accepted = entries[-1]["data"]["accept"]
-        return {"status": "recommended" if accepted else "retained"}
-
     graph = StateGraph(_State)
     graph.add_node("choose", choose)
     graph.add_node("execute", execute)
-    graph.add_node("freeze", freeze)
-    graph.add_node("confirm", evaluate)
     graph.add_edge(START, "choose")
     graph.add_conditional_edges(
         "choose", lambda s: "execute" if s["pending"] else "freeze", ["execute", "freeze"]
     )
     graph.add_edge("execute", "choose")
-    graph.add_conditional_edges(
-        "freeze",
-        lambda s: "confirm" if s["nomination"] and confirm is not None else END,
-        ["confirm", END],
-    )
-    graph.add_edge("confirm", END)
+    _add_decision(graph, END, entries, append, confirm, lambda state: state["nomination"])
 
-    config = {"configurable": {"thread_id": run_id}, "recursion_limit": 2 * budget + 6}
-    with SqliteSaver.from_conn_string(str(database)) as saver:
-        app = graph.compile(checkpointer=saver)
-        current = app.get_state(config)
-        initial = dict(
-            spec=spec,
-            pause=pause,
-            hypotheses=spec["hypotheses"],
-            remaining=budget,
-            pending=None,
-            nomination=None,
-            status="searching",
-            reason="",
-        )
-        if resume:
-            if current.values.get("spec") != spec:
-                raise ValueError("Missing or incompatible saved investigation")
-            initial["pause"] = current.values["pause"]
-            if not entries:
-                # The first synchronous checkpoint can precede the first journal insert.
-                if current.next != ("choose",) or current.values != initial:
-                    raise ValueError("Missing evidence for saved investigation")
-            elif entries[0]["kind"] != "research" or entries[0]["data"] != spec:
-                raise ValueError("Incompatible evidence for saved investigation")
-        elif current.values or entries:
-            raise ValueError("Run ID already exists. Resume or choose a new ID.")
-        if not resume or current.next:
-            app.invoke(
-                None if resume else initial,
-                config,
-                durability="sync",
-                interrupt_before=["confirm"] if initial["pause"] else [],
-            )
-            current = app.get_state(config)
-        result = dict(current.values)
-        result.pop("pending")
-        result["question"] = question
-        result["history"] = history()
-        if current.next:
-            result["status"] = "paused"
-        result["confirmation"] = (
-            entries[-1]["data"] if entries[-1]["kind"] == "confirmation" else None
-        )
-        return result
+    initial = dict(
+        spec=spec,
+        pause=pause,
+        hypotheses=spec["hypotheses"],
+        remaining=budget,
+        pending=None,
+        nomination=None,
+        status="searching",
+        reason="",
+    )
+    result = _drive(
+        graph,
+        saver,
+        database,
+        run_id,
+        initial,
+        entries,
+        first="choose",
+        resume=resume,
+        limit=2 * budget + 6,
+    )
+    result.pop("pending")
+    result["question"] = question
+    result["history"] = history()
+    return result

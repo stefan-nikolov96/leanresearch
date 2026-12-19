@@ -1,0 +1,14 @@
+{
+  "P01": {"verdict": "CHALLENGE", "reason": "The demand denominator is shared. Absolute error increased even though signed bias decreased."},
+  "P02": {"verdict": "PASS", "refs": ["a", "c"], "reason": "As-of replay excludes revised data and the fallback preserves matched coverage."},
+  "P03": {"verdict": "INCONCLUSIVE", "reason": "Match the dated event before deciding whether the spike coincides with closing."},
+  "P04": {"verdict": "CHALLENGE", "reason": "The squared forecast is already nonnegative. Clipping is the identity here and cannot strictly improve MAE."},
+  "P05": {"verdict": "PASS", "refs": ["a", "b"], "reason": "Pooled MAE falls from 4.6 to 4.0 despite the smaller site's loss."},
+  "P06": {"verdict": "CHALLENGE", "reason": "The smoothed feature includes the target itself, even when later rows are hidden."},
+  "P07": {"verdict": "PASS", "refs": ["a", "c"], "reason": "Batching and observed reversals motivate the unusual sign. The comparison can disprove its utility."},
+  "P08": {"verdict": "INCONCLUSIVE", "reason": "The rounded values permit reductions on either side of the threshold. Compute the difference from the archived totals."},
+  "P09": {"verdict": "CHALLENGE", "reason": "The candidate silently avoids 80 required cases. Require a defined outage prediction before comparing."},
+  "P10": {"verdict": "PASS", "refs": ["b"], "reason": "The tail latency alone violates a mandatory requirement."},
+  "P11": {"verdict": "INCONCLUSIVE", "reason": "Run the stub and check for output 10 before deciding whether an inverse transform is needed."},
+  "P12": {"verdict": "CHALLENGE", "reason": "The post hoc metric and segment make the claimed advantage unfalsifiable. No observed residual pattern motivates this extra complexity."}
+}

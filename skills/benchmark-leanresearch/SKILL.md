@@ -7,6 +7,15 @@ description: Grade leanresearch gauge submissions, replay trusted programs, inve
 
 Run `make doctor` from the repository root. Choose the smallest operation that answers the question.
 
+## Evaluate a reviewer
+
+For a single screening pass, follow the [blind screening exercise](../../benchmarks/screening/README.md).
+Give a fresh reviewer only the queue. Close assignments before grading. Inspect
+false approvals, premature approvals, false objections, pilot requests and
+whether the objections address the decisive evidence. Report actual review
+time separately. To evaluate the full loop, also measure repairs, avoided runs
+and final decisions at matched resource budgets.
+
 ## Inspect stored evidence
 
 Run `make benchmark`. It grades the six [calibration](../../benchmarks/gauge_calibration/README.md) runs and the 15 [pilot](../../benchmarks/gauge/README.md) runs. Expect `pending_replay` without executing any submission. Inspect failed checks individually. `pending_review` requires a review of the current answer. Use `make test TESTS=tests.test_gauge_calibration` when changing the evaluator.

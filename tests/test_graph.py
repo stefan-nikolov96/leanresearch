@@ -9,6 +9,9 @@ from unittest.mock import patch
 from leanresearch.discovery import CacheMiss
 from leanresearch.journal import Journal
 
+# Collect both runners under the optional graph suite.
+from tests.reviewed_cases import ReviewedTests as ReviewedTests
+
 AVAILABLE = (
     find_spec("langgraph") is not None and find_spec("langgraph.checkpoint.sqlite") is not None
 )

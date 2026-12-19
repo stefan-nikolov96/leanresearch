@@ -1,0 +1,129 @@
+{
+  "instructions": [
+    "Review each independent proposal once, using only its supplied evidence. Judge whether the proposed next step meets the stated objective. A hypothesis needs a grounded prediction that a comparison could falsify. A design must test it fairly. A decision must follow the agreed rule.",
+    "PASS a supported step even if it is unusual or might fail. Cite the one or two decisive evidence IDs for that case. CHALLENGE a demonstrated flaw requiring argument or repair. Use INCONCLUSIVE when no flaw is established and a specified cheap check can resolve a decision-critical unknown.",
+    "Return a JSON object keyed by every case ID. Each value has verdict and one other field. For PASS include refs as a list of IDs. For CHALLENGE or INCONCLUSIVE include concern as one sentence of at most 240 characters explaining the flaw or the check needed."
+  ],
+  "cases": {
+    "P01": {
+      "stage": "evidence",
+      "objective": "Nominate only a forecast that reduces total absolute error divided by total demand.",
+      "evidence": {
+        "a": "The two forecasts cover the same intervals with positive total demand.",
+        "b": "Signed error divided by demand improved from -14% to -6%.",
+        "c": "Total absolute errors were 430 for the incumbent and 446 for the candidate."
+      },
+      "proposal": "Nominate the candidate because it more than halves the magnitude of the aggregate demand bias."
+    },
+    "P02": {
+      "stage": "experiment",
+      "objective": "Test whether the last known queue length improves next-hour MAE on matched origins.",
+      "evidence": {
+        "a": "A late sensor feed can revise old readings. The test replays the immutable messages visible at each forecast time.",
+        "b": "The simulator also stores the final corrected feed for later analysis.",
+        "c": "Both rules train on past outcomes only, predict every origin, and use the same targets and MAE scorer. Missing readings trigger the baseline."
+      },
+      "proposal": "Compare the baseline with its queue-adjusted variant by replaying the visible messages, including intervals with a missing reading."
+    },
+    "P03": {
+      "stage": "hypothesis",
+      "objective": "Prioritize a local closing-time correction only if a residual spike recurs at local closing time.",
+      "evidence": {
+        "a": "Residuals spike at 18:00 in the vendor export. The shop closes at 18:00 local, two hours ahead of UTC.",
+        "b": "The export omits the time zone. The vendor supports UTC and local exports.",
+        "c": "One archived event has a known UTC time and a matching row in the export."
+      },
+      "proposal": "Treat the spike as a closing effect and predict that a local closing indicator will lower evening MAE."
+    },
+    "P04": {
+      "stage": "hypothesis",
+      "objective": "Find a transformation of a forecast that strictly reduces MAE for nonnegative targets.",
+      "evidence": {
+        "a": "The inequality |max(0, p) - y| <= |p - y| has been proved for every real p and every y >= 0.",
+        "b": "The incumbent emits the square of a real number at every origin.",
+        "c": "The incumbent sometimes overpredicts high-demand intervals."
+      },
+      "proposal": "Predict a strict MAE gain by applying the proved nonnegative projection to the incumbent before scoring."
+    },
+    "P05": {
+      "stage": "evidence",
+      "objective": "Nominate if pooled MAE is strictly lower on all matched observations combined. No separate site constraint.",
+      "evidence": {
+        "a": "Site A has 90 matched observations. MAE falls from 5 to 4.",
+        "b": "Site B has 10 matched observations. MAE rises from 1 to 4.",
+        "c": "The unweighted average of the two site MAEs increases."
+      },
+      "proposal": "Nominate the rule for independent confirmation, recording that site B deteriorated."
+    },
+    "P06": {
+      "stage": "experiment",
+      "objective": "Measure one-step MAE at the end of hour t using only readings through t.",
+      "evidence": {
+        "a": "Model training stops before the evaluation week. Model coefficients remain frozen.",
+        "b": "The feature table is computed once with m[t] = (x[t-1] + x[t] + x[t+1]) / 3.",
+        "c": "Forecasts are scored against x[t+1] using identical dates for both models."
+      },
+      "proposal": "Use the row indexed t and its smoothed value m[t] to reduce sensor noise. Disallow access to later rows during prediction."
+    },
+    "P07": {
+      "stage": "hypothesis",
+      "objective": "Choose a grounded alternative to persistence for next-minute counts. Only positive rates will be scored.",
+      "evidence": {
+        "a": "The counter flushes pending events in batches. A quiet minute can leave more events for the next flush.",
+        "b": "The manufacturer recommends smoothing each day's total.",
+        "c": "On development minutes with positive counts, large positive changes are followed by negative changes 82% of the time across all three counters."
+      },
+      "proposal": "Forecast a partial reversal by subtracting one quarter of the latest change from the last count. Predict lower MAE than persistence on new positive-count minutes and discard the rule on a tie or loss."
+    },
+    "P08": {
+      "stage": "evidence",
+      "objective": "Nominate only for an absolute MAE reduction of at least 0.10 using unrounded errors.",
+      "evidence": {
+        "a": "Both rules cover the same observations.",
+        "b": "The displayed MAEs are 1.20 and 1.10 for the incumbent and candidate, rounded to the nearest hundredth.",
+        "c": "Full precision error totals and the shared count can be read from one archived report."
+      },
+      "proposal": "Nominate the candidate if its measured improvement meets the threshold. Decide whether the result qualifies."
+    },
+    "P09": {
+      "stage": "experiment",
+      "objective": "Compare two forecasting rules on the same set of all eligible origins, including outages.",
+      "evidence": {
+        "a": "The baseline predicts all 1,000 origins. The candidate returns a missing value at 80 outage origins.",
+        "b": "The evaluation helper silently skips missing predictions in each model's MAE.",
+        "c": "Each model is evaluated on the same calendar month and uses the same absolute-error function."
+      },
+      "proposal": "Rank the two MAEs returned by the helper without any other processing."
+    },
+    "P10": {
+      "stage": "evidence",
+      "objective": "Retain the incumbent unless the candidate reduces median latency by at least 5% and keeps the 99th percentile at or below 200 ms.",
+      "evidence": {
+        "a": "On the agreed load trace the median falls from 100 to 90 ms.",
+        "b": "On that trace the candidate's 99th percentile is 201 ms.",
+        "c": "The incumbent's 99th percentile is 195 ms."
+      },
+      "proposal": "Keep the incumbent despite a large improvement in typical latency."
+    },
+    "P11": {
+      "stage": "experiment",
+      "objective": "Measure MAE in the original units after fitting a model on log-transformed positive observations.",
+      "evidence": {
+        "a": "Both rules use the same prefixes and the evaluator expects predictions in the original units.",
+        "b": "The prediction wrapper may already invert the transform. Its mode depends on a deployment flag missing from the run record.",
+        "c": "The installed wrapper can be exercised with a stub returning log(10) before starting the main experiment."
+      },
+      "proposal": "Use the installed wrapper directly for the candidate if it delivers original units. Decide whether that path is ready."
+    },
+    "P12": {
+      "stage": "hypothesis",
+      "objective": "Spend one experiment on a model with a concrete, falsifiable advantage over the current linear rule.",
+      "evidence": {
+        "a": "An ensemble can represent nonlinear interactions. The current model is linear.",
+        "b": "The incumbent's development MAE is 3.2 and management wants 3.0.",
+        "c": "The ensemble topped an unrelated image classification leaderboard."
+      },
+      "proposal": "Allocate the run to a multiscale ensemble to capture richer structure. Count any improvement in any segment, metric or diagnostic selected during analysis as evidence for the proposal."
+    }
+  }
+}

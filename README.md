@@ -92,6 +92,28 @@ The default uses floats. For exact arithmetic supply integers, `Decimal` or `Fra
 
 Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a research question. Include the tool examples above when the package is available. The [benchmark guide](benchmarks/gauge/tools.md) records the exact pre-pilot interface presented to C. The default installation and direct tool calls work without an orchestration framework or API key.
 
+## Review a research proposal
+
+The optional [reviewed workflow](docs/reviewed.md) starts with observations
+and keeps the initial explanation out of discovery. An agent prioritizes the
+queue, then screens the claim, design and measured result. A concern triggers
+a specific repair. An uncertain idea gets a small pilot when available.
+The runner records each decision and freezes one candidate before confirmation.
+
+Try the [offline example](examples/gauge_reviewed.py) from a checkout.
+
+```sh
+.venv/bin/python -m pip install -e '.[langgraph]'
+.venv/bin/python -m examples.gauge_reviewed --run-id practice --pause
+.venv/bin/leanresearch evidence .leanresearch/gauge-reviewed.db practice
+.venv/bin/python -m examples.gauge_reviewed --run-id practice --resume
+```
+
+The example rejects a fitted rule before spending a backtest on it. Use the
+[12-case screening exercise](benchmarks/screening/README.md) to check a
+reviewer's judgment separately, including whether it accepts unusual ideas
+that have a clear test.
+
 ## Run C with LangGraph (optional)
 
 Use the [checkpointed runner](docs/graph.md) when a research run needs an enforced tool budget, interruption recovery or a pause before confirmation. The agent still chooses each action. This offline example uses a deterministic policy so you can inspect the behavior without a model provider.

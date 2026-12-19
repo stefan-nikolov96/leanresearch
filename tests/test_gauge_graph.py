@@ -63,3 +63,47 @@ class GaugeGraphTests(unittest.TestCase):
         self.assertEqual([s["tool"] for s in state["history"]], ["verification", "experiment"])
         self.assertIsNone(state["nomination"])
         self.assertIsNone(state["confirmation"])
+
+
+@unittest.skipUnless(
+    find_spec("langgraph") and find_spec("langgraph.checkpoint.sqlite"),
+    "install leanresearch[langgraph]",
+)
+class ReviewedGaugeTests(unittest.TestCase):
+    def test_refute_before_spending_a_run_then_confirm_only_the_best(self):
+        from examples import gauge_reviewed as gauge
+
+        with tempfile.TemporaryDirectory() as root:
+            db = Path(root) / "study.db"
+            with (
+                patch.object(gauge, "policy", wraps=gauge.policy) as policy,
+                patch.object(gauge, "compare", wraps=gauge.compare) as compare,
+                patch.object(gauge, "confirm", wraps=gauge.confirm) as confirm,
+            ):
+                paused = gauge.run(db, "practice", pause=True)
+                self.assertEqual(paused["status"], "paused")
+                confirm.assert_not_called()
+                concerns = [view for (phase, view), _ in policy.call_args_list if phase == "argue"]
+                self.assertEqual([v["stage"] for v in concerns], ["hypothesis"])
+                rejected = concerns[0]["formalization"]["verification"]
+                self.assertGreater(bound10(**rejected), 14)
+                self.assertEqual(compare.call_count, 2)
+                final = gauge.run(db, "practice", resume=True)
+                confirm.assert_called_once()
+                self.assertEqual(compare.call_count, 2)
+
+        dev = read_traces("development")
+        _, p, q = leaderboard(dev)[0]
+        self.assertEqual(paused["nomination"], "two")
+        self.assertEqual(confirm.call_args.args[0]["inputs"], {"p": p, "q": q})
+        self.assertEqual(set(paused["completed"]), {"one", "two"})
+        for key, pair in [("one", (2, 0)), ("two", (p, q))]:
+            score = paused["completed"][key]
+            self.assertEqual(Fraction(score["value"]), mae(dev, *pair)[1])
+            self.assertEqual(Fraction(score["reference"]), mae(dev, 0, 0)[1])
+
+        self.assertEqual(final["status"], "recommended")
+        scores = final["confirmation"]["evidence"]["scores"]
+        rows = read_traces("holdout")
+        self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
+        self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
