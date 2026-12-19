@@ -1,0 +1,284 @@
+# A research loop with selective review
+
+Use [run_reviewed](../src/leanresearch/reviewed.py) when a proposal needs to earn an
+experiment and the measured result needs to earn a decision. For an agent choosing
+each tool call directly, use [run_research](graph.md). Both use the same local
+SQLite checkpoints, journal and confirmation boundary.
+
+```mermaid
+flowchart TD
+    O[Fix objective and inspect data] -->|Observations| D[Independent discovery]
+    O -->|Interpretations| Q[Prioritize queue]
+    D --> Q
+    Q --> F[Formalize and check]
+    F --> H{Hypothesis screen}
+    H -->|Pass| P[Design experiment]
+    P --> X{Experiment screen}
+    X -->|Pass| E[Execute and measure]
+    E --> R{Evidence screen}
+    E -->|Requested breakdown| B[Diagnostic on saved results]
+    B --> R
+    R -->|Pass| Q
+    H & X & R -->|Challenge or block| A[Explain objection and route repair]
+    H & X & R -->|Uncertain| T[One pilot then rescreen or defer]
+    Q -->|Eligible nominee with open concerns| N{Selection review}
+    N -->|Addressed| S[Freeze one candidate]
+    N -->|Challenge| A
+    Q -->|Eligible nominee without open concerns| S
+    Q -->|No nomination| K[Retain incumbent]
+    S --> C[Independent confirmation]
+```
+
+## Try it offline
+
+From a checkout with the [optional dependencies](graph.md) installed, run the
+[gauge example](../examples/gauge_reviewed.py). Choose a fresh run ID each time.
+
+```sh
+.venv/bin/python -m examples.gauge_reviewed --run-id practice --pause
+.venv/bin/leanresearch evidence .leanresearch/gauge-reviewed.db practice
+.venv/bin/python -m examples.gauge_reviewed --run-id practice --resume
+```
+
+The example fits the relation between successive changes on 246 development
+origins. Extrapolating the last change by the fitted slope of 0.6 looks promising.
+Z3 finds a counterexample to its required sensitivity guarantee. With errors
+`(1, -1, 1)`, the output changes by 2.2, above the 1.4 limit. That proposal
+leaves the queue before any backtest.
+
+A local Lean Finder result motivates combining errors before applying the
+triangle inequality. Two forecasts pass verification and run on identical
+windows. The rule using both changes wins on pooled development MAE.
+A challenger requests a per-gauge breakdown. The diagnostic reuses the saved
+errors and finds regressions on `g01` and `g04`. At selection the reviewer
+limits the conclusion to pooled MAE. The original decision rule still holds.
+
+The runner freezes the candidate before opening the public practice holdout.
+Expect eight screens including selection, one argument, one diagnostic and two
+experiments. That costs 28 of 32 calls. The diagnostic and conditional review
+account for two calls. This deterministic exercise checks routing on known data.
+
+## Read a research dossier
+
+Each proposal has one record in `result["dossiers"][proposal_id]`. The example
+prints the full state as JSON. For the selected proposal inspect
+`dossiers.two.comments` and `dossiers.two.diagnostics`. A comment ID is the
+one-based callback step in this run. The matching item in the exported journal
+has the same index because the study specification occupies index zero.
+
+| Scope | Stored information |
+| --- | --- |
+| Investigation | Objective, budget, sourced facts, interpretations, leads, active proposal ID and final decision |
+| Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, comments, diagnostic observations and journal step references as available |
+| Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, selection and independent confirmation |
+
+The queue and outcome maps are views over dossier status. The result still
+exposes `queue`, `completed`, `rejected`, `deferred`, `work` and `trials`.
+Only discovery adds proposals. A reviewer can put an observation or rival
+explanation in its journal response. There is no automatic conversion to a
+proposal, fact or discovery prompt. A fresh run starts with an empty collection.
+
+## Connect an agent
+
+```python
+from leanresearch.reviewed import run_reviewed
+
+result = run_reviewed(
+    database, run_id, objective=objective, budget=32,
+    policy=policy, screen=screen, tools=tools, confirm=confirm,
+    audit=independent_reviewer, audit_rate=0.1, pause=True,
+)
+```
+
+Supply a JSON objective with nonempty strings for `question`, `baseline`,
+`metric`, `success` and `constraints`. Include the direction, minimum effect,
+tie policy and eligible population in the rule. Keep the primary outcome
+distinct from the training objective. Extra fields can pin dataset and code
+identifiers. The scorer implements the rule in code. The graph cannot infer
+its meaning from the prose.
+
+Every callback receives a copy of its inputs. Keep responses small and
+serializable as [journal evidence](../src/leanresearch/journal.py). Return a
+dictionary for each phase. The [research skill](../skills/leanresearch/SKILL.md)
+covers the scientific judgment behind these fields.
+
+### Policy
+
+Implement `policy(phase, view)`. The view always includes `objective`, `facts`
+and `remaining`.
+
+| Phase | Return |
+| --- | --- |
+| `reconnaissance` | `facts` maps short IDs to sourced observations, diagnostics, constraints or open questions. Put tentative explanations in a separate `interpretations` list of strings. |
+| `discover` | `proposals` is a list of records with unique `id`, `idea`, `observation` (a fact ID), `prediction` and `falsifier`. Include supporting searches in an optional `leads` list. Preserve source, assumptions and use. |
+| `prioritize` | Return `next` and `reason`. Select a queued ID, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
+| `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
+| `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
+| `argue` | Address the specific `concern` at this `stage`. Return `objection`, decision `impact`, cheapest decisive `test` and a `route` from the repair table below. |
+
+The initial discovery view excludes interpretations. For genuine independence,
+start a fresh context with only that view. Routes back to discovery can carry
+explicit repair feedback. Prioritization sees `interpretations`, `queue`,
+`leads`, `completed`, `rejected`, `deferred` and concise `dossiers` summaries.
+Other research stages see the active dossier flattened into the view, with
+visible `comments` and `diagnostics`. Raw trial output is loaded by its journal
+step. Each reviewed measurement becomes a fact named `result_<id>`.
+Use IDs without dots and avoid the
+reserved proposal names `discover` and `finish`. A revised proposal gets a
+fresh identity. A repaired design can keep the same proposal.
+
+### Tools
+
+Register trusted functions in `tools`. They run with the caller's access.
+Bind private datasets and executable code locally. Keep final outcomes out
+of reach of every search callback.
+
+| Function | Contract |
+| --- | --- |
+| `verification(**kwargs)` | Optional unless requested. Return the check with `status` and relevant supporting evidence. Only `proved` for a guarantee or `feasible` for `mode="exists"` satisfies a required check. A pilot cannot establish a universal guarantee. |
+| `experiment(**inputs)` | Run the approved design on development data. Return a nonempty result record, ideally with reproducible predictions or an immutable artifact handle. |
+| `measure(view)` | Score `result` against the original objective. Return `baseline`, `metric`, candidate `value`, baseline `reference` and boolean `meets_rule`. Include coverage and material uncertainty. |
+| `diagnostic(view)` | Optional. Inspect `comment` and reuse the development `result` and `measurement` to return a nonempty dictionary of secondary observations. Enforce a small runtime bound in the adapter. |
+| `pilot(view)` | Optional. Use `concern` and `stage` to run a small discriminating check. Return a nonempty record. Bound its cost inside the tool. |
+
+## Review levels
+
+Implement `screen(stage, view)`. Return one integer `level` and dotted `refs`.
+Use the lightest action justified by the evidence. Typical reviews use levels
+0–2 for hypotheses, 0–3 for experiments and evidence, and 0–4 at selection.
+A concrete objection or demonstrated violation can interrupt any stage.
+
+| Level | Additional fields | Effect |
+| --- | --- | --- |
+| 0 Observe | Optional `concern` | Continue. A silent comment stays out of later prompts. |
+| 1 Advise | `claim`, `concern` | Surface the comment to later stages. Continue. |
+| 2 Qualify | `claim`, `concern` | Continue with an open limitation. Revisit at selection. |
+| 3 Diagnose | `claim`, `concern`, `diagnostic` | Request a cheap secondary check at experiment, evidence or selection. |
+| 4 Challenge | `concern` | Pause for a targeted argument. Evidence may answer the objection. |
+| 5 Block | `concern` | Require repair, deferral or rejection for a demonstrated violation. |
+
+For levels 0–3 cite evidence on both sides of the comparison. A level 4 or 5
+needs a specific reference supporting the objection. The runner checks that
+references resolve. The reviewer judges scientific relevance.
+
+| Stage | Example references |
+| --- | --- |
+| `hypothesis` | `["facts.momentum", "verification.status"]` |
+| `experiment` | `["formalization.claim", "design.inputs"]` |
+| `evidence` | `["objective.metric", "measurement.value"]` |
+| `selection` | `["objective.success", "measurement.value"]` |
+
+Cite the motivating fact and use `formalization.claim` for empirical hypotheses.
+A design may cite `design.protocol` and evidence may cite `objective.success`.
+A valid negative score belongs in the brief and cannot win. A refuted required
+guarantee or changed baseline or metric blocks advancement. An unknown required
+check remains inconclusive. The journal preserves any override.
+
+Existing `verdict` responses still work. `PASS` corresponds to level 0 and
+`CHALLENGE` to level 4. Supply either `level` or `verdict`. When a decision
+requires missing evidence, `{"verdict":"INCONCLUSIVE","concern":"..."}`
+requests a bounded pilot. The same reviewer can reconsider once and must cite
+`pilot.<field>` to advance. No pilot or continued uncertainty means deferral.
+
+### Diagnostics and selection
+
+For example, the experiment reviewer can ask for a breakdown while approving
+the original design.
+
+```json
+{
+  "level": 3,
+  "refs": ["formalization.claim", "design.inputs"],
+  "claim": "Improvements extend to individual gauges",
+  "concern": "Large gains on one gauge could hide regressions on others",
+  "diagnostic": "Compare development MAE by gauge"
+}
+```
+
+A design request runs after primary measurement and before evidence review.
+An evidence request runs after that review. The callback receives the original
+request as `view["comment"]`. At most one diagnostic runs per stage on the
+current measurement. Extra requests remain open. A missing tool, failure or
+insufficient budget leaves a qualification to address. Secondary results stay
+in `diagnostics` keyed by the string form of the comment ID. They cannot change
+the primary score, acceptance criterion or queue.
+
+Only an eligible proposed winner with unresolved level 2 or 3 comments triggers
+`screen("selection", view)`. Use `selection_reason` and the dossier to answer
+each open comment once. For example, if the only open comment has ID 22, the
+reviewer could return the following record.
+
+```json
+{
+  "level": 0,
+  "refs": ["objective.success", "measurement.value"],
+  "responses": [{
+    "id": 22,
+    "resolution": "qualified",
+    "reason": "The pooled improvement does not extend to g01 and g04.",
+    "refs": ["measurement.value", "diagnostics.22.gain_by_gauge"]
+  }]
+}
+```
+
+Use `qualified` for a narrower conclusion or `resolved` when the evidence
+settles an objection. Resolving a diagnostic requires citing its own result.
+A level 2 raised at selection records a final qualification. Selection can
+also request one diagnostic and return for an answer, or challenge the choice.
+An unanswered concern, invalid reference or exhausted budget cannot reach
+confirmation. Losing proposals incur no extra selection review.
+
+### Independent audits
+
+Supply `audit(stage, view)` in a fresh context to sample advancing hypothesis,
+experiment and evidence screens. The auditor sees the same earlier evidence
+without the current screen’s verdict or comment. The default sample rate with
+an auditor is 10%. A deterministic draw from run ID and call number preserves
+the sample across restarts. Audit concerns follow the same routes.
+
+### Selective repair
+
+| Route | Effect |
+| --- | --- |
+| `proceed` | For level 4 only, explain the answer in `reason`, cite the same `refs` required to advance and supply any required selection responses. |
+| `formalize` | Revisit the claim, then repeat applicable checks. |
+| `design` | Keep the reviewed claim. Replace the design and discard any downstream results from consideration. |
+| `measure` | Rescore the recorded experiment without running it again. |
+| `discover` | Reject the current proposal and request alternatives with feedback. Preserve independent proposals. |
+| `reject` or `defer` | Record the disposition and reprioritize. |
+
+The affected callback receives `feedback`. Earlier stages cannot jump past
+their own review. Prior evidence stays in the journal. Open claims survive
+repair. A reopened score leaves the fact set. A proposal citing that exact
+score as its motivating observation is deferred, as are its dependents.
+Independent proposals remain available.
+
+## Budget and recovery
+
+Each callback costs one unit, including diagnostics, audits, pilots and failures.
+The final choice needs a unit. The runner skips a full experiment
+when there is insufficient budget to execute, measure, review and choose,
+including any selection review already known to be necessary.
+Further objections can still exhaust the budget. Count nested searches,
+tokens, time and compute separately when comparing with the original runner,
+which charges only for tool calls.
+
+A failed diagnostic leaves its concern open. Other tool exceptions defer the
+active candidate. Invalid policy or review records and exceptions in those
+callbacks end the study with `failed`. Exhaustion leaves the incumbent
+in place. A nomination without an evaluator is `unconfirmed`. A separate
+`confirm(step)` receives only the frozen experiment and returns a record with
+boolean `accept`. Rejection, malformed output or an evaluator exception retains
+the incumbent. Confirmation never feeds back into the queue.
+
+Use one writer and a trusted SQLite file. Checkpoints created before the
+dossier workflow require their original checkout to resume. Their evidence
+remains readable. Start new studies with a fresh run ID. Use `resume=True`
+with the same setup after a pause or interruption. Committed responses are reused. An interrupted
+callback can repeat before its evidence commits. Pin code and data yourself,
+and make costly jobs restartable. Input projection cannot isolate external
+memory shared by callbacks.
+
+Run the [blind screening exercise](../benchmarks/screening/README.md) to
+evaluate a reviewer independently of the research policy. For integration tests
+with LangGraph installed, run `.venv/bin/python -m unittest -v tests.test_graph tests.test_gauge_graph`.

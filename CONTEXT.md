@@ -5,6 +5,10 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 | Term | Meaning in this project |
 | --- | --- |
 | Lead | A Lean declaration with its type, assumptions and retrieval source. Its relevance to a particular inference needs review. |
+| Proposal | A candidate idea grounded in an observation, with a distinguishing prediction and a falsifier. |
+| Research dossier | The record for a single proposal, including its claim, checks, design, experiment reference, measurement, comments and decision history. An investigation owns the shared objective, observations and budget. |
+| Challenger comment | A reviewer’s observation tied to one dossier and stage. Its level determines the next action. Qualifying a claim limits what the evidence supports while preserving the original decision rule. |
+| Screen | A short evidence check before committing to a design, an experiment or a conclusion. A concern can reopen the affected work. |
 | Claim | A proposition over an explicit domain. A counterexample must satisfy the premises and violate the conclusion. |
 | Guarantee | A property established for the stated domain. For a solver result, the guarantee is limited to the encoding. |
 | Experiment | A comparison of rules and a baseline on matched observations. The choice is fixed on development data before inspecting holdout results. |

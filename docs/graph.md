@@ -6,6 +6,10 @@ For investigations that need a budget or a restart point, pass the same agent a
 This optional runner requires `pip install -e '.[langgraph]'` in the checkout.
 It runs one action at a time. There is no model provider dependency.
 
+For a persistent proposal queue, selective repairs and explicit screens before
+experimentation and nomination, use the [reviewed workflow](reviewed.md).
+It counts every research callback. The direct runner below meters tool calls.
+
 ## Try it offline
 
 From a checkout with the extra installed, run the [gauge example](../examples/gauge_graph.py).

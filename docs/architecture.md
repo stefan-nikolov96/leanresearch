@@ -9,11 +9,15 @@
 | Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |
 | Save evidence | [journal.py](../src/leanresearch/journal.py) · `Journal` | Preserve run isolation, insertion order and exact fractions across SQLite and JSON. |
 | Orchestrate an optional run | [graph.py](../src/leanresearch/graph.py) · [run_research](graph.md) | Charge each tool attempt, persist the request before execution, and close search before confirmation. Keep LangGraph imports inside the runner. |
+| Track a research dossier | [dossier.py](../src/leanresearch/dossier.py) | Keep comments local to a proposal. Preserve open qualifications through repair and link diagnostic conclusions to the original evidence. |
+| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Require evidence at each screen, charge for review, invalidate only dependent work and confirm one eligible trial. |
 | Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
 
 ## Evaluating the toolkit
 
 The [pilot](../benchmarks/gauge/README.md) contains the original task, data, frozen searches, submissions and independent [oracle](../benchmarks/gauge/oracle.py). The [calibration](../benchmarks/gauge_calibration/README.md) uses the same question with six conditions, common evidence requirements, proposal timing and separate review.
+
+The [screening exercise](../benchmarks/screening/README.md) separates reviewer judgments from model performance. Keep the answer key out of the reviewer packet.
 
 Keep the reference calculations independent. The oracle computes errors from integer hundredths and sensitivity from cube corners. Calling the production backtest to compute expected scores could conceal the same bug on both sides. A solver record needs the right premises and claim as well as a matching status.
 
