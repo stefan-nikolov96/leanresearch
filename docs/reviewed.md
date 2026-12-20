@@ -649,6 +649,9 @@ choices after one discovery pass. Run `python -m examples.branch_study`.
 Adding one to each reading scores 3 total absolute error. Adding half a
 unit scores 4. Repeating the previous reading scores 5. All three scores
 cover the same four transitions.
+The parent initially favors damping to limit overshoot. After comparing
+both branches it retests the full drift. Repeating the test on the same
+trace gives no independent confirmation.
 
 On an existing `Study`, inspect what the policy could see before its first
 prioritization decision, then give another policy the same choice.
@@ -729,6 +732,45 @@ Pass dependencies explicitly to callbacks. Workers share a process and
 callback objects, so use thread-safe tools, separate output files and a
 fresh `z3.Context()` for each verification. Use `max_concurrency=1` for tools
 bound to the calling thread. Search concurrency applies within each child.
+
+### Bring branch evidence back to a decision
+
+While the parent is waiting at the discovery or prioritization decision
+where you forked, choose which finished children to include. This example
+uses the two branches above with an external parent policy.
+
+```python
+updated = study.aggregate(["baseline", "alternative-model"])
+packet = updated["pending"]
+for key in updated["branch_facts"]:
+    observation = packet["view"]["facts"][key]
+    print(key, observation["source"]["run_id"], observation["value"])
+```
+
+`aggregate` reads the saved runs by ID and resumes the parent. Each child
+must have finished successfully with a new, reviewed experiment. The
+whole import is rejected if a child is missing, unfinished, unrelated or
+stale. Include late siblings while the same decision is still open. Repeating
+a successful import there preserves its facts and request ID. After a crash,
+reopen the parent and call `resume()`.
+
+New evidence replaces the open request at the same step. Use the new ID.
+The next committed response records the observations in
+`data.branch_evidence`. Before the response, the checkpoint holds them.
+At prioritization, `changes` lists the new fact IDs under
+`{"kind": "branch_evidence", "facts": [...]}` until the next explicit ranking.
+Discovery can use an ID as a hypothesis's `observation`. A challenger can
+cite a value such as `facts.branch_2_1.value`. Withdrawing a source also
+withdraws findings and hypotheses that depend on it.
+
+Each exploratory fact identifies the child, fork, proposal, experiment
+and measurement steps. Use neutral branch IDs because reviewers see them.
+The fact includes the idea, protocol, score, baseline, rule outcome and any
+numeric criteria. Losses are included. Scores and reference values must be
+numbers or nonempty strings, such as exact fractions.
+Raw trials, review verdicts and nominations stay in the child. Shared history
+is counted once. The parent still needs its own experiment and audit to
+nominate a candidate.
 
 ### Parallel search and recovery
 

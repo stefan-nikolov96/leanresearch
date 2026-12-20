@@ -145,7 +145,9 @@ To [revisit a research decision](docs/reviewed.md#branch-from-a-checkpoint),
 inspect the saved study and fork a new run at that decision. Use
 [`run_branches`](docs/reviewed.md#run-branches-in-parallel) to explore several
 choices concurrently. The [branching example](examples/branch_study.py)
-tests two forecasts from one discovery pass without reopening the holdout.
+tests two forecasts from one discovery pass, then
+[uses their measurements](docs/reviewed.md#bring-branch-evidence-back-to-a-decision)
+to choose which forecast the parent should test. The holdout stays sealed.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 

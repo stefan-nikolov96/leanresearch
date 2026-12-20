@@ -68,10 +68,31 @@ def compare(db):
 
     print("Shared readings", packet["view"]["facts"]["trace"])
     print("Discovered models", ", ".join(p["id"] for p in packet["view"]["queue"]))
-    for label, result in run_branches(branches).items():
+    preferred = "damped"
+    print("Initial preference", preferred, "to limit overshoot")
+    results = run_branches(branches)
+    for label, result in results.items():
         ((model, score),) = result["completed"].items()
         metric = f"{score['metric']} {score['value']} vs repeat {score['reference']}"
         print(f"{label} chose {model} | {metric}")
+
+    packet = root.aggregate(results.keys())["pending"]
+    view = packet["view"]
+    change = next(c for c in view["changes"] if c["kind"] == "branch_evidence")
+
+    # Both forecasts were scored on the same transitions. Here lower is better.
+    def rank(key):
+        fact = view["facts"][key]
+        return fact["value"], fact["source"]["proposal"] != preferred
+
+    best = min(change["facts"], key=rank)
+    model = view["facts"][best]["source"]["proposal"]
+    choice = policy("prioritize", view, model=model)
+    choice["reason"] = f"Retest {model} after {best} showed the lowest total error."
+    packet = root.submit(packet["id"], choice)["pending"]
+    finish = policy("prioritize", packet["view"], model=model)
+    result = root.submit(packet["id"], finish)
+    print("Parent retested", model, "| nomination", result["status"])
 
 
 if __name__ == "__main__":

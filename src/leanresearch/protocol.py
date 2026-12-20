@@ -62,6 +62,9 @@ def _withdraw(state):
         hypotheses.withdraw(state, fact)
         if fact not in state["facts"]:
             continue
+        imported = state.get("branch_facts", {})
+        imported.pop(fact, None)
+        invalid.extend(key for key in imported if state["facts"][key]["observation"] == fact)
         del state["facts"][fact]
         for name, dossier in state["dossiers"].items():
             if dossier["proposal"]["observation"] != fact:
