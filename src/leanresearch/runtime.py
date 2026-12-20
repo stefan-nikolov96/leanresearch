@@ -6,7 +6,7 @@ from hashlib import sha256
 import json
 from urllib.error import URLError
 
-from . import context, discovery, graph, protocol, telemetry
+from . import context, discovery, findings, graph, protocol, telemetry
 from .dossier import require as _require
 from .journal import BRANCH_BUSY_SECONDS, Journal, _evidence_json
 
@@ -129,6 +129,8 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         view = state["searches"][0] if phase == "search" else context.build_view(state, entries)
         name = view.get("proposal", {}).get("id")
         request = dict(step=step, proposal=name, stage=state["stage"])
+        if observations := findings.pending(state):
+            request["branch_evidence"] = observations
         if "review_attempts" in state:
             request["invalid_attempts"] = state.pop("review_attempts")
         if phase == "search":

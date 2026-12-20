@@ -192,6 +192,19 @@ class Study:
         """Read the host's state and evidence summaries as of the selected checkpoint."""
         return checkpoints.inspect(self._database, self._run_id, self._spec, checkpoint_id)
 
+    def aggregate(self, branch_ids: Iterable[str]) -> dict:
+        """Attach reviewed child measurements at a live discovery or priority decision.
+
+        Read the saved children by ID, then resume with the new facts. An external
+        policy receives a replacement request at the same step.
+        """
+        _require(not isinstance(branch_ids, str), "Supply a collection of branch IDs")
+        names = list(branch_ids)
+        _require(names and all(map(_text, names)), "Supply branch IDs")
+        _require(len(names) == len(set(names)), "Duplicate branch run ID")
+        checkpoints.aggregate(self._database, self._run_id, self._spec, sorted(names))
+        return self.resume()
+
     def fork(self, checkpoint_id: str, run_id: str, *, policy=_INHERIT) -> Study:
         """Seed a separate exploratory study. Call its resume() to take the next decision.
 

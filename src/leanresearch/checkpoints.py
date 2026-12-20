@@ -4,7 +4,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 
-from . import context, graph, journal, protocol
+from . import context, findings, graph, journal, protocol
 from .dossier import _text, require
 
 _DECISIONS = {"discover", "prioritize", "formalize", "design", "argue", "screen", "audit"}
@@ -101,8 +101,13 @@ def _read(app, db, run_id, spec, checkpoint_id):
     state = snapshot.values
     count = point["callbacks"]
     entries = journal.read_entries(db, run_id, count + 1)
+    _check_evidence(state, entries)
+    return point, state, entries
+
+
+def _check_evidence(state, entries):
     require(
-        len(entries) == count + 1
+        len(entries) == state["callbacks"] + 1
         and entries[0]["kind"] == "research"
         and entries[0]["data"] == state["spec"]
         and all(
@@ -111,7 +116,6 @@ def _read(app, db, run_id, spec, checkpoint_id):
         ),
         "Missing or incompatible checkpoint evidence",
     )
-    return point, state, entries
 
 
 def inspect(database, run_id, spec, checkpoint_id):
@@ -125,6 +129,18 @@ def inspect(database, run_id, spec, checkpoint_id):
         return context.describe(result, entries)
 
 
+def _seed(app, target, state, previous):
+    # Run only the previous node's routing writer. Refresh any interrupted
+    # decision so that a reply for its old inputs can no longer be accepted.
+    require(previous["data"].get("next") == state["phase"], "Incompatible decision evidence")
+    config = app.update_state(target, state, as_node=previous["kind"])
+    seeded = app.get_state(config)
+    require(
+        seeded.values == state and seeded.next == (state["phase"],) and not seeded.interrupts,
+        "Could not preserve the saved decision",
+    )
+
+
 def fork(database, run_id, spec, checkpoint_id, child_id, child_spec):
     with _open(database, spec, writing=True) as (app, db):
         point, state, entries = _read(app, db, run_id, spec, checkpoint_id)
@@ -134,8 +150,6 @@ def fork(database, run_id, spec, checkpoint_id, child_id, child_spec):
             not app.get_state(target).config.get("configurable", {}).get("checkpoint_id"),
             "Run ID already exists",
         )
-        previous = entries[-1]
-        require(previous["data"].get("next") == point["next"], "Incompatible decision evidence")
         origin = dict(
             run_id=run_id,
             checkpoint_id=checkpoint_id,
@@ -144,11 +158,57 @@ def fork(database, run_id, spec, checkpoint_id, child_id, child_spec):
         )
         child = dict(state, spec=dict(child_spec, origin=origin), pause=False)
         journal.copy_prefix(db, run_id, child_id, child["spec"], point["callbacks"])
-        # Run only the previous node's routing writer. The new thread has no
-        # pending writes or live request IDs from the source investigation.
-        config = app.update_state(target, child, as_node=previous["kind"])
-        seeded = app.get_state(config)
+        _seed(app, target, child, entries[-1])
+
+
+def aggregate(database, run_id, spec, branch_ids):
+    """Validate all sources and replace the live decision in one transaction."""
+    with _open(database, spec, writing=True) as (app, db):
+        target = _config(run_id)
+        current = app.get_state(target)
+        state = current.values
+        graph.check_spec(state, spec)
+        point = _point(current)
         require(
-            seeded.values == child and seeded.next == (point["next"],),
-            "Branch did not preserve the saved decision",
+            point["forkable"] and point["next"] in ("discover", "prioritize"),
+            "Aggregate at a live discovery or prioritization decision",
         )
+        entries = journal.read_entries(db, run_id)
+        _check_evidence(state, entries)  # Reject a committed reply ahead of the checkpoint.
+        sources = [item["source"] for item in findings.pending(state).values()]
+        # A late sibling may have forked before an earlier import refreshed this request.
+        forks = {point["id"]} | {source["fork_id"] for source in sources}
+        imported = {source["run_id"] for source in sources}
+        added = []
+        for name in branch_ids:
+            snapshot = app.get_state(_config(name))
+            child = snapshot.values
+            origin = child and child["spec"].get("origin")
+            require(
+                origin
+                and origin["run_id"] == run_id
+                and origin["checkpoint_id"] in forks
+                and origin["callbacks"] == point["callbacks"]
+                and not child["spec"]["confirm"]
+                and child["spec"]["objective"] == spec["objective"],
+                "Expected a child of this decision",
+            )
+            require(
+                not snapshot.next
+                and not snapshot.tasks
+                and child["status"] in ("unconfirmed", "retained"),
+                "Finish the branch before aggregating",
+            )
+            rows = journal.read_entries(db, name)
+            _check_evidence(child, rows[:-1])
+            require(
+                rows[-1]["kind"] == "selection"
+                and rows[-1]["data"]
+                == {key: child[key] for key in ("nomination", "reason", "status")},
+                "Missing or incompatible frozen selection",
+            )
+            if name not in imported:
+                added.extend(findings.collect(state, name, child, rows))
+        if added:
+            findings.attach(state, added)
+            _seed(app, target, state, entries[-1])
