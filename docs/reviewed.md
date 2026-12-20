@@ -117,6 +117,49 @@ serializable as [journal evidence](../src/leanresearch/journal.py). Return a
 dictionary for each phase. The [research skill](../skills/leanresearch/SKILL.md)
 covers the scientific judgment behind these fields.
 
+### Hand off a decision
+
+Use `Study` when a person or agent might reply in a later session. Omit
+any combination of `policy`, `screen` and `audit` to hand those decisions
+off. Tools and confirmation stay with the host. This example hands off
+only independent audits.
+
+```python
+from leanresearch.reviewed import Study
+
+settings = dict(objective=objective, tools=tools, policy=policy, screen=screen)
+study = Study(database, run_id, **settings)
+result = study.start()  # Once per new investigation
+
+# The host can reopen the same study in another process.
+study = Study(database, run_id, **settings)
+if packet := study.pending():
+    reply = independent_reviewer(packet["stage"], packet["view"])
+    result = study.submit(packet["id"], reply)
+```
+
+Each call to `start`, `submit` or `resume` returns the host result at the next
+pause or completion. Forward only the pending packet to the assigned actor.
+The host authenticates replies and keeps the auditor's context independent.
+Use one writer per run. There is at most one open request.
+
+- `pending()` reads the saved LangGraph interrupt without running callbacks.
+  The packet gives the role, phase, stage, step, view, dispatch time and ID.
+  Reviews include required citation groups. If there is no open request,
+  `pending()` returns `None`.
+- `submit(id, reply)` accepts only the current ID. Keep the ID alongside the
+  reply. If a JSON reply fails protocol validation, the actor gets a new ID at the same step
+  with the previous answer and error. The rejected attempt stays in the
+  evidence. Valid challenges follow the usual research routes.
+- `resume()` recovers committed work after a crash. It leaves an open request
+  waiting and can advance an explicit pause before confirmation. If the
+  journal is ahead of the checkpoint, recover before inspecting or submitting.
+
+Try [the offline handoff](../examples/pending_review.py) with
+`python -m examples.pending_review start` and `python -m examples.pending_review pending`.
+Use `python -m examples.pending_review --help` for a sample audit reply.
+The example has no holdout, so a successful audit ends at `unconfirmed`.
+
 ### Policy
 
 Return a `metric_case` in reconnaissance with three short strings explaining
@@ -580,9 +623,10 @@ Compare search counts, elapsed time, tokens and compute separately.
 When migrating a caller, remove the `budget` argument and replace any logic
 using `remaining` with an explicit stopping rule.
 
-A failed diagnostic leaves its concern open. Other tool exceptions defer the
-active candidate. Invalid policy records and exceptions in the policy
-or reviewers end the study with `failed`. Invalid review records also end a
+A failed diagnostic leaves its concern open. A failed search returns to
+discovery after the requested lookups. Other tool exceptions defer the
+active candidate. Invalid inline policy records and exceptions in the policy
+or reviewers end the study with `failed`. Invalid inline reviews also end a
 study by default. [Interactive correction](#correct-a-review) lets the same
 reviewer resubmit at that step. A nomination without an evaluator is
 `unconfirmed`. A separate `confirm(step)` receives only the frozen
@@ -597,6 +641,35 @@ original pause setting and reuses committed responses. An interrupted callback
 can repeat before its evidence commits. Pin code and data yourself, and make
 costly jobs restartable. Resume older checkpoints in their original Git
 checkout. Input projection cannot isolate external memory shared by callbacks.
+
+### Retry safe searches
+
+Both entry points default to `search_attempts=1`. Set `search_attempts=2` for
+one LangGraph retry on a timeout or connection failure. Enable this only
+when repeating the lookup is safe, including for a registered search tool.
+Offline misses and malformed replies return directly to discovery. Experiments,
+reviews, confirmation and journal writes never receive this retry policy.
+
+One lookup occupies one journal step. Earlier failures and their timings
+appear in `data.retries` on that row. Exhaustion leaves the final error for
+discovery. A crash before the row commits can restart the lookup with a
+fresh attempt count.
+
+### Read callback costs
+
+`result["timing"]` groups completed attempts by phase, including rejected
+answers and search retries. The journal stores Unix timestamps and durations
+in `data.timing`. Local execution measures time inside the callback adapter.
+The gap between retries counts as waiting.
+
+For external requests, turnaround runs from dispatch until submission,
+including time while the host is offline. Supply `execution_ms` to
+`study.submit(id, reply, execution_ms=...)` when the worker measured its
+own duration. Waiting is the remaining time, including transport. If any
+worker duration in a phase is missing, its aggregate execution and waiting
+times are `None`. Total turnaround remains available. The audit summary
+includes external turnaround once the review commits. These measurements
+exclude open requests, checkpoint overhead outside calls and final confirmation.
 
 ### Correct a review
 

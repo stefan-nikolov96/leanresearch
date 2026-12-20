@@ -8,13 +8,17 @@
 | Resolve a precise claim | [verification.py](../src/leanresearch/verification.py) · `check`, `replay` | Check the premises first. Keep an undecided result distinct from a refutation. |
 | Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |
 | Save evidence | [journal.py](../src/leanresearch/journal.py) · `Journal` | Preserve run isolation, insertion order and exact fractions across SQLite and JSON. |
-| Resume or confirm a study | [graph.py](../src/leanresearch/graph.py) | Resume from a matching SQLite checkpoint, preserve committed responses and freeze the choice before confirmation. Keep LangGraph optional. |
+| Connect a host | [reviewed.py](../src/leanresearch/reviewed.py) · [Study](reviewed.md#hand-off-a-decision) · [run_reviewed](reviewed.md#connect-an-agent) | Inline and external actors receive the same evidence and follow the same research rules. |
+| Route a decision | [protocol.py](../src/leanresearch/protocol.py) | Apply a response to a working copy without I/O. Require evidence before advancing, invalidate only dependent work and audit every nomination. |
+| Project evidence | [context.py](../src/leanresearch/context.py) | Keep priors out of initial discovery and screen verdicts out of independent audits. Only the trusted host gets the full result. |
+| Execute or recover work | [runtime.py](../src/leanresearch/runtime.py) | Reuse committed responses at the original step. Keep callback errors separate from failed writes. |
+| Pause, retry or confirm | [graph.py](../src/leanresearch/graph.py) | Match the SQLite checkpoint and interrupt ID, retry only opted-in reads and freeze the choice before confirmation. Keep LangGraph optional. |
+| Measure callback time | [telemetry.py](../src/leanresearch/telemetry.py) | Count every timed attempt once across restarts. Preserve unknown worker durations. |
 | Preserve research opportunities | [opportunities.py](../src/leanresearch/opportunities.py) | Keep sourced contrasts separate from the queue. Only discovery promotes them. Withdraw invalidated evidence and require a comparison when choosing among open directions. |
 | Shortlist hypotheses | [hypotheses.py](../src/leanresearch/hypotheses.py) | Preserve sourced ideas and their relationships. Promote one idea at a time. Offer journal references for changed evidence when choosing the next test. |
 | Track a research dossier | [dossier.py](../src/leanresearch/dossier.py) | Keep comments local to a proposal. Preserve open qualifications through repair and link diagnostic conclusions to the original evidence. |
 | Check numeric criteria | [criteria.py](../src/leanresearch/criteria.py) | Validate thresholds before the run. A missing measurement or failed comparison rules out nomination even when the primary score improves. |
 | Route independent audits | [challenger.py](../src/leanresearch/challenger.py) | Flag metric limitations and repeated families within existing reviews. Audit declared changes, reproduce sampling across restarts and expose completed rivals and untested mechanisms at selection. |
-| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Bind citations to journaled searches before prioritization. Require evidence at each screen and audit every nomination before freezing. Invalidate only dependent work and confirm one eligible trial. |
 | Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
 
 ## Evaluating the toolkit

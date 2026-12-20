@@ -1,6 +1,8 @@
 """Research dossiers are JSON records. Shared observations stay in the investigation."""
 
-from .graph import _text
+
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
 
 
 def require(condition, message):

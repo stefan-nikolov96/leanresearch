@@ -21,6 +21,7 @@ from tests.metric_cases import ReviewContractTests as ReviewContractTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests
 from tests.plan_cases import PlanTests as PlanTests
 from tests.search_cases import SearchTests as SearchTests
+from tests.study_cases import StudyTests as StudyTests
 from tests.reviewed_cases import (
     OBJECTIVE,
     ReviewedTests as ReviewedTests,

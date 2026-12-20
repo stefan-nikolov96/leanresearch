@@ -133,9 +133,11 @@ An independent reviewer audits consequential changes, a sample of routine
 screens and every nomination. Before the runner freezes a choice, the
 reviewer weighs the strongest rival and states what the evidence supports.
 
-For [interactive reviews](docs/reviewed.md#correct-a-review), set
-`interactive=True` to let a reviewer correct a missing citation at the
-same step without repeating the experiment.
+Use [Study](docs/reviewed.md#hand-off-a-decision) to send a decision to
+another agent or a person. The [offline example](examples/pending_review.py)
+saves a selection audit, exits and accepts the reply in a later process.
+Inline reviewers can [correct a missing citation](docs/reviewed.md#correct-a-review)
+at the same step with `interactive=True`.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 
