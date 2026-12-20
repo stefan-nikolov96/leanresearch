@@ -21,6 +21,43 @@ class RetrySearch(Exception):
     """Only raised for a failed read that has attempts remaining."""
 
 
+def search_limit(spec):
+    return spec.get("search_concurrency", 1 if "search" in spec["tools"] else 2)
+
+
+def _search_retry(attempts):
+    from langgraph.types import RetryPolicy
+
+    return RetryPolicy(max_attempts=attempts, retry_on=RetrySearch) if attempts > 1 else None
+
+
+def search_batch(queries, lookup, attempts):
+    """Submit one durable task per distinct query and join in the original order."""
+    from langgraph.func import task
+
+    retry = _search_retry(attempts)
+
+    def submit(query, step):
+        retries = []
+
+        @task(retry_policy=retry)
+        def lean_finder(query, step):
+            return dict(query=query, step=step, outcome=lookup(query, step, retries))
+
+        return lean_finder(query, step)
+
+    # LangGraph replays task results by position. Even on a partial journal
+    # commit, schedule the full original sequence before reading any result.
+    jobs = {q: submit(q, step) for q, step in queries.items()}
+    outcomes = {}
+    for query, job in jobs.items():
+        saved = job.result()
+        if saved["query"] != query or saved["step"] != queries[query]:
+            raise ValueError("Saved lookup does not match pending question")
+        outcomes[query] = saved["outcome"]
+    return outcomes
+
+
 def _add_decision(graph, end, entries, append, confirm, step_for):
     """Freeze the selection before any independent confirmation."""
 
@@ -86,6 +123,8 @@ def _drive(
     """Resume a matching investigation and preserve its original pause boundary."""
     # LangGraph requires a positive integer. Allow every step the journal can index.
     config = {"configurable": {"thread_id": run_id}, "recursion_limit": sys.maxsize}
+    if (limit := search_limit(initial["spec"])) > 1:
+        config["max_concurrency"] = limit
     with saver.from_conn_string(str(database)) as store:
         app = graph.compile(checkpointer=store)
         current = app.get_state(config)
@@ -145,7 +184,7 @@ def _drive(
 
 
 def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume, submission):
-    """Connect the serial research steps to the checkpoint and confirmation boundaries."""
+    """Connect research steps to the checkpoint and confirmation boundaries."""
     StateGraph, START, END, saver = _langgraph()
     interactive = initial["spec"].get("interactive", False)
 
@@ -158,12 +197,8 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
     graph = StateGraph(dict)
     for phase in phases:
         retry = None
-        if phase == "search" and "search_attempts" in initial["spec"]:
-            from langgraph.types import RetryPolicy
-
-            retry = RetryPolicy(
-                max_attempts=initial["spec"]["search_attempts"], retry_on=RetrySearch
-            )
+        if phase == "search" and search_limit(initial["spec"]) == 1:
+            retry = _search_retry(initial["spec"].get("search_attempts", 1))
         graph.add_node(phase, partial(advance, phase), retry_policy=retry)
         graph.add_conditional_edges(phase, route)
     if interactive:

@@ -642,25 +642,47 @@ can repeat before its evidence commits. Pin code and data yourself, and make
 costly jobs restartable. Resume older checkpoints in their original Git
 checkout. Input projection cannot isolate external memory shared by callbacks.
 
+### Parallel search and recovery
+
+Return a [list of search requests](#search-before-choosing-a-proposal) in
+one discovery decision. The reviewed runner runs up to two built-in
+Lean Finder lookups concurrently. A registered `tools["search"]` runs on
+the host thread by default. Both `Study` and `run_reviewed` accept
+`search_concurrency=1` for serial execution or a higher positive integer
+for a thread-safe source. Reopen a study with the same settings.
+
+Each distinct query gets an independent LangGraph task in parallel mode.
+The host journals the results in request order and gives discovery the
+whole batch, including failures. If two decisions ask the same question
+after trimming whitespace, they share the read within that batch. Both
+steps remain citable for their respective observations. The later row
+records `data.shared_step` and the original row carries the timing.
+
+After an interruption, `study.resume()` or `run_reviewed(..., resume=True)`
+reuses persisted task results even if the journal stopped partway through
+the batch. A lookup can repeat if neither its result nor its journal row
+was saved. Experiments and reviews remain sequential.
+
 ### Retry safe searches
 
 Both entry points default to `search_attempts=1`. Set `search_attempts=2` for
-one LangGraph retry on a timeout or connection failure. Enable this only
+one LangGraph retry per distinct lookup on a timeout or connection failure. Enable this only
 when repeating the lookup is safe, including for a registered search tool.
 Offline misses and malformed replies return directly to discovery. Experiments,
 reviews, confirmation and journal writes never receive this retry policy.
 
-One lookup occupies one journal step. Earlier failures and their timings
-appear in `data.retries` on that row. Exhaustion leaves the final error for
-discovery. A crash before the row commits can restart the lookup with a
-fresh attempt count.
+Earlier failures and their timings appear in `data.retries` on the same
+step. Exhaustion leaves the final error for discovery. A crash during an
+unfinished lookup can reset its attempt count.
 
 ### Read callback costs
 
 `result["timing"]` groups completed attempts by phase, including rejected
 answers and search retries. The journal stores Unix timestamps and durations
 in `data.timing`. Local execution measures time inside the callback adapter.
-The gap between retries counts as waiting.
+The gap between retries counts as waiting. Phase totals sum individual
+attempts, so overlapping searches can add up to more than the elapsed
+time for the batch.
 
 For external requests, turnaround runs from dispatch until submission,
 including time while the host is offline. Supply `execution_ms` to

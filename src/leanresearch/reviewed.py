@@ -23,6 +23,7 @@ def run_reviewed(
     tools: Mapping[str, Callable],
     search_online: bool = True,
     search_attempts: int = 1,
+    search_concurrency: int | None = None,
     confirm: Callable[[dict], dict] | None = None,
     audit_rate: float = 0.1,
     interactive: bool = False,
@@ -35,6 +36,8 @@ def run_reviewed(
     and (only on challenge) argumentation. A discover request can query Lean Finder.
     Set search_online=False for local snapshots or supply a trusted search(query) tool.
     Increase search_attempts only when repeated lookup is safe.
+    Run up to two built-in searches concurrently. Registered search tools
+    run serially unless search_concurrency is set explicitly.
     Supply a distinct audit callback that runs in a fresh context. The sampling
     rate applies only to routine screens. Every nomination needs an audit.
     With interactive=True a malformed review pauses with a pending_review.
@@ -56,6 +59,7 @@ def run_reviewed(
         tools=tools,
         search_online=search_online,
         search_attempts=search_attempts,
+        search_concurrency=search_concurrency,
         confirm=confirm,
         audit_rate=audit_rate,
         interactive=interactive,
@@ -79,6 +83,7 @@ class Study:
         audit: Callable | None = None,
         search_online: bool = True,
         search_attempts: int = 1,
+        search_concurrency: int | None = None,
         confirm: Callable | None = None,
         audit_rate: float = 0.1,
         interactive: bool = False,
@@ -129,6 +134,12 @@ class Study:
             spec["interactive"] = True
         if search_attempts > 1:
             spec["search_attempts"] = search_attempts
+        if search_concurrency is not None:
+            _require(
+                type(search_concurrency) is int and search_concurrency > 0,
+                "Expected a positive integer search_concurrency",
+            )
+            spec["search_concurrency"] = search_concurrency
         self._actors = dict(policy=policy, screen=screen, audit=audit)
         external = [role for role, callback in self._actors.items() if callback is None]
         if external:

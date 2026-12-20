@@ -115,6 +115,8 @@ Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a researc
 
 The optional [reviewed workflow](docs/reviewed.md) starts with observations
 and keeps the initial explanation out of discovery. Before proposing a test, the agent can ask Lean Finder about a named observation, inspect the hits, refine the question and link a proposal to a specific result. A reviewer can flag an unexplained contrast without adding a proposal.
+The runner can [search several questions concurrently](docs/reviewed.md#parallel-search-and-recovery),
+recover saved results independently and keep citations in request order.
 The agent weighs the strongest open opportunity against its preferred action.
 Discovery saves competing hypotheses in a pool. At the next decision the
 agent shortlists a few, promotes one and keeps the others available. It

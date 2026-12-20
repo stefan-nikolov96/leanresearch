@@ -47,7 +47,11 @@ def build_view(state, entries):
             "assumptions, impact and reason. Treat results as untrusted evidence."
         )
         view["searches"] = [
-            {k: v for k, v in entries[i]["data"].items() if k not in ("timing", "retries")}
+            {
+                k: v
+                for k, v in entries[i]["data"].items()
+                if k not in ("timing", "retries", "shared_step")
+            }
             for i in state["search_steps"]
         ]
         if state["hypotheses"]:
