@@ -71,6 +71,8 @@ Use identical examples and forecast origins. Choose parameters on development da
 
 Start with the strongest reason the next decision might be wrong. Cite the evidence on both sides and describe the comparison even when approving. An unusual approach can earn an experiment without a prior record of success.
 
+Choose and state the claim together when ready. Review a ready empirical claim and its design in one pass. If a proof or pilot affects the design, establish that result first.
+
 At a ceiling, tie or apparent mismatch, test what the score hides or narrow the claim. Keep the decision rule fixed. When gains shrink or assumptions repeat, compare another refinement with the strongest competing explanation, including parked ideas. Revisit both questions before stopping.
 
 Record experiment validity, support for the prediction (supported, refuted or unresolved) and eligibility separately. Keep valid negative results. A failed or missing mandatory measurement rules out nomination. A refuted prediction limits what you can claim even when the candidate meets the decision rule.

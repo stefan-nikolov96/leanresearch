@@ -18,6 +18,7 @@ from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.metric_cases import MetricTests as MetricTests
 from tests.metric_cases import ReviewContractTests as ReviewContractTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests
+from tests.plan_cases import PlanTests as PlanTests
 from tests.search_cases import SearchTests as SearchTests
 from tests.reviewed_cases import (
     OBJECTIVE,
@@ -105,3 +106,8 @@ class ProtocolTests(unittest.TestCase):
                 self.assertEqual(result["rejected"], [] if winner else ["double"])
                 if winner:
                     self.assertEqual(result["scores"][winner], 0)
+                split = run_protocol(case, split=True)
+                for key in ("status", "winner", "experiments", "confirmed", "scores", "audits"):
+                    self.assertEqual(result[key], split[key], key)
+                self.assertLess(result["decisions"], split["decisions"])
+                self.assertLess(result["in"] + result["out"], split["in"] + split["out"])

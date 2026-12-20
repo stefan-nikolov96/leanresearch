@@ -48,7 +48,7 @@ _PHASES = (
     "measure",
     "diagnostic",
 )
-_AFTER_PASS = {"hypothesis": "design", "experiment": "experiment"}
+_AFTER_PASS = {"hypothesis": "design", "experiment": "experiment", "plan": "experiment"}
 
 
 def _identifier(name):
@@ -187,7 +187,7 @@ def _finish_diagnostic(state, result, error, step):
     if state["stage"] == "evidence":
         _close(state, "completed", dossier["measurement"])
     else:
-        _screen(state, "evidence" if state["stage"] == "experiment" else "selection")
+        _screen(state, "selection" if state["stage"] == "selection" else "evidence")
 
 
 def _accept(state, view, response, tools):
@@ -210,7 +210,7 @@ def _accept(state, view, response, tools):
         if not _schedule_diagnostic(state, stage, tools):
             _close(state, "completed", dossier["measurement"])
     else:
-        if stage == "hypothesis" and "family" in dossier["formalization"]:
+        if stage in ("hypothesis", "plan") and "family" in dossier["formalization"]:
             family = dossier["formalization"]["family"]
             if family not in state["reviewed_families"]:
                 state["reviewed_families"].append(family)
@@ -265,7 +265,7 @@ def _review(state, view, response, step, tools, run_id):
         )
     comment(dossier, stage, step, level, response)
     if level >= 4:
-        if level == 5 and stage in ("experiment", "evidence"):
+        if level == 5 and stage in ("plan", "experiment", "evidence"):
             dossier["assessment"] = assessment(valid=False)
         dossier["concern"] = response["concern"]
         state["phase"] = "argue"
@@ -315,6 +315,11 @@ def _repair(state, view, response, step):
             state.update(phase=route, feedback=response)
     else:
         repair(dossier, route, response)
+        if route == "formalize" and dossier.pop("combined_plan", False):
+            # A challenged plan splitting into two stages still owes both reviews.
+            if "plan" in state["pending_audits"]:
+                state["pending_audits"].remove("plan")
+                state["pending_audits"].extend(["hypothesis", "experiment"])
         state.pop("blind_step", None)
         _withdraw(state)
         state.update(stage=None, phase=route)
@@ -498,11 +503,21 @@ def _formalize(state, claim, tools):
         _screen(state, "hypothesis")
 
 
+def _design(state, design):
+    _require(isinstance(design, dict), "Supply a design record")
+    challenger.validate_submission(design)
+    _fields(design, "control", "protocol")
+    _require(isinstance(design.get("inputs"), dict), "Supply experiment inputs")
+    work = _active(state)
+    work["design"] = design
+    _screen(state, "plan" if work.get("combined_plan") else "experiment")
+
+
 def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = _active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
-    if phase in ("reconnaissance", "discover", "design", "measure", "argue"):
+    if phase in ("reconnaissance", "discover", "measure", "argue"):
         challenger.validate_submission(response)
     if phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
@@ -531,6 +546,11 @@ def _advance(state, view, response, step, tools, run_id):
         if "formalization" in response:
             _require(state["phase"] == "formalize", "Attach a claim only to a candidate choice")
             _formalize(state, response["formalization"], tools)
+        if "design" in response:
+            _require("formalization" in response, "An inline design needs its claim")
+            _require(state["phase"] != "verification", "Verify before submitting a separate design")
+            _active(state)["combined_plan"] = True
+            _design(state, response["design"])
     elif phase == "formalize":
         _formalize(state, response, tools)
     elif phase == "verification":
@@ -556,10 +576,7 @@ def _advance(state, view, response, step, tools, run_id):
         work["pilot"] = response
         state["phase"] = state.pop("recheck")
     elif phase == "design":
-        _fields(response, "control", "protocol")
-        _require(isinstance(response.get("inputs"), dict), "Supply experiment inputs")
-        work["design"] = response
-        _screen(state, "experiment")
+        _design(state, response)
     elif phase == "experiment":
         _require(response, "Expected experiment evidence")
         work["experiment_step"] = step
@@ -581,7 +598,8 @@ def _advance(state, view, response, step, tools, run_id):
                 return _block(
                     state, "evidence", step, f"Measurement changed {key}", f"measurement.{key}"
                 )
-        if not _schedule_diagnostic(state, "experiment", tools):
+        stage = "plan" if work.get("combined_plan") else "experiment"
+        if not _schedule_diagnostic(state, stage, tools):
             _screen(state, "evidence")
 
 

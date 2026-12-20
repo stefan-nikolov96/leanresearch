@@ -107,6 +107,15 @@ def _approved(data):
         or not all(isinstance(r, str) and r.strip() for r in refs)
     ):
         return False
+    if data["stage"] == "plan" and not (
+        any(r.startswith("facts.") and r.removeprefix("facts.").strip() for r in refs)
+        and "formalization.claim" in refs
+        and any(
+            r in ("design.inputs", "design.protocol") or r.startswith("design.inputs.")
+            for r in refs
+        )
+    ):
+        return False
     if data["stage"] == "selection":
         fields.extend(("counterevidence", "scope"))
         rival = review.get("rival")
@@ -197,23 +206,71 @@ def reviewed_choice(entries, answer):
     ):
         return False
     reviews = {}
+    plan_inputs = None
     ran = False
     measurement = None
     for event in entries:
         data = event["data"]
-        if data.get("proposal") != nominee:
-            continue
         kind, stage = event.get("kind"), data.get("stage")
-        if kind in ("screen", "audit") and stage in ("hypothesis", "experiment", "evidence"):
+        result = data.get("result")
+        # A choice is logged before the active proposal changes.
+        if kind == "prioritize":
+            if (
+                not isinstance(result, dict)
+                or result.get("next") != nominee
+                or "design" not in result
+            ):
+                continue
+            claim = result.get("formalization")
+            if (
+                not isinstance(claim, dict)
+                or "verification" in claim
+                or not all(
+                    isinstance(claim.get(k), str) and claim[k].strip()
+                    for k in ("claim", "domain", "empirical")
+                )
+            ):
+                return False
+            # Treat the initial design and a repaired one identically.
+            result = result["design"]
+        elif data.get("proposal") != nominee:
+            continue
+        if kind == "prioritize" or (kind == "design" and plan_inputs is not None):
+            if not isinstance(result, dict) or data.get("error") or data.get("next") != "screen":
+                return False
+            plan_inputs = result.get("inputs")
+            if not isinstance(plan_inputs, dict):
+                return False
+            reviews.clear()
+            ran = False
+        elif kind in ("screen", "audit") and stage in (
+            "hypothesis",
+            "experiment",
+            "plan",
+            "evidence",
+        ):
             # A requested audit or recheck supplies the effective decision after its screen.
             if kind == "audit" and stage not in reviews:
                 return False
+            if stage == "plan" and (
+                plan_inputs is None or (data.get("next") == "audit" and not _approved(data))
+            ):
+                return False
             reviews[stage] = data
-        elif kind in ("formalize", "design"):
+        elif kind == "formalize":
             ran = False
-            reviews.pop("hypothesis" if kind == "formalize" else "experiment", None)
+            plan_inputs = None
+            reviews.clear()
+        elif kind == "design":
+            ran = False
+            reviews.pop("experiment", None)
         elif kind == "experiment":
-            for gate, target in (("hypothesis", "design"), ("experiment", "experiment")):
+            gates = (("hypothesis", "design"), ("experiment", "experiment"))
+            if plan_inputs is not None:
+                if digest(data.get("inputs")) != digest(plan_inputs):
+                    return False
+                gates = (("plan", "experiment"),)
+            for gate, target in gates:
                 if reviews.get(gate, {}).get("next") != target or not _approved(reviews[gate]):
                     return False
             ran = not data.get("error")

@@ -128,6 +128,8 @@ def policy(case, phase, view, split):
         name = reply["next"]
         if not split and name in view["hypotheses"]:
             reply["formalization"] = formalize(name)
+            if "empirical" in reply["formalization"]:
+                reply["design"] = design(name)
         return reply
     if phase == "formalize":
         return formalize(view["proposal"]["id"])
@@ -163,13 +165,17 @@ def screen(stage, view):
             refs=["facts." + view["proposal"]["observation"], "formalization.claim"],
             check="The proposed rule can be tested on these matched observations.",
         )
-    if stage == "experiment":
+    if stage in ("experiment", "plan"):
         assert view["design"]["inputs"]["rule"] == view["proposal"]["id"]
+        refs = ["formalization.claim", "design.inputs"]
+        if stage == "plan":
+            refs.append("facts." + view["proposal"]["observation"])
         return dict(
             level=0,
-            refs=["formalization.claim", "design.inputs"],
-            check="The proposed rule runs on the fixed control inputs.",
+            refs=refs,
+            check="These observations test the claimed gain. The rule and control use matched inputs.",
         )
+    assert stage == "evidence"
     value = view["measurement"]["value"]
     return dict(
         level=0,

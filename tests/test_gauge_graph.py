@@ -179,6 +179,61 @@ class ReviewedGaugeTests(unittest.TestCase):
         self.assertIsNone(result["nomination"])
         self.assertIsNone(result["confirmation"])
 
+    def test_compact_plan_binds_both_reviews_to_the_executed_inputs(self):
+        from leanresearch.reviewed import run_reviewed
+        from tests.reviewed_cases import OBJECTIVE, audit, measure, policy
+
+        def decide(phase, view):
+            decision = policy(phase, view)
+            if phase == "prioritize" and view["queue"]:
+                decision.update(
+                    formalization=policy("formalize", view),
+                    design=dict(policy("design", view), inputs={"p": 2, "q": 2}),
+                )
+            return decision
+
+        def review(stage, view):
+            if stage == "plan":
+                return dict(
+                    level=0,
+                    refs=["facts.trace", "formalization.claim", "design.inputs"],
+                    check="The proposed coefficients use only the two available updates.",
+                )
+            return audit(stage, view)
+
+        with tempfile.TemporaryDirectory() as root:
+            db = Path(root) / "study.db"
+            run_reviewed(
+                db,
+                "trial",
+                objective=OBJECTIVE,
+                policy=decide,
+                screen=review,
+                audit=lambda stage, view: review(stage, view),
+                audit_rate=1,
+                tools=dict(
+                    experiment=lambda p, q: dict(p=p, q=q, error=2),
+                    measure=lambda v: dict(measure(v), p=2, q=2),
+                ),
+            )
+            log = Journal(db).entries("trial")
+        answer = dict(p=2, q=2, mae=2, baseline_mae=3)
+        self.assertTrue(reviewed_choice(log, answer))
+        for kind in ("screen", "audit", "prioritize"):
+            index = next(i for i, e in enumerate(log) if e["kind"] == kind)
+            self.assertFalse(reviewed_choice(log[:index] + log[index + 1 :], answer))
+        for kind, change in (
+            ("prioritize", lambda d: d["result"]["formalization"].update(verification={})),
+            ("experiment", lambda d: d["inputs"].update(p=1)),
+            ("audit", lambda d: d["result"]["refs"].remove("formalization.claim")),
+            ("audit", lambda d: d["result"]["refs"].remove("design.inputs")),
+            ("audit", lambda d: d["result"]["refs"].remove("facts.trace")),
+        ):
+            with self.subTest(kind=kind, change=change):
+                altered = deepcopy(log)
+                change(next(e["data"] for e in altered if e["kind"] == kind))
+                self.assertFalse(reviewed_choice(altered, answer))
+
     def test_submission_must_match_the_reviewed_choice_on_every_replay(self):
         # Exercise the staged participant API without handing it the worked example.
         script = Path(__file__).with_name("gauge_control.py").read_text()

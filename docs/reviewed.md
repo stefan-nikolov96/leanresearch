@@ -16,6 +16,9 @@ flowchart TD
     D -->|Pool of hypotheses| Q
     Q -->|Explore an open opportunity| D
     Q -->|Promote shortlist head| F[Formalize and check]
+    Q -->|Ready empirical plan| Y{Review claim and design together}
+    Y -->|Pass| E
+    Y -->|Challenge or block| A
     F --> H{Hypothesis review}
     H -->|Pass| P[Design experiment]
     P --> X{Experiment review}
@@ -193,8 +196,14 @@ Supply a falsifier for its head. Optionally park other ideas with a reason.
  "park":{"sampling":"We need the missing timestamps first."}}
 ```
 
-When the claim is ready, attach `formalization` to a candidate choice using
-the fields of `formalize`. The same verification and review rules apply.
+When the claim is ready, include `formalization` with the fields of
+`formalize` in the candidate choice. For an empirical claim with a ready
+test, include `design` too. A single `plan` review then checks both, with
+audit triggers from both records. A design repair repeats that check.
+Revising the claim returns to separate reviews. Required verification always
+precedes a separate design. Keep the stages separate whenever the first
+answer can change the second.
+
 Only `drift` gets a dossier. At the next choice, inspect the remaining
 `shortlist` and `changes` since the last explicit ranking. These are journal
 references for new evidence, objections, findings and failures. If the order
@@ -344,7 +353,7 @@ A concrete objection or demonstrated violation can interrupt any stage.
 | 0 Observe | Optional `concern` | Continue. A silent comment stays out of later prompts. |
 | 1 Advise | `claim`, `concern` | Surface the comment to later stages. Continue. |
 | 2 Qualify | `claim`, `concern` | Continue with an open limitation. Revisit at selection. |
-| 3 Diagnose | `claim`, `concern`, `diagnostic` | Request a cheap secondary check at experiment, evidence or selection. |
+| 3 Diagnose | `claim`, `concern`, `diagnostic` | Request a cheap secondary check at plan, experiment, evidence or selection. |
 | 4 Challenge | `concern` | Pause for a targeted argument. Evidence may answer the objection. |
 | 5 Block | `concern` | Require repair, deferral or rejection for a demonstrated violation. |
 
@@ -357,6 +366,7 @@ references resolve. The reviewer judges scientific relevance.
 | Stage | Example references |
 | --- | --- |
 | `hypothesis` | `["facts.site_variation", "verification.status"]` |
+| `plan` | `["facts.site_variation", "formalization.claim", "design.inputs"]` |
 | `experiment` | `["formalization.claim", "design.inputs"]` |
 | `evidence` | `["objective.metric", "measurement.value"]` |
 | `selection` | `["objective.success", "measurement.value"]` |
