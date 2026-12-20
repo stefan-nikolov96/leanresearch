@@ -88,7 +88,16 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
     graph.add_edge("confirm", end)
 
 
-def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, interrupt_before=()):
+def request(packet):
+    """Wait inside a graph node, outside callback exception handling."""
+    from langgraph.types import interrupt
+
+    return interrupt(packet)
+
+
+def _drive(
+    graph, saver, database, run_id, initial, entries, *, resume, submission, interrupt_before
+):
     """Resume a matching investigation and preserve its original pause boundary."""
     # LangGraph requires a positive integer. Allow every step the journal can index.
     config = {"configurable": {"thread_id": run_id}, "recursion_limit": sys.maxsize}
@@ -101,46 +110,62 @@ def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, i
             initial["pause"] = current.values["pause"]
             if not entries:
                 # The first synchronous checkpoint can precede the first journal insert.
-                if current.next != (first,) or current.values != initial:
+                if current.next != (initial["phase"],) or current.values != initial:
                     raise ValueError("Missing evidence for saved investigation")
             elif entries[0]["kind"] != "research" or entries[0]["data"] != initial["spec"]:
                 raise ValueError("Incompatible evidence for saved investigation")
         elif current.values or entries:
             raise ValueError("Run ID already exists. Resume or choose a new ID.")
-        if resume == "inspect":
-            # A crash can leave a committed reply one step ahead of its checkpoint.
-            # Do not present an already answered review as open for correction.
-            if current.next:
-                expected = 1 + current.values["callbacks"] + int(current.next == ("confirm",))
-                if len(entries) > expected:
-                    raise ValueError("Resume to recover the committed response before inspection")
-        elif not resume or current.next:
+        # A crash can leave a committed reply ahead of the checkpoint. Replay
+        # that row on resume, without exposing the obsolete interrupt again.
+        ahead = current.next and len(entries) > (
+            1 + current.values["callbacks"] + int(current.next == ("confirm",))
+        )
+        if ahead and (resume == "inspect" or submission is not None):
+            raise ValueError("Resume to recover the committed response before inspection")
+        command = None if resume else initial
+        if submission is not None:
+            from langgraph.types import Command
+
+            if len(current.interrupts) != 1 or current.interrupts[0].id != submission["id"]:
+                raise ValueError("Stale or unknown request ID")
+            command = Command(resume={submission["id"]: submission})
+
+        # Pending task writes can survive a failed checkpoint even when next is empty.
+        recover = (current.next or current.tasks) and (not current.interrupts or ahead)
+        if resume != "inspect" and (command is not None or recover):
             stops = list(interrupt_before)
             if initial["pause"]:
                 stops.append("confirm")
             app.invoke(
-                None if resume else initial,
+                command,
                 config,
                 durability="sync",
                 interrupt_before=stops,
             )
             current = app.get_state(config)
         result = dict(current.values)
-        if current.next:
+        if current.next or current.tasks:
             result["status"] = "paused"
+        if current.interrupts:
+            (waiting,) = current.interrupts
+            result["pending"] = dict(waiting.value, id=waiting.id)
         result["confirmation"] = (
             entries[-1]["data"] if entries and entries[-1]["kind"] == "confirmation" else None
         )
         return result
 
 
-def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume):
+def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume, submission):
     """Connect the serial research steps to the checkpoint and confirmation boundaries."""
     StateGraph, START, END, saver = _langgraph()
     interactive = initial["spec"].get("interactive", False)
 
     def route(state):
-        return "correct_review" if "review_attempts" in state else state["phase"]
+        attempts = state.get("review_attempts")
+        if attempts and "request_id" not in attempts[-1]:
+            return "correct_review"
+        return state["phase"]
 
     graph = StateGraph(dict)
     for phase in phases:
@@ -165,7 +190,7 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
         run_id,
         initial,
         entries,
-        first="reconnaissance",
         resume=resume,
+        submission=submission,
         interrupt_before=("correct_review",) if interactive else (),
     )

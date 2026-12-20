@@ -111,18 +111,30 @@ def build_view(state, entries):
     return view
 
 
+def packet(role, phase, view, request):
+    """External actors get exactly the local callback view and their own correction."""
+    work = dict(role=role, phase=phase, stage=request["stage"], step=request["step"], view=view)
+    if role in ("screen", "audit"):
+        work["required_refs"] = pass_references(view)
+    if attempts := request.get("invalid_attempts"):
+        work["error"] = attempts[-1]["error"]
+        work["previous"] = attempts[-1]["result"]
+    return work
+
+
 def describe(result, entries):
     if "review_attempts" in result:
-        view = build_view(result, entries)
         attempts = result.pop("review_attempts")
         result["reason"] = attempts[-1]["error"]
-        result["pending_review"] = dict(
-            phase=result["phase"],
-            step=result["callbacks"] + 1,
-            view=view,
-            required_refs=pass_references(view),
-            attempts=attempts,
-        )
+        if "request_id" not in attempts[-1]:
+            view = build_view(result, entries)
+            result["pending_review"] = dict(
+                phase=result["phase"],
+                step=result["callbacks"] + 1,
+                view=view,
+                required_refs=pass_references(view),
+                attempts=attempts,
+            )
     # Preserve the public queue and outcome views for callers of the reviewed runner.
     result.update(_index(result))
     result["audit_summary"] = challenger.audit_summary(entries)

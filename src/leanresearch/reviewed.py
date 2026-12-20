@@ -42,49 +42,117 @@ def run_reviewed(
     take keyword inputs. Other tools receive
     the current dossier view. See docs/reviewed.md for the contracts and recovery boundaries.
     """
-    _require(_text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path")
-    _require(isinstance(objective, dict), "Supply the objective")
-    _fields(objective, "question", "metric", "baseline", "success", "constraints")
-    if "metric_bound" in objective:
-        _require(finite_number(objective["metric_bound"]), "Supply a finite numeric metric_bound")
-    validate_criteria(objective.get("criteria", []))
-    _require(type(interactive) is bool, "Expected a boolean interactive")
     _require(type(resume) is bool or resume == "inspect", "Expected a boolean resume or 'inspect'")
-    _require(type(search_online) is bool, "Expected a boolean search_online")
-    tools = dict(tools)
-    _require(
-        {"experiment", "measure"}
-        <= tools.keys()
-        <= {"search", "verification", "pilot", "experiment", "measure", "diagnostic"},
-        "Register experiment and measure, optionally search, verification, pilot and diagnostic",
-    )
-    _require(
-        all(callable(f) for f in (policy, screen, audit, *tools.values()))
-        and (confirm is None or callable(confirm)),
-        "Invalid callback",
-    )
-    _require(audit not in (policy, screen), "Supply an independent audit callback")
-    _require(type(audit_rate) in (float, int) and 0 <= audit_rate <= 1, "Invalid audit rate")
-    spec = dict(
-        objective=json.loads(_evidence_json(objective)),
-        tools=sorted(tools),
-        search_online=search_online,
-        dossiers=True,
-        independent_selection=True,
-        audit_rate=audit_rate,
-        confirm=confirm is not None,
-    )
-    if interactive:
-        spec["interactive"] = True
-    return runtime.run(
+    _require(all(callable(f) for f in (policy, screen, audit)), "Invalid callback")
+    study = Study(
         database,
         run_id,
-        spec,
+        objective=objective,
         policy=policy,
         screen=screen,
         audit=audit,
         tools=tools,
+        search_online=search_online,
         confirm=confirm,
+        audit_rate=audit_rate,
+        interactive=interactive,
         pause=pause,
-        resume=resume,
     )
+    return study._run(resume)
+
+
+class Study:
+    """A single-writer investigation. Omit a decision callback to dispatch it externally."""
+
+    def __init__(
+        self,
+        database: str | Path,
+        run_id: str,
+        *,
+        objective: dict,
+        tools: Mapping[str, Callable],
+        policy: Callable | None = None,
+        screen: Callable | None = None,
+        audit: Callable | None = None,
+        search_online: bool = True,
+        confirm: Callable | None = None,
+        audit_rate: float = 0.1,
+        interactive: bool = False,
+        pause: bool = False,
+    ):
+        _require(
+            _text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path"
+        )
+        _require(isinstance(objective, dict), "Supply the objective")
+        _fields(objective, "question", "metric", "baseline", "success", "constraints")
+        if "metric_bound" in objective:
+            _require(
+                finite_number(objective["metric_bound"]), "Supply a finite numeric metric_bound"
+            )
+        validate_criteria(objective.get("criteria", []))
+        _require(type(interactive) is bool, "Expected a boolean interactive")
+        _require(type(search_online) is bool, "Expected a boolean search_online")
+        tools = dict(tools)
+        _require(
+            {"experiment", "measure"}
+            <= tools.keys()
+            <= {"search", "verification", "pilot", "experiment", "measure", "diagnostic"},
+            "Register experiment and measure, optionally search, verification, pilot and diagnostic",
+        )
+        _require(
+            all(f is None or callable(f) for f in (policy, screen, audit, confirm))
+            and all(callable(f) for f in tools.values()),
+            "Invalid callback",
+        )
+        _require(
+            audit is None or audit not in (policy, screen), "Supply an independent audit callback"
+        )
+        _require(type(audit_rate) in (float, int) and 0 <= audit_rate <= 1, "Invalid audit rate")
+        spec = dict(
+            objective=json.loads(_evidence_json(objective)),
+            tools=sorted(tools),
+            search_online=search_online,
+            dossiers=True,
+            independent_selection=True,
+            audit_rate=audit_rate,
+            confirm=confirm is not None,
+        )
+        if interactive:
+            spec["interactive"] = True
+        self._actors = dict(policy=policy, screen=screen, audit=audit)
+        external = [role for role, callback in self._actors.items() if callback is None]
+        if external:
+            spec["external"] = external
+        self._database, self._run_id = database, run_id
+        self._spec, self._tools = spec, tools
+        self._confirm, self._pause = confirm, pause
+
+    def _run(self, resume, submission=None):
+        return runtime.run(
+            self._database,
+            self._run_id,
+            self._spec,
+            actors=self._actors,
+            tools=self._tools,
+            confirm=self._confirm,
+            pause=self._pause,
+            resume=resume,
+            submission=submission,
+        )
+
+    def start(self) -> dict:
+        """Run a new investigation until a handoff, confirmation pause or completion."""
+        return self._run(False)
+
+    def pending(self) -> dict | None:
+        """Read only the open actor packet, without executing any work."""
+        return self._run("inspect").get("pending")
+
+    def submit(self, request_id: str, response: dict) -> dict:
+        """Answer this exact request and advance to the next boundary."""
+        _require(_text(request_id), "Supply the pending request ID")
+        return self._run(True, dict(id=request_id, result=json.loads(_evidence_json(response))))
+
+    def resume(self) -> dict:
+        """Recover committed work or continue a confirmation pause. Leave open requests alone."""
+        return self._run(True)

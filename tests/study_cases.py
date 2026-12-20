@@ -1,0 +1,178 @@
+"""Drive the reviewed workflow one external decision at a time."""
+
+from importlib.util import find_spec
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+from leanresearch.journal import Journal
+from tests.reviewed_cases import OBJECTIVE, approve, audit, measure, policy
+
+
+@unittest.skipUnless(
+    find_spec("langgraph") and find_spec("langgraph.checkpoint.sqlite"),
+    "install leanresearch[langgraph]",
+)
+class StudyTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.db = Path(tmp.name) / "study.db"
+        self.experiment = Mock(return_value={"error": 2})
+        self.measure = Mock(side_effect=measure)
+        self.confirm = Mock(return_value={"accept": True})
+
+    def study(self, run_id="trial", **settings):
+        from leanresearch.reviewed import Study
+
+        return Study(
+            self.db,
+            run_id,
+            objective=OBJECTIVE,
+            tools=dict(experiment=self.experiment, measure=self.measure),
+            confirm=self.confirm,
+            search_online=False,
+            **settings,
+        )
+
+    def test_external_decisions_match_inline_packets_and_outcome(self):
+        packets = []
+
+        def record(role, callback):
+            def answer(name, view):
+                reply = callback(name, view)
+                packets.append((role, name, view, reply))
+                return reply
+
+            return answer
+
+        callbacks = dict(policy=policy, screen=approve, audit=audit)
+        inline = {role: record(role, fn) for role, fn in callbacks.items()}
+        expected = self.study("inline", audit_rate=1, **inline).start()
+        self.assertEqual(expected["status"], "recommended")
+        for tool in (self.experiment, self.measure, self.confirm):
+            tool.reset_mock()
+
+        study = self.study(audit_rate=1, pause=True)
+        result = study.start()
+        seen = set()
+        for role, name, view, reply in packets:
+            self.assertEqual(result["status"], "paused")
+            work = study.pending()
+            self.assertNotIn(work["id"], seen)
+            seen.add(work["id"])
+            self.assertEqual(work["step"], result["callbacks"] + 1)
+            self.assertEqual(work["role"], role)
+            self.assertEqual(work["phase"] if role == "policy" else work["stage"], name)
+            self.assertEqual(work["view"], view)
+            if role == "audit":
+                self.assertFalse({"verdict", "selection_reason", "leads"} & view.keys())
+                study = self.study(audit_rate=1, pause=True)
+                self.assertEqual(study.resume()["status"], "paused")
+                self.assertEqual(study.pending(), work)
+            result = study.submit(work["id"], reply)
+
+        self.assertEqual(result["status"], "paused")
+        self.assertEqual(result["nomination"], "reverse")
+        self.assertIsNone(study.pending())
+        with self.assertRaises(ValueError):
+            study.submit(work["id"], reply)
+        self.confirm.assert_not_called()
+        result = study.resume()
+        for key in ("status", "nomination", "completed", "dossiers", "callbacks", "confirmation"):
+            self.assertEqual(result[key], expected[key], key)
+        self.assertEqual(study.resume(), result)
+        for tool in (self.experiment, self.measure, self.confirm):
+            tool.assert_called_once()
+
+    def test_request_belongs_to_one_run_and_one_decision(self):
+        first, other = self.study(), self.study("other")
+        first.start()
+        other.start()
+        request, unrelated = first.pending(), other.pending()
+        self.assertNotEqual(request["id"], unrelated["id"])
+        reply = policy(request["phase"], request["view"])
+        with self.assertRaises(ValueError):
+            other.submit(request["id"], reply)
+        self.assertEqual(other.pending(), unrelated)
+        first.submit(request["id"], reply)
+        current = first.pending()
+        self.assertEqual(current["phase"], "discover")
+        with self.assertRaises(ValueError):
+            first.submit(request["id"], reply)
+        self.assertEqual(first.pending(), current)
+        self.experiment.assert_not_called()
+
+    def test_external_corrections_keep_the_step_and_replace_the_id(self):
+        study = self.study(screen=approve, audit_rate=0)
+        study.start()
+        work = study.pending()
+        study.submit(work["id"], {})
+        corrected = study.pending()
+        self.assertIn("error", corrected)
+        self.assertEqual(corrected["step"], work["step"])
+        self.assertEqual(corrected["view"], work["view"])
+        self.assertNotEqual(corrected["id"], work["id"])
+        while corrected["role"] == "policy":
+            study.submit(corrected["id"], policy(corrected["phase"], corrected["view"]))
+            corrected = study.pending()
+        self.assertEqual(corrected["role"], "audit")
+        self.assertNotIn("previous", corrected)
+        reply = audit(corrected["stage"], corrected["view"])
+        study.submit(corrected["id"], {**reply, "refs": ["objective.success"]})
+        retry = study.pending()
+        self.assertIn("measurement.value", retry["error"])
+        self.assertEqual(retry["view"], corrected["view"])
+        self.assertNotIn("selection_reason", retry["view"])
+        with self.assertRaises(ValueError):
+            study.submit(corrected["id"], reply)
+        final = study.submit(retry["id"], reply)
+        self.assertEqual(final["status"], "recommended")
+        rows = Journal(self.db).entries("trial")
+        for packet in (work, corrected):
+            record = rows[packet["step"]]["data"]
+            self.assertEqual(record["invalid_attempts"][0]["request_id"], packet["id"])
+        self.experiment.assert_called_once()
+        self.measure.assert_called_once()
+        self.confirm.assert_called_once()
+
+    def test_interruption_after_submit_cannot_consume_a_second_answer(self):
+        study = self.study(policy=policy, screen=approve, audit_rate=0)
+        study.start()
+        work = study.pending()
+        reply = audit(work["stage"], work["view"])
+        record = Journal.record
+
+        def interrupt(journal, run, kind, label, data):
+            record(journal, run, kind, label, data)
+            if kind == "audit":
+                raise RuntimeError("interrupted")
+
+        with patch.object(Journal, "record", interrupt), self.assertRaisesRegex(
+            RuntimeError, "interrupted"
+        ):
+            study.submit(work["id"], reply)
+        with self.assertRaises(ValueError):
+            study.submit(work["id"], {})
+        with self.assertRaises(ValueError):
+            study.pending()
+        self.assertEqual(study.resume()["status"], "recommended")
+        self.assertIsNone(study.pending())
+        self.experiment.assert_called_once()
+        self.confirm.assert_called_once()
+
+    def test_resume_finishes_a_task_write_after_a_failed_checkpoint(self):
+        from langgraph.checkpoint.sqlite import SqliteSaver
+
+        study = self.study()
+        study.start()
+        work = study.pending()
+        with patch.object(SqliteSaver, "put", side_effect=RuntimeError("power loss")):
+            with self.assertRaisesRegex(RuntimeError, "power loss"):
+                study.submit(work["id"], policy(work["phase"], work["view"]))
+        self.assertEqual(self.study().resume()["status"], "paused")
+        self.assertEqual(study.pending()["phase"], "discover")
+        self.assertEqual(
+            [e["kind"] for e in Journal(self.db).entries("trial")], ["research", "reconnaissance"]
+        )
