@@ -151,7 +151,11 @@ The initial discovery view excludes interpretations and the metric case. For gen
 start a fresh context with only that view. Routes back to discovery can carry
 explicit repair feedback. Prioritization sees `interpretations`, `queue`,
 `leads`, `completed`, `rejected`, `deferred` and concise `dossiers` summaries.
-`completed` maps IDs to raw measurements. To nominate a completed proposal,
+`completed` holds each reviewed measurement once. Resolve a `result_<id>`
+observation here through `completed[id]`. Other stages receive it in `facts`.
+Promoted entries in the prioritization pool carry only their status. Read
+their mechanism from `dossiers[id].proposal.idea`. The full pool remains
+available to discovery and in the final state. To nominate a completed proposal,
 check `view["dossiers"][proposal_id]["assessment"]["eligible"]`.
 Other research stages see the active dossier flattened into the view, with
 visible `comments` and `diagnostics`. Raw trial output is loaded by its journal

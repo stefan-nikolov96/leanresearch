@@ -600,11 +600,15 @@ def _view(state, entries):
     if phase in ("screen", "audit", "argue"):
         view["focus"] = challenger.focus(state)
     if phase == "prioritize":
+        index = _index(state)
+        # Every result is already available in completed under its proposal ID.
+        scores = {"result_" + name for name in index["completed"]}
         return {
             **view,
-            **_index(state),
+            **index,
+            "facts": {k: v for k, v in state["facts"].items() if k not in scores},
             "interpretations": state["interpretations"],
-            "hypotheses": state["hypotheses"],
+            "hypotheses": hypotheses.choice_pool(state),
             "shortlist": state["shortlist"],
             "changes": hypotheses.changes(state, entries),
             "opportunities": opportunities.available(state),
