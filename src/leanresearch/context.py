@@ -62,6 +62,8 @@ def build_view(state, entries):
         view["focus"] = challenger.focus(state)
     if phase == "prioritize":
         index = _index(state)
+        if limit := state["spec"].get("exploration_concurrency"):
+            view["exploration"] = dict(max_concurrency=limit, outcomes=state.get("explored", {}))
         # Every result is already available in completed under its proposal ID.
         scores = {"result_" + name for name in index["completed"]}
         return {

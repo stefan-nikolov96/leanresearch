@@ -125,6 +125,11 @@ def check_spec(state, spec):
         raise ValueError("Missing or incompatible saved investigation")
 
 
+def assignments(checkpoint_id, choices):
+    """Derive the same neutral child IDs during dispatch, recovery and inspection."""
+    return {f"explore-{checkpoint_id}-{i}": item for i, item in enumerate(choices)}
+
+
 def _drive(
     graph, saver, database, run_id, initial, entries, *, resume, submission, interrupt_before
 ):
@@ -184,6 +189,9 @@ def _drive(
             )
             current = app.get_state(config)
         result = dict(current.values)
+        if "exploration" in result:
+            checkpoint = current.config["configurable"]["checkpoint_id"]
+            result["branch_ids"] = list(assignments(checkpoint, result["exploration"]))
         if current.next or current.tasks:
             result["status"] = "paused"
         if current.interrupts:
@@ -201,6 +209,9 @@ def build(spec, entries, append, advance, phases, confirm):
     interactive = spec.get("interactive", False)
 
     def route(state):
+        if "exploration" in state:
+            # Commit the request before the host prepares independent threads.
+            return END
         attempts = state.get("review_attempts")
         if attempts and "request_id" not in attempts[-1]:
             return "correct_review"

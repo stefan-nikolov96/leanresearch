@@ -1,7 +1,7 @@
 """Exploratory observations from completed branches, separate from parent trials."""
 
 from .criteria import finite_number
-from .dossier import _text, require
+from .dossier import _text, require, unresolved
 
 
 def _observation(parent, child, dossier):
@@ -19,6 +19,25 @@ def _observation(parent, child, dossier):
             require(key.startswith("result_") and original, "Unknown branch observation")
             key = original["proposal"]["observation"]
     return key
+
+
+def _scalar_score(score):
+    return all(finite_number(score[k]) or _text(score[k]) for k in ("value", "reference"))
+
+
+def outcome(child, key, run_id):
+    """Account for every assignment, even when it yielded no usable observation."""
+    result = dict(run_id=run_id, step=child["spec"]["origin"]["callbacks"])
+    if child["status"] == "failed":
+        return dict(result, status="failed")
+    dossier = child["dossiers"][key]
+    if unresolved(dossier):
+        result["needs_follow_up"] = True
+    if "verification" in dossier:
+        result["verification"] = dossier["verification"]["status"]
+    if dossier["status"] == "completed" and not _scalar_score(dossier["measurement"]):
+        return dict(result, status="unsupported")
+    return dict(result, status=dossier["status"])
 
 
 def collect(parent, name, child, rows):
@@ -50,10 +69,7 @@ def collect(parent, name, child, rows):
             and score == {k: v for k, v in measured.items() if k != "opportunities"},
             "Missing or incompatible branch measurement",
         )
-        require(
-            all(finite_number(score[k]) or _text(score[k]) for k in ("value", "reference")),
-            "Branch measurements need scalar values",
-        )
+        require(_scalar_score(score), "Branch measurements need scalar values")
         observations.append(
             dict(
                 exploratory=True,

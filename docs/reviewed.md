@@ -653,8 +653,10 @@ The parent initially favors damping to limit overshoot. After comparing
 both branches it retests the full drift. Repeating the test on the same
 trace gives no independent confirmation.
 
-On an existing `Study`, inspect what the policy could see before its first
-prioritization decision, then give another policy the same choice.
+The [policy can request the comparison](#let-the-policy-choose-when-to-branch)
+or the host can create branches directly. On an existing `Study`, inspect
+what the policy could see before its first prioritization decision, then
+give another policy the same choice.
 
 ```python
 point = next(p for p in study.history() if p["next"] == "prioritize" and p["forkable"])
@@ -771,6 +773,54 @@ numbers or nonempty strings, such as exact fractions.
 Raw trials, review verdicts and nominations stay in the child. Shared history
 is counted once. The parent still needs its own experiment and audit to
 nominate a candidate.
+
+### Let the policy choose when to branch
+
+Set `exploration_concurrency=2` on `Study` or `run_reviewed` to let a
+`prioritize` response request a comparison. The default keeps this option
+off. A positive integer limits simultaneous workers. Use one for thread-bound
+tools. The same [worker and search limits](#run-branches-in-parallel) apply.
+
+When independent tests could change which idea to pursue, return `explore`
+and explain the comparison. Otherwise use the ordinary `next` decision.
+For example, a policy with two untested hypotheses could return
+
+```json
+{
+  "reason": "Compare tracking error and overshoot before choosing a rule to retest.",
+  "explore": [
+    {"next": "full", "falsifier": "Full drift fails to beat repeat."},
+    {"next": "damped", "falsifier": "Damping fails to beat repeat."}
+  ]
+}
+```
+
+- Choose at least two distinct queued proposals or untested hypotheses.
+  Supply a falsifier for each hypothesis. Each choice can include the usual
+  inline claim and design. A required proof still precedes design. Include
+  any required opportunity comparison and diagnostic impacts at the top level.
+- The runner validates the entire request, saves it and starts one child
+  per choice. Each child records the assigned choice without another policy
+  call, follows the normal checks and repairs, then stops when that candidate
+  closes. Children cannot launch more comparisons or nominate a winner.
+- The parent keeps its queue and shortlist. At the next priority decision,
+  `view["exploration"]["outcomes"]` maps each attempted ID to its child run,
+  request step, status and any final verification status. If
+  `needs_follow_up` is true, inspect the child journal for open concerns
+  and diagnostics. Withdrawing the motivating observation removes the
+  outcome from the live view and preserves its journal record. Reviewed scalar
+  measurements become [exploratory facts](#bring-branch-evidence-back-to-a-decision).
+  Rejected, deferred, failed or unsupported results supply no score.
+  The parent can choose another comparison with fresh IDs, run its own test
+  of an explored candidate, return to discovery or stop.
+
+If a child needs a reply or recovery, the parent returns `status="paused"`
+and `branches` keyed by child run ID. Answer the child's request on that
+study, then call `parent.resume()`. Reopen a child with the parent's
+callbacks and settings, omitting `confirm` and `exploration_concurrency`.
+Use the child's `resume()` for an inline reviewer correction. Resuming the
+parent reuses completed siblings and recovers interrupted work. An inspection
+lists the planned `branch_ids` without executing them.
 
 ### Parallel search and recovery
 

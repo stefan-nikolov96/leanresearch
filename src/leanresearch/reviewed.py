@@ -29,6 +29,7 @@ def run_reviewed(
     search_online: bool = True,
     search_attempts: int = 1,
     search_concurrency: int | None = None,
+    exploration_concurrency: int | None = None,
     confirm: Callable[[dict], dict] | None = None,
     audit_rate: float = 0.1,
     interactive: bool = False,
@@ -43,6 +44,7 @@ def run_reviewed(
     Increase search_attempts only when repeated lookup is safe.
     Run up to two built-in searches concurrently. Registered search tools
     run serially unless search_concurrency is set explicitly.
+    Set exploration_concurrency to let priority decisions request comparisons.
     Supply a distinct audit callback that runs in a fresh context. The sampling
     rate applies only to routine screens. Every nomination needs an audit.
     With interactive=True a malformed review pauses with a pending_review.
@@ -65,6 +67,7 @@ def run_reviewed(
         search_online=search_online,
         search_attempts=search_attempts,
         search_concurrency=search_concurrency,
+        exploration_concurrency=exploration_concurrency,
         confirm=confirm,
         audit_rate=audit_rate,
         interactive=interactive,
@@ -89,6 +92,7 @@ class Study:
         search_online: bool = True,
         search_attempts: int = 1,
         search_concurrency: int | None = None,
+        exploration_concurrency: int | None = None,
         confirm: Callable | None = None,
         audit_rate: float = 0.1,
         interactive: bool = False,
@@ -145,6 +149,12 @@ class Study:
                 "Expected a positive integer search_concurrency",
             )
             spec["search_concurrency"] = search_concurrency
+        if exploration_concurrency is not None:
+            _require(
+                type(exploration_concurrency) is int and exploration_concurrency > 0,
+                "Expected a positive integer exploration_concurrency",
+            )
+            spec["exploration_concurrency"] = exploration_concurrency
         self._actors = dict(policy=policy, screen=screen, audit=audit)
         external = [role for role, callback in self._actors.items() if callback is None]
         if external:
@@ -154,17 +164,27 @@ class Study:
         self._confirm, self._pause = confirm, pause
 
     def _run(self, resume, submission=None):
-        return runtime.run(
-            self._database,
-            self._run_id,
-            self._spec,
-            actors=self._actors,
-            tools=self._tools,
-            confirm=self._confirm,
-            pause=self._pause,
-            resume=resume,
-            submission=submission,
-        )
+        while True:
+            result = runtime.run(
+                self._database,
+                self._run_id,
+                self._spec,
+                actors=self._actors,
+                tools=self._tools,
+                confirm=self._confirm,
+                pause=self._pause,
+                resume=resume,
+                submission=submission,
+            )
+            if "exploration" not in result or resume == "inspect":
+                return result
+            names = checkpoints.prepare_exploration(self._database, self._run_id, self._spec)
+            children = [self._child(name, _INHERIT) for name in names]
+            branches = run_branches(children, max_concurrency=self._spec["exploration_concurrency"])
+            if any(row["status"] in ("paused", "interrupted") for row in branches.values()):
+                return dict(result, status="paused", branches=branches)
+            checkpoints.aggregate(self._database, self._run_id, self._spec, names, automatic=True)
+            resume, submission = True, None
 
     def start(self) -> dict:
         """Run a new investigation until a handoff, confirmation pause or completion."""
@@ -211,8 +231,15 @@ class Study:
         Inherit the policy by default, supply an alternate callback, or use None for
         external decisions. The branch never inherits a confirmation evaluator.
         """
+        child = self._child(run_id, policy)
+        checkpoints.fork(
+            self._database, self._run_id, self._spec, checkpoint_id, run_id, child._spec
+        )
+        return child
+
+    def _child(self, run_id, policy):
         spec = self._spec
-        child = Study(
+        return Study(
             self._database,
             run_id,
             objective=spec["objective"],
@@ -226,8 +253,6 @@ class Study:
             search_attempts=spec.get("search_attempts", 1),
             search_concurrency=spec.get("search_concurrency"),
         )
-        checkpoints.fork(self._database, self._run_id, spec, checkpoint_id, run_id, child._spec)
-        return child
 
 
 def run_branches(branches: Iterable[Study], *, max_concurrency: int = 2) -> dict[str, dict]:

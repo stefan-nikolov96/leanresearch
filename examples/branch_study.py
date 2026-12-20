@@ -3,12 +3,11 @@
     python -m examples.branch_study
 """
 
-from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from examples.pending_review import OBJECTIVE, READINGS, experiment, measure, screen
-from leanresearch.reviewed import Study, run_branches
+from leanresearch.reviewed import Study
 
 
 DRIFT = {"full": 1, "damped": 0.5}
@@ -46,53 +45,61 @@ def audit(stage, view):
     )
 
 
+def adaptive_policy(phase, view):
+    if phase != "prioritize":
+        return policy(phase, view)
+    if view["completed"]:
+        return policy(phase, view, model=next(iter(view["completed"])))
+
+    trace = view["facts"]["trace"]
+    changes = [y - x for x, y in zip(trace, trace[1:])]
+    reversal = min(changes) < 0 < max(changes)
+    preferred = "damped" if reversal else "full"
+    queued = [p["id"] for p in view["queue"]]
+    if not view["exploration"]["outcomes"]:
+        if reversal and len(queued) > 1:
+            return dict(
+                reason="Test whether less overshoot on reversals offsets slower tracking on rises.",
+                explore=[policy(phase, view, model=k) for k in queued],
+            )
+        return policy(phase, view, model=preferred)
+
+    # These branches use the same transitions. Prefer less damping only if it wins.
+    scores = {
+        key: fact
+        for key, fact in view["facts"].items()
+        if isinstance(fact, dict) and fact.get("exploratory") and fact["meets_rule"]
+    }
+    if not scores:
+        return dict(next="finish", reason="No branch beat repeat.")
+    best = min(
+        scores, key=lambda k: (scores[k]["value"], scores[k]["source"]["proposal"] != preferred)
+    )
+    model = scores[best]["source"]["proposal"]
+    choice = policy(phase, view, model=model)
+    choice["reason"] = f"Retest {model} after {best} showed the lowest total error."
+    return choice
+
+
 def compare(db):
-    root = Study(
+    result = Study(
         db,
         "root",
         objective=OBJECTIVE,
         tools=dict(experiment=experiment, measure=measure),
+        policy=adaptive_policy,
         screen=screen,
         audit=audit,
         audit_rate=0,
         search_online=False,
-    )
-    packet = root.start()["pending"]
-    for phase in ("reconnaissance", "discover"):
-        packet = root.submit(packet["id"], policy(phase, packet["view"]))["pending"]
-    point = root.history()[-1]
-    branches = [
-        root.fork(point["id"], f"try-{model}", policy=partial(policy, model=model))
-        for model in DRIFT
-    ]
-
-    print("Shared readings", packet["view"]["facts"]["trace"])
-    print("Discovered models", ", ".join(p["id"] for p in packet["view"]["queue"]))
-    preferred = "damped"
-    print("Initial preference", preferred, "to limit overshoot")
-    results = run_branches(branches)
-    for label, result in results.items():
-        ((model, score),) = result["completed"].items()
+        exploration_concurrency=2,
+    ).start()
+    print("Shared readings", result["facts"]["trace"])
+    for key in result.get("branch_facts", {}):
+        score = result["facts"][key]
         metric = f"{score['metric']} {score['value']} vs repeat {score['reference']}"
-        print(f"{label} chose {model} | {metric}")
-
-    packet = root.aggregate(results.keys())["pending"]
-    view = packet["view"]
-    change = next(c for c in view["changes"] if c["kind"] == "branch_evidence")
-
-    # Both forecasts were scored on the same transitions. Here lower is better.
-    def rank(key):
-        fact = view["facts"][key]
-        return fact["value"], fact["source"]["proposal"] != preferred
-
-    best = min(change["facts"], key=rank)
-    model = view["facts"][best]["source"]["proposal"]
-    choice = policy("prioritize", view, model=model)
-    choice["reason"] = f"Retest {model} after {best} showed the lowest total error."
-    packet = root.submit(packet["id"], choice)["pending"]
-    finish = policy("prioritize", packet["view"], model=model)
-    result = root.submit(packet["id"], finish)
-    print("Parent retested", model, "| nomination", result["status"])
+        print(f"{score['source']['proposal']} | {metric}")
+    print("Parent nomination", result["nomination"], "|", result["status"])
 
 
 if __name__ == "__main__":
