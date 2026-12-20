@@ -133,6 +133,10 @@ An independent reviewer audits consequential changes, a sample of routine
 screens and every nomination. Before the runner freezes a choice, the
 reviewer weighs the strongest rival and states what the evidence supports.
 
+For [interactive reviews](docs/reviewed.md#correct-a-review), set
+`interactive=True` to let a reviewer correct a missing citation at the
+same step without repeating the experiment.
+
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 
 ```sh

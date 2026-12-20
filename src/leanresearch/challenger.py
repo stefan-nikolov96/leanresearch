@@ -4,7 +4,7 @@ from collections import Counter
 from hashlib import sha256
 import json
 
-from .dossier import fields, require, visible_comments
+from .dossier import require, visible_comments
 
 
 _TRIGGERS = {
@@ -134,10 +134,12 @@ def triggers(state, view, screen, run_id, step):
     reasons = _material_triggers(stage, view) | _declared(screen)
     if stage in state["pending_audits"]:
         reasons.add("recheck")
-    if stage in ("hypothesis", "plan") and "family" in view["formalization"]:
-        fields(view["formalization"], "family")
-        if view["formalization"]["family"] not in state["reviewed_families"]:
-            reasons.add("new_family")
+    if (
+        stage in ("hypothesis", "plan")
+        and "family" in view["formalization"]
+        and view["formalization"]["family"] not in state["reviewed_families"]
+    ):
+        reasons.add("new_family")
     if (
         stage in ("experiment", "plan")
         and view["design"]["control"] != view["objective"]["baseline"]
@@ -176,7 +178,10 @@ def audit_summary(entries):
             changed += first["prediction"] != data["assessment"]["prediction"]
     return dict(
         calls=len(audits),
-        elapsed_ms=sum(a["elapsed_ms"] for a in audits),
+        elapsed_ms=sum(
+            a["elapsed_ms"] + sum(t["elapsed_ms"] for t in a.get("invalid_attempts", []))
+            for a in audits
+        ),
         by_trigger=dict(reasons),
         challenges=sum(a["next"] == "argue" for a in audits),
         changed_predictions=changed,

@@ -80,25 +80,30 @@ def validate_refs(view, refs):
         require(value not in (None, "", [], {}), f"Empty evidence {path}")
 
 
-def validate_pass(view, refs):
-    """Require resolvable references on both sides of the comparison at each gate."""
-    validate_refs(view, refs)
+def pass_references(view):
+    """Return base citation groups for an advancing review. Cite one path per group."""
     fact = "facts." + view["proposal"]["observation"]
     claim = "verification.status" if "verification" in view else "formalization.claim"
     required = {
-        "hypothesis": ((fact,), (claim,)),
-        "plan": ((fact,), (claim,), ("design.inputs", "design.protocol")),
-        "experiment": (("formalization.claim",), ("design.inputs", "design.protocol")),
-        "evidence": (("objective.metric", "objective.success"), ("measurement.value",)),
-        "selection": (("objective.success",), ("measurement.value",)),
-    }
-    for choices in required[view["stage"]]:
+        "hypothesis": [[fact], [claim]],
+        "plan": [[fact], [claim], ["design.inputs", "design.protocol"]],
+        "experiment": [["formalization.claim"], ["design.inputs", "design.protocol"]],
+        "evidence": [["objective.metric", "objective.success"], ["measurement.value"]],
+        "selection": [["objective.success"], ["measurement.value"]],
+    }[view["stage"]]
+    if "pilot" in view:
+        required.append(["pilot." + key for key in view["pilot"]])
+    return required
+
+
+def validate_pass(view, refs):
+    """Require resolvable references on both sides of the comparison at each gate."""
+    validate_refs(view, refs)
+    for choices in pass_references(view):
         require(
             any(r == key or r.startswith(key + ".") for r in refs for key in choices),
             f"PASS needs a reference to {' or '.join(choices)}",
         )
-    if "pilot" in view:
-        require(any(r.startswith("pilot.") for r in refs), "PASS must cite the pilot")
 
 
 def review_level(view, response):
