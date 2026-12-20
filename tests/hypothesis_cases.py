@@ -55,6 +55,61 @@ class HypothesisTests(unittest.TestCase):
             **opts,
         )
 
+    def test_correct_original_observation_at_the_same_step_after_a_new_result(self):
+        def decide(phase, view):
+            if phase == "discover":
+                return {"hypotheses": [idea("other"), idea("original")]}
+            if phase == "prioritize":
+                if not view["completed"]:
+                    return choose("other", shortlist=["other", "original"])
+                if "original" not in view["completed"]:
+                    return choose("original")
+            return policy(phase, view)
+
+        def wrong_fact(stage, view):
+            if stage == "hypothesis" and view["proposal"]["id"] == "original":
+                return dict(
+                    level=1,
+                    claim="Lower paired error",
+                    concern="The other result may be a confounder",
+                    check="The comparison is meaningful on paired readings.",
+                    refs=["facts.result_other", "formalization.claim"],
+                )
+            return approve(stage, view)
+
+        failed = self.run_study(decide, "unattended", screen=wrong_fact)
+        self.assertEqual(failed["status"], "failed")
+        self.assertIn("facts.trace", failed["reason"])
+        self.trial.reset_mock()
+        paused = self.run_study(decide, screen=wrong_fact, interactive=True)
+        self.assertEqual(paused["status"], "paused")
+        pending = paused["pending_review"]
+        self.assertEqual(pending["phase"], "screen")
+        self.assertEqual(pending["step"], paused["callbacks"] + 1)
+        self.assertEqual(pending["required_refs"], [["facts.trace"], ["formalization.claim"]])
+        self.assertIn("facts.trace", pending["attempts"][0]["error"])
+        self.assertIn("result_other", pending["view"]["facts"])
+        self.assertEqual(len(Journal(self.db).entries("study")), pending["step"])
+        self.trial.assert_called_once()
+        self.confirm.assert_not_called()
+
+        def correct(stage, view):
+            if view["callbacks"] + 1 == pending["step"]:
+                self.assertEqual(view, pending["view"])
+                return dict(wrong_fact(stage, view), refs=["facts.trace", "formalization.claim"])
+            return approve(stage, view)
+
+        result = self.run_study(decide, screen=correct, interactive=True, resume=True)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertNotIn("pending_review", result)
+        self.assertEqual(self.trial.call_count, 2)
+        self.confirm.assert_called_once()
+        data = Journal(self.db).entries("study")[pending["step"]]["data"]
+        self.assertEqual(data["invalid_attempts"], pending["attempts"])
+        self.assertEqual(data["invalid_attempts"][0]["result"]["refs"][0], "facts.result_other")
+        self.assertEqual(data["result"]["refs"][0], "facts.trace")
+        self.assertEqual(result["dossiers"]["original"]["comments"][0]["id"], pending["step"])
+
     def test_choice_can_include_the_claim_but_cannot_skip_verification(self):
         def decide(phase, view):
             if phase == "discover":

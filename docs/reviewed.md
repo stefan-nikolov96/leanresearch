@@ -581,9 +581,12 @@ When migrating a caller, remove the `budget` argument and replace any logic
 using `remaining` with an explicit stopping rule.
 
 A failed diagnostic leaves its concern open. Other tool exceptions defer the
-active candidate. Invalid policy or review records and exceptions in those
-callbacks end the study with `failed`. A nomination without an evaluator is `unconfirmed`. A separate
-`confirm(step)` receives only the frozen experiment and returns a record with
+active candidate. Invalid policy records and exceptions in the policy
+or reviewers end the study with `failed`. Invalid review records also end a
+study by default. [Interactive correction](#correct-a-review) lets the same
+reviewer resubmit at that step. A nomination without an evaluator is
+`unconfirmed`. A separate `confirm(step)` receives only the frozen
+experiment and returns a record with
 boolean `accept`. Rejection, malformed output or an evaluator exception retains
 the incumbent. Confirmation never feeds back into the queue.
 
@@ -594,6 +597,50 @@ original pause setting and reuses committed responses. An interrupted callback
 can repeat before its evidence commits. Pin code and data yourself, and make
 costly jobs restartable. Resume older checkpoints in their original Git
 checkout. Input projection cannot isolate external memory shared by callbacks.
+
+### Correct a review
+
+Set `interactive=True` at the start of a study and on resume when the host can
+ask a reviewer for corrections. A malformed JSON-compatible reply from
+`screen` or `audit` returns `status="paused"` with a `pending_review`. A valid
+challenge still goes to argument. A pause before confirmation has no
+`pending_review`.
+
+```python
+settings = dict(
+    objective=objective, policy=policy, screen=screen,
+    audit=independent_reviewer, tools=tools, interactive=True,
+)
+result = run_reviewed(database, run_id, **settings)
+if pending := result.get("pending_review"):
+    view = pending["view"]
+    fact = view["proposal"]["observation"]
+    print(pending["phase"], pending["step"], pending["attempts"][-1]["error"])
+    print(fact, view["facts"][fact], pending["required_refs"])
+```
+
+Send only the pending packet to the original reviewer. For example, a new
+result can change priority while the hypothesis still needs a citation to
+`facts.initial`. Give the reviewer the error and let them decide how to respond.
+
+- Use `run_reviewed(database, run_id, resume="inspect", **settings)` to
+  recover the packet after a restart without calling the reviewer.
+- Once the callback can return the replacement, use
+  `run_reviewed(database, run_id, resume=True, **settings)`. It receives the
+  same view. Another invalid reply pauses again. If a crash left a committed
+  reply ahead of the checkpoint, resume to recover it before inspecting.
+
+`leanresearch.dossier.pass_references(view)` gives the same base citation
+groups before submission. For an advancing review, cite one path from each
+group. The [selection rules](#diagnostics-and-selection) also apply.
+
+The SQLite checkpoint saves each rejected reply and error while paused.
+After correction, the journal stores them in `data.invalid_attempts` on
+the single committed review. The callback index and experiment references
+stay fixed. Audit time includes rejected attempts. Rejected comments,
+opportunities and verdicts never enter the dossier.
+
+### Further checks
 
 Run the [blind screening exercise](../benchmarks/screening/README.md) to
 evaluate a reviewer independently of the research policy. For integration tests

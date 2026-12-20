@@ -89,7 +89,7 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
     graph.add_edge("confirm", end)
 
 
-def _drive(graph, saver, database, run_id, initial, entries, *, first, resume):
+def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, interrupt_before=()):
     """Resume a matching investigation and preserve its original pause boundary."""
     # LangGraph requires a positive integer. Allow every step the journal can index.
     config = {"configurable": {"thread_id": run_id}, "recursion_limit": sys.maxsize}
@@ -108,18 +108,28 @@ def _drive(graph, saver, database, run_id, initial, entries, *, first, resume):
                 raise ValueError("Incompatible evidence for saved investigation")
         elif current.values or entries:
             raise ValueError("Run ID already exists. Resume or choose a new ID.")
-        if not resume or current.next:
+        if resume == "inspect":
+            # A crash can leave a committed reply one step ahead of its checkpoint.
+            # Do not present an already answered review as open for correction.
+            if current.next:
+                expected = 1 + current.values["callbacks"] + int(current.next == ("confirm",))
+                if len(entries) > expected:
+                    raise ValueError("Resume to recover the committed response before inspection")
+        elif not resume or current.next:
+            stops = list(interrupt_before)
+            if initial["pause"]:
+                stops.append("confirm")
             app.invoke(
                 None if resume else initial,
                 config,
                 durability="sync",
-                interrupt_before=["confirm"] if initial["pause"] else [],
+                interrupt_before=stops,
             )
             current = app.get_state(config)
         result = dict(current.values)
         if current.next:
             result["status"] = "paused"
         result["confirmation"] = (
-            entries[-1]["data"] if entries[-1]["kind"] == "confirmation" else None
+            entries[-1]["data"] if entries and entries[-1]["kind"] == "confirmation" else None
         )
         return result

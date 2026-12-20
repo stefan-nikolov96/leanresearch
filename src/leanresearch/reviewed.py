@@ -8,7 +8,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 from time import perf_counter
-from typing import Callable, Mapping
+from typing import Callable, Literal, Mapping
 
 from . import challenger, discovery, hypotheses, opportunities
 from .criteria import evaluate_criteria, finite_number, validate_criteria
@@ -19,6 +19,7 @@ from .dossier import (
     comment,
     fields as _fields,
     new_dossier,
+    pass_references,
     pending_diagnostics,
     repair,
     require as _require,
@@ -496,6 +497,8 @@ def _formalize(state, claim, tools):
     _require(isinstance(claim, dict), "Supply a formalization record")
     challenger.validate_submission(claim)
     _fields(claim, "domain", "claim")
+    if "family" in claim:
+        _fields(claim, "family")
     _active(state)["formalization"] = claim
     if "verification" in claim:
         _require(
@@ -712,8 +715,9 @@ def run_reviewed(
     search_online: bool = True,
     confirm: Callable[[dict], dict] | None = None,
     audit_rate: float = 0.1,
+    interactive: bool = False,
     pause: bool = False,
-    resume: bool = False,
+    resume: bool | Literal["inspect"] = False,
 ) -> dict:
     """Run a reviewed study until the policy finishes or a callback fails.
 
@@ -722,6 +726,9 @@ def run_reviewed(
     Set search_online=False for local snapshots or supply a trusted search(query) tool.
     Supply a distinct audit callback that runs in a fresh context. The sampling
     rate applies only to routine screens. Every nomination needs an audit.
+    With interactive=True a malformed review pauses with a pending_review.
+    Use resume="inspect" to read it or resume=True to call the same reviewer
+    with the unchanged view at the same step.
     Reviewers receive a stage and a projected view. Experiment and verification
     take keyword inputs. Other tools receive
     the current dossier view. See docs/reviewed.md for the contracts and recovery boundaries.
@@ -733,6 +740,8 @@ def run_reviewed(
     if "metric_bound" in objective:
         _require(finite_number(objective["metric_bound"]), "Supply a finite numeric metric_bound")
     validate_criteria(objective.get("criteria", []))
+    _require(type(interactive) is bool, "Expected a boolean interactive")
+    _require(type(resume) is bool or resume == "inspect", "Expected a boolean resume or 'inspect'")
     _require(type(search_online) is bool, "Expected a boolean search_online")
     tools = dict(tools)
     _require(
@@ -757,6 +766,8 @@ def run_reviewed(
         audit_rate=audit_rate,
         confirm=confirm is not None,
     )
+    if interactive:
+        spec["interactive"] = True
     journal = Journal(database)
     entries = journal.entries(run_id)
     cache = (
@@ -798,6 +809,8 @@ def run_reviewed(
         view = state["searches"][0] if phase == "search" else _view(state, entries)
         name = view.get("proposal", {}).get("id")
         request = dict(step=step, proposal=name, stage=state["stage"])
+        if "review_attempts" in state:
+            request["invalid_attempts"] = state.pop("review_attempts")
         if phase == "search":
             request["inputs"] = view
         elif phase == "diagnostic":
@@ -852,6 +865,14 @@ def run_reviewed(
                     if outcome["valid"] is not None:
                         data = {**data, "assessment": outcome}
             except ValueError as exc:
+                if interactive and not saved and phase in ("screen", "audit"):
+                    # The rejected transition may already have changed comments,
+                    # opportunities or audit triggers. Only keep its evidence.
+                    attempt = dict(result=data["result"], error=str(exc))
+                    if phase == "audit":
+                        attempt["elapsed_ms"] = data["elapsed_ms"]
+                    attempts = [*snapshot.get("review_attempts", []), attempt]
+                    return {**snapshot, "review_attempts": attempts}
                 state.update(phase="freeze", status="failed", reason=f"{phase}: {exc}")
         if saved:
             _require(data["next"] == state["phase"], "Saved route disagrees with review")
@@ -859,10 +880,16 @@ def run_reviewed(
             append(phase, name or phase, {**data, "next": state["phase"]})
         return state
 
+    def route(state):
+        return "correct_review" if "review_attempts" in state else state["phase"]
+
     graph = StateGraph(dict)
     for phase in _PHASES:
         graph.add_node(phase, partial(advance, phase))
-        graph.add_conditional_edges(phase, lambda state: state["phase"])
+        graph.add_conditional_edges(phase, route)
+    if interactive:
+        graph.add_node("correct_review", lambda state: advance(state["phase"], state))
+        graph.add_conditional_edges("correct_review", route)
     graph.add_edge(START, "reconnaissance")
     _add_decision(
         graph,
@@ -902,7 +929,19 @@ def run_reviewed(
         entries,
         first="reconnaissance",
         resume=resume,
+        interrupt_before=("correct_review",) if interactive else (),
     )
+    if "review_attempts" in result:
+        view = _view(result, entries)
+        attempts = result.pop("review_attempts")
+        result["reason"] = attempts[-1]["error"]
+        result["pending_review"] = dict(
+            phase=result["phase"],
+            step=result["callbacks"] + 1,
+            view=view,
+            required_refs=pass_references(view),
+            attempts=attempts,
+        )
     # Preserve the public queue and outcome views for callers of the reviewed runner.
     result.update(_index(result))
     result["audit_summary"] = challenger.audit_summary(entries)
