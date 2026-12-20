@@ -54,9 +54,8 @@ def prepare(path, arm, *, offline=False):
         discovery = (
             "Live Lean Finder is enabled. Cache misses send your question to a public service."
         )
-    intro = (BASE / "prompt.txt").read_text().format(
-        workspace=path, discovery=discovery, reference=reference
-    )
+    template = (BASE / "prompt.txt").read_text()
+    intro = template.format(workspace=path, discovery=discovery, reference=reference)
     (path / "brief.md").write_text(intro + "\n" + "\n".join(parts))
 
 
