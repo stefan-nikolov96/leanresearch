@@ -28,7 +28,8 @@ def prepare(path, arm, *, offline=False):
     script = (BASE / "step.py").read_text().split("\n", 1)[1]
     (path / "step").write_text(f"#!{sys.executable}\n" + script)
     (path / "step").chmod(0o755)
-    files = ["task.md", "evidence.md", "SKILL.md"]
+    parts = [(path / name).read_text() for name in ("task.md", "evidence.md", "SKILL.md")]
+    reference = ""
     if arm == "A":
         # -S plus a single package keeps editable and wheel installs out of A.
         deps = path / ".dependencies"
@@ -43,8 +44,9 @@ def prepare(path, arm, *, offline=False):
         # The introductory walkthrough contains the solution and holdout details.
         guide = (ROOT / "docs/reviewed.md").read_text()
         api = guide[guide.index("### Policy") : guide.index("## Stopping and recovery")]
-        (path / "tools.md").write_text((BASE / "tools.md").read_text() + "\n" + api)
-        files.append("tools.md")
+        (path / "tools.md").write_text(api)
+        parts.append((BASE / "tools.md").read_text())
+        reference = ' You may also run "cat tools.md" for the full callback reference.'
     if offline or offline_required():
         discovery = "Offline practice. Only exact saved queries are available."
     else:
@@ -52,8 +54,10 @@ def prepare(path, arm, *, offline=False):
         discovery = (
             "Live Lean Finder is enabled. Cache misses send your question to a public service."
         )
-    intro = (BASE / "prompt.txt").read_text().format(workspace=path, discovery=discovery)
-    (path / "brief.md").write_text(intro + "\n" + "\n".join((path / f).read_text() for f in files))
+    intro = (BASE / "prompt.txt").read_text().format(
+        workspace=path, discovery=discovery, reference=reference
+    )
+    (path / "brief.md").write_text(intro + "\n" + "\n".join(parts))
 
 
 def assignments(blocks):

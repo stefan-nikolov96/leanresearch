@@ -39,6 +39,16 @@ class GaugeStaging(unittest.TestCase):
             if metadata["arm"] == "B":
                 self.assertIn('objective["criteria"]', brief)
                 self.assertIn('audit("selection", view)', brief)
+                self.assertIn("cat tools.md", brief)
+                self.assertIn("formalization", brief)
+                self.assertNotIn("### Selective repair", brief)
+                reference = (trial / "tools.md").read_text()
+                self.assertIn("### Selective repair", reference)
+                self.assertNotIn("246 development", reference)
+                self.assertNotIn("gauge_reviewed", reference)
+            else:
+                self.assertNotIn("cat tools.md", brief)
+                self.assertFalse((trial / "tools.md").exists())
         a, b = [self.directory / trial for trial in list(self.trials)[:2]]
         for file in ("task.md", "evidence.md", "development.json", "SKILL.md"):
             self.assertEqual((a / file).read_bytes(), (b / file).read_bytes())
