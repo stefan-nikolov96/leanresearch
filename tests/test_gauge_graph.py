@@ -49,7 +49,7 @@ class ReviewedGaugeTests(unittest.TestCase):
                 gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
                 self.assertIn("g01, g04", comment["impact"])
-                self.assertEqual(paused["callbacks"], 30)
+                self.assertEqual(paused["callbacks"], 29)
                 log = Journal(db).entries("practice")
                 audits = [e["data"] for e in log if e["kind"] == "audit"]
                 self.assertEqual(

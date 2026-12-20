@@ -397,7 +397,7 @@ class ReviewedTests(unittest.TestCase):
             self.run_study(resume=True)
         self.confirm.assert_not_called()
 
-    def test_metric_switch_reopens_measurement_even_when_screen_misses_it(self):
+    def test_metric_switch_reopens_measurement_before_review(self):
         def score(view):
             if "feedback" in view:
                 return measure(view)
@@ -414,6 +414,7 @@ class ReviewedTests(unittest.TestCase):
         self.assertEqual(result["status"], "recommended")
         self.assertEqual(result["completed"]["reverse"]["metric"], "MAE")
         self.assertEqual(self.kinds.count("measure"), 2)
+        self.assertEqual(self.kinds[self.kinds.index("measure") + 1], "argue")
         self.compare.assert_called_once()
         overrides = [
             e["data"]["override"]
@@ -446,12 +447,16 @@ class ReviewedTests(unittest.TestCase):
                 return dict(claim="Uniform improvement", domain="All inputs", verification={})
             return policy(phase, view)
 
-        def pass_with_solver(stage, view):
-            return dict(approve(stage, view), refs=["facts.trace", "verification.status"])
-
+        pass_with_solver = Mock(
+            return_value=dict(
+                approve("hypothesis", {}), refs=["facts.trace", "verification.status"]
+            )
+        )
         self.tools["verification"] = lambda: {"status": "refuted"}
         result = self.run_study(policy=formal, screen=pass_with_solver)
         self.assertIn("refuted", result["rejected"]["reverse"]["objection"])
+        pass_with_solver.assert_not_called()
+        self.assertEqual(self.kinds[self.kinds.index("verification") + 1], "argue")
         self.compare.assert_not_called()
 
     def test_rediscovery_preserves_queue_and_defers_failed_tool(self):

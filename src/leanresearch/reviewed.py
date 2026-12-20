@@ -130,20 +130,15 @@ def _freeze(state, name, reason):
     )
 
 
-def _override(view):
-    """Check hard prerequisites even when the reviewer missed a contradiction."""
-    if view["stage"] == "hypothesis" and "verification" in view:
-        check = view["verification"]
-        expected = "feasible" if check.get("mode") == "exists" else "proved"
-        if check["status"] != expected:
-            verdict = "INCONCLUSIVE" if check["status"] == "unknown" else "CHALLENGE"
-            return dict(
-                verdict=verdict, concern=f"Required verification returned {check['status']}"
-            )
-    if view["stage"] == "evidence":
-        for key in ("metric", "baseline"):
-            if view["measurement"][key] != view["objective"][key]:
-                return dict(verdict="CHALLENGE", concern=f"Measurement changed {key}")
+def _block(state, stage, step, concern, ref):
+    """Record a non-negotiable failure at the tool step that demonstrated it."""
+    work = _active(state)
+    if stage == "evidence":
+        work["assessment"] = assessment(valid=False)
+    comment(work, stage, step, 5, dict(concern=concern, refs=[ref]))
+    work["concern"] = concern
+    state.update(phase="argue", stage=stage)
+    return dict(verdict="CHALLENGE", concern=concern)
 
 
 def _schedule_diagnostic(state, stage, tools):
@@ -228,12 +223,14 @@ def _review(state, view, response, step, tools, run_id):
     level = review_level(view, response)
     stage = state["stage"]
     dossier = _active(state)
-    override = _override(view)
-    if override is not None and level != 5:
-        response = override
-        level = None if override["verdict"] == "INCONCLUSIVE" else 5
-    else:
-        override = None
+    override = None
+    if (
+        stage == "hypothesis"
+        and view.get("verification", {}).get("status") == "unknown"
+        and level != 5
+    ):
+        override = dict(verdict="INCONCLUSIVE", concern="Required verification returned unknown")
+        level, response = None, override
 
     if level is None:
         dossier["concern"] = response["concern"]
@@ -292,7 +289,7 @@ def _repair(state, view, response, step):
     dossier = _active(state)
     objection = dossier["comments"][-1]
     if route in ("proceed", "reconsider"):
-        _require(objection["level"] == 4 and not _override(view), "A violation requires repair")
+        _require(objection["level"] == 4, "A violation requires repair")
         _fields(response, "reason")
         validate_pass(view, response.get("refs"))
         if route == "reconsider":
@@ -530,6 +527,15 @@ def _advance(state, view, response, step, tools, run_id):
     elif phase == "verification":
         _fields(response, "status")
         work["verification"] = response
+        expected = "feasible" if response.get("mode") == "exists" else "proved"
+        if response["status"] not in (expected, "unknown"):
+            return _block(
+                state,
+                "hypothesis",
+                step,
+                f"Required verification returned {response['status']}",
+                "verification.status",
+            )
         _screen(state, "hypothesis")
     elif phase in ("screen", "audit"):
         opportunities.record(state, response, step)
@@ -561,6 +567,11 @@ def _advance(state, view, response, step, tools, run_id):
         )
         opportunities.record(state, response, step)
         work["measurement"] = {k: v for k, v in response.items() if k != "opportunities"}
+        for key in ("metric", "baseline"):
+            if response[key] != view["objective"][key]:
+                return _block(
+                    state, "evidence", step, f"Measurement changed {key}", f"measurement.{key}"
+                )
         if not _schedule_diagnostic(state, "experiment", tools):
             _screen(state, "evidence")
 

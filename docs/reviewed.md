@@ -66,8 +66,8 @@ checks full coverage, recomputes pooled MAE from per-gauge errors and compares
 the winner with the one-change rule. The conclusion covers pooled MAE only.
 
 The runner freezes the candidate before opening the public practice holdout.
-Expect seven screens, two family audits, one selection audit, one argument,
-one diagnostic and two experiments. The journal records 30 callbacks.
+Expect six screens, two family audits, one selection audit, one argument,
+one diagnostic and two experiments. The journal records 29 callbacks.
 This deterministic exercise checks routing on known data.
 
 ## Read a research dossier
@@ -361,9 +361,9 @@ references resolve. The reviewer judges scientific relevance.
 
 Cite the motivating fact and use `formalization.claim` for empirical hypotheses.
 A design may cite `design.protocol` and evidence may cite `objective.success`.
-A refuted required guarantee or a measurement with a changed baseline or
-metric blocks advancement. An unknown required check remains inconclusive.
-The journal preserves any override.
+A refuted required guarantee or a changed baseline or metric goes directly
+to repair. The tool step records the block before any review or diagnostic.
+An unknown required check remains inconclusive.
 
 You can replace `"level": 0` with `"verdict": "PASS"` or `"level": 4` with
 `"verdict": "CHALLENGE"`. Keep the other fields for that level. When a decision
