@@ -111,9 +111,16 @@ class DirectionTests(unittest.TestCase):
             return policy(phase, view)
 
         def review(stage, view):
-            if stage == "selection" and view["proposal"]["id"] == "reverse":
+            name = view["proposal"]["id"]
+            if stage == "selection":
+                self.assertNotIn("result_" + name, view["facts"])
+            if stage == "selection" and name == "reverse":
                 return dict(OBJECTION, challenge=dict(CHALLENGE, private_note="Withhold this"))
-            return audit(stage, view)
+            reply = audit(stage, view)
+            if stage == "selection":
+                self.assertEqual(view["facts"]["result_reverse"]["value"], 2)
+                reply["refs"].append("facts.result_reverse.value")
+            return reply
 
         reviewer = Mock(side_effect=review)
         planner = Mock(side_effect=decide)

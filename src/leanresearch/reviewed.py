@@ -683,6 +683,9 @@ def _view(state, entries):
     if "experiment_step" in view:
         view["result"] = entries[view["experiment_step"]]["data"]["result"]
     if state["stage"] == "selection":
+        # The nominee is already in measurement. A rival may be the motivating fact.
+        view["facts"] = state["facts"].copy()
+        view["facts"].pop("result_" + state["active"])
         view.update(
             alternatives=challenger.alternatives(state),
             criteria=dossier["assessment"]["criteria"],
