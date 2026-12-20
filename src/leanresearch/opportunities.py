@@ -1,7 +1,6 @@
 """Sourced observations that may warrant a proposal in this investigation."""
 
-from .dossier import fields, require
-from .graph import _text
+from .dossier import _text, fields, require
 
 
 def record(state, response, step):

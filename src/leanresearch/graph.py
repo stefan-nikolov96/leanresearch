@@ -1,14 +1,11 @@
 """Checkpoint recovery and frozen decisions for the reviewed LangGraph workflow."""
 
 from copy import deepcopy
+from functools import partial
 import json
 import sys
 
 from .journal import _evidence_json
-
-
-def _text(value):
-    return isinstance(value, str) and bool(value.strip())
 
 
 def _langgraph():
@@ -16,7 +13,9 @@ def _langgraph():
         from langgraph.checkpoint.sqlite import SqliteSaver
         from langgraph.graph import END, START, StateGraph
     except ImportError as exc:
-        raise ImportError("Install leanresearch[langgraph] to run a reviewed investigation") from exc
+        raise ImportError(
+            "Install leanresearch[langgraph] to run a reviewed investigation"
+        ) from exc
     return StateGraph, START, END, SqliteSaver
 
 
@@ -133,3 +132,40 @@ def _drive(graph, saver, database, run_id, initial, entries, *, first, resume, i
             entries[-1]["data"] if entries and entries[-1]["kind"] == "confirmation" else None
         )
         return result
+
+
+def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume):
+    """Connect the serial research steps to the checkpoint and confirmation boundaries."""
+    StateGraph, START, END, saver = _langgraph()
+    interactive = initial["spec"].get("interactive", False)
+
+    def route(state):
+        return "correct_review" if "review_attempts" in state else state["phase"]
+
+    graph = StateGraph(dict)
+    for phase in phases:
+        graph.add_node(phase, partial(advance, phase))
+        graph.add_conditional_edges(phase, route)
+    if interactive:
+        graph.add_node("correct_review", lambda state: advance(state["phase"], state))
+        graph.add_conditional_edges("correct_review", route)
+    graph.add_edge(START, "reconnaissance")
+    _add_decision(
+        graph,
+        END,
+        entries,
+        append,
+        confirm,
+        lambda s: s["dossiers"][s["nomination"]]["experiment_step"],
+    )
+    return _drive(
+        graph,
+        saver,
+        database,
+        run_id,
+        initial,
+        entries,
+        first="reconnaissance",
+        resume=resume,
+        interrupt_before=("correct_review",) if interactive else (),
+    )

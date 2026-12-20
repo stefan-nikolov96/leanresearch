@@ -1,7 +1,6 @@
 """Preserve alternatives, rank when needed and commit only one proposal at a time."""
 
-from .dossier import fields, new_dossier, require
-from .graph import _text
+from .dossier import _text, fields, new_dossier, require
 
 
 def _signature(item):
