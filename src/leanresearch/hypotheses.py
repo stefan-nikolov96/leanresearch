@@ -164,6 +164,7 @@ def promote(state, view, response, step):
     state["shortlist"] = shortlist[1:]
     selected = pool[name]
     selected["status"] = "promoted"
-    proposal = {k: v for k, v in selected.items() if k not in ("status", "step", "mechanism")}
+    # Reviewers can cite the original mechanism through another dossier.
+    proposal = {k: v for k, v in selected.items() if k not in ("status", "step")}
     proposal.update(idea=selected["mechanism"], falsifier=response["falsifier"])
     state["dossiers"][name] = new_dossier(proposal, selected["step"])

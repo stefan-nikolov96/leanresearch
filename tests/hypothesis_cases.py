@@ -98,7 +98,13 @@ class HypothesisTests(unittest.TestCase):
                 return dict(next="finish", nomination="0", reason="Best screened improvement")
             return policy(phase, view)
 
-        result = self.run_study(decide)
+        def cite_rival(stage, view):
+            reply = audit(stage, view)
+            if stage == "selection":
+                reply["refs"].append(f"alternatives.{reply['rival']}.proposal.mechanism")
+            return reply
+
+        result = self.run_study(decide, audit=cite_rival)
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(len(result["hypotheses"]), 52)
         self.assertEqual(result["hypotheses"]["copy"]["duplicate_of"], "0")
