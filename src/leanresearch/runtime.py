@@ -8,7 +8,7 @@ from urllib.error import URLError
 
 from . import context, discovery, graph, protocol, telemetry
 from .dossier import require as _require
-from .journal import Journal, _evidence_json
+from .journal import BRANCH_BUSY_SECONDS, Journal, _evidence_json
 
 
 def _attempt(call):
@@ -40,7 +40,9 @@ def _transient(error):
 def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submission):
     interactive = spec.get("interactive", False)
     search_online = spec["search_online"]
-    journal = Journal(database)
+    journal = (
+        Journal(database, timeout=BRANCH_BUSY_SECONDS) if resume == "branch" else Journal(database)
+    )
     entries = journal.entries(run_id)
     cache = (
         journal.path.parent

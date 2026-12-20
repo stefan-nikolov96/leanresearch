@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import Context
 import json
 from pathlib import Path
-from typing import Callable, Literal, Mapping
+from typing import Callable, Iterable, Literal, Mapping
 
 from . import checkpoints, runtime
 from .criteria import finite_number, validate_criteria
@@ -213,3 +215,41 @@ class Study:
         )
         checkpoints.fork(self._database, self._run_id, spec, checkpoint_id, run_id, child._spec)
         return child
+
+
+def run_branches(branches: Iterable[Study], *, max_concurrency: int = 2) -> dict[str, dict]:
+    """Advance sibling studies independently and return host results in input order.
+
+    Each child owns its checkpoint and can be reopened after a crash. Open
+    requests and reviewer corrections stay paused. Use thread-safe callbacks,
+    or set max_concurrency=1 for tools bound to the calling thread.
+    """
+    _require(
+        type(max_concurrency) is int and max_concurrency > 0,
+        "Expected a positive integer max_concurrency",
+    )
+    children = list(branches)
+    _require(children and all(isinstance(s, Study) for s in children), "Supply branch studies")
+    specs = {child._run_id: child._spec for child in children}
+    _require(len(specs) == len(children), "Duplicate branch run ID")
+    database = Path(children[0]._database).resolve()
+    _require(
+        all(Path(s._database).resolve() == database for s in children),
+        "Branches must use the same database",
+    )
+    checkpoints.check_siblings(database, specs)
+
+    def advance(child):
+        try:
+            # Keep the caller's LangGraph execution context out of each child.
+            return Context().run(child._run, "branch")
+        except Exception as exc:
+            # Callback outcomes already belong to the child. An infrastructure
+            # failure must leave the other branches free to finish.
+            return dict(status="interrupted", reason=f"{type(exc).__name__}: {exc}")
+
+    if max_concurrency == 1:
+        return {child._run_id: advance(child) for child in children}
+    with ThreadPoolExecutor(max_workers=max_concurrency) as pool:
+        jobs = {child._run_id: pool.submit(advance, child) for child in children}
+        return {name: job.result() for name, job in jobs.items()}

@@ -8,13 +8,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from examples.pending_review import OBJECTIVE, READINGS, experiment, measure, screen
-from leanresearch.reviewed import Study
+from leanresearch.reviewed import Study, run_branches
 
 
 DRIFT = {"full": 1, "damped": 0.5}
 
 
-def policy(phase, view, *, model):
+def policy(phase, view, *, model=None):
     if phase == "reconnaissance":
         return dict(facts={"trace": READINGS}, interpretations=[])
     if phase == "discover":
@@ -52,20 +52,23 @@ def compare(db):
         "root",
         objective=OBJECTIVE,
         tools=dict(experiment=experiment, measure=measure),
-        policy=partial(policy, model="full"),
         screen=screen,
         audit=audit,
         audit_rate=0,
         search_online=False,
     )
-    original = root.start()
-    point = next(p for p in root.history() if p["next"] == "prioritize")
-    child = root.fork(point["id"], "alternative", policy=partial(policy, model="damped"))
-    alternative = child.resume()
+    packet = root.start()["pending"]
+    for phase in ("reconnaissance", "discover"):
+        packet = root.submit(packet["id"], policy(phase, packet["view"]))["pending"]
+    point = root.history()[-1]
+    branches = [
+        root.fork(point["id"], f"try-{model}", policy=partial(policy, model=model))
+        for model in DRIFT
+    ]
 
-    print("Shared readings", original["facts"]["trace"])
-    print("Discovered models", ", ".join(original["dossiers"]))
-    for label, result in [("root", original), ("alternative", alternative)]:
+    print("Shared readings", packet["view"]["facts"]["trace"])
+    print("Discovered models", ", ".join(p["id"] for p in packet["view"]["queue"]))
+    for label, result in run_branches(branches).items():
         ((model, score),) = result["completed"].items()
         metric = f"{score['metric']} {score['value']} vs repeat {score['reference']}"
         print(f"{label} chose {model} | {metric}")

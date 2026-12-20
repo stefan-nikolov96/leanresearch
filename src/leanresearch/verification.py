@@ -92,9 +92,11 @@ def replay(record: Check) -> str:
     """
     if record.mode not in ("prove", "exists") or not 1 <= record.timeout_ms <= 2_147_483_647:
         raise ValueError("Invalid recorded mode or timeout")
+    # Concurrent branches must not share Z3's process-wide default context.
+    ctx = z3.Context()
     deadline = monotonic() + record.timeout_ms / 1000
     for premise, script in ((True, record.premises_smt2), (False, record.test_smt2)):
-        solver = z3.Solver()
+        solver = z3.Solver(ctx=ctx)
         solver.from_string(script)
         remaining = int((deadline - monotonic()) * 1000)
         if remaining < 1:

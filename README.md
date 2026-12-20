@@ -142,9 +142,10 @@ Inline reviewers can [correct a missing citation](docs/reviewed.md#correct-a-rev
 at the same step with `interactive=True`.
 
 To [revisit a research decision](docs/reviewed.md#branch-from-a-checkpoint),
-inspect the saved study and fork a new run at that decision. The
-[branching example](examples/branch_study.py) tests two forecasts from one
-discovery pass without reopening the holdout.
+inspect the saved study and fork a new run at that decision. Use
+[`run_branches`](docs/reviewed.md#run-branches-in-parallel) to explore several
+choices concurrently. The [branching example](examples/branch_study.py)
+tests two forecasts from one discovery pass without reopening the holdout.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 

@@ -46,6 +46,24 @@ def _config(run_id, **options):
     return {"configurable": {"thread_id": run_id, **options}}
 
 
+def check_siblings(database, specs):
+    """Validate all run identities before any worker can execute an experiment."""
+    origin = None
+    with _open(database, next(iter(specs.values()))) as (app, db):
+        for run_id, spec in specs.items():
+            state = app.get_state(_config(run_id)).values
+            graph.check_spec(state, spec)
+            header = journal.read_entries(db, run_id, 1)
+            require(
+                header and header[0]["kind"] == "research" and header[0]["data"] == state["spec"],
+                "Missing or incompatible branch evidence",
+            )
+            source = state["spec"].get("origin")
+            require(source and not spec["confirm"], "Only exploratory branches can run together")
+            require(origin is None or origin == source, "Branches must share the same checkpoint")
+            origin = source
+
+
 def _point(snapshot):
     state = snapshot.values
     node = snapshot.next[0] if snapshot.next else None
