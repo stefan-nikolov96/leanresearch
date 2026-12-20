@@ -1,7 +1,10 @@
 """Drive the reviewed workflow one external decision at a time."""
 
 from importlib.util import find_spec
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
@@ -35,6 +38,29 @@ class StudyTests(unittest.TestCase):
             search_online=False,
             **settings,
         )
+
+    def test_example_reopens_and_answers_the_audit_in_separate_processes(self):
+        command = [sys.executable, "-m", "examples.pending_review", "--db", str(self.db)]
+
+        def run(*args, reply=None):
+            output = subprocess.check_output([*command, *args], input=reply, text=True)
+            return json.loads(output)
+
+        packet = run("start")
+        self.assertEqual(packet, run("pending"))
+        self.assertEqual((packet["role"], packet["stage"]), ("audit", "selection"))
+        reply = dict(
+            level=0,
+            refs=["objective.success", "measurement.value", "measurement.reference"],
+            check="Total error fell from 5 to 3.",
+            counterevidence="Error rose on the falling transition.",
+            scope="These four transitions only.",
+        )
+        result = run("submit", packet["id"], reply=json.dumps(reply))
+        self.assertEqual(result, dict(status="unconfirmed", nomination="drift"))
+        rows = Journal(self.db).entries("drift")
+        self.assertEqual([row["kind"] for row in rows].count("experiment"), 1)
+        self.assertEqual(rows[packet["step"]]["data"]["result"], reply)
 
     def test_external_decisions_match_inline_packets_and_outcome(self):
         packets = []
