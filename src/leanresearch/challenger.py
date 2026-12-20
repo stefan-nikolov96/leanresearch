@@ -17,7 +17,12 @@ _TRIGGERS = {
     "isolation",
     "extrapolation",
 }
-_MATERIAL = {"hypothesis": "formalization", "experiment": "design", "evidence": "measurement"}
+_MATERIAL = {
+    "hypothesis": ("formalization",),
+    "experiment": ("design",),
+    "plan": ("formalization", "design"),
+    "evidence": ("measurement",),
+}
 
 
 def _declared(record):
@@ -62,13 +67,15 @@ def validate_submission(record):
     _check_separation(record)
 
 
+def _material_triggers(stage, work):
+    return {reason for key in _MATERIAL.get(stage, ()) for reason in _declared(work[key])}
+
+
 def focus(state):
     """Put decision risks in existing reviews, without adding routine calls."""
     stage = state["stage"]
     work = state["dossiers"][state["active"]]
-    triggers = set(state.get("triggers", []))
-    if stage in _MATERIAL:
-        triggers.update(_declared(work[_MATERIAL[stage]]))
+    triggers = set(state.get("triggers", [])) | _material_triggers(stage, work)
     if stage == "experiment" and not triggers.intersection({"measurement", "direction"}):
         return {}
     previous = {
@@ -79,7 +86,7 @@ def focus(state):
     family = work["formalization"].get("family")
     same = [k for k, d in previous.items() if family and d["formalization"].get("family") == family]
     metric, direction, ties = [], [], []
-    if stage == "hypothesis" and not previous:
+    if stage in ("hypothesis", "plan") and not previous:
         metric.append("initial")
     if stage == "selection":
         metric.append("stopping")
@@ -124,15 +131,17 @@ def focus(state):
 def triggers(state, view, screen, run_id, step):
     """Sample routine advances deterministically so recovery preserves the draw."""
     stage = view["stage"]
-    material = view[_MATERIAL[stage]]
-    reasons = _declared(material) | _declared(screen)
+    reasons = _material_triggers(stage, view) | _declared(screen)
     if stage in state["pending_audits"]:
         reasons.add("recheck")
-    if stage == "hypothesis" and "family" in material:
-        fields(material, "family")
-        if material["family"] not in state["reviewed_families"]:
+    if stage in ("hypothesis", "plan") and "family" in view["formalization"]:
+        fields(view["formalization"], "family")
+        if view["formalization"]["family"] not in state["reviewed_families"]:
             reasons.add("new_family")
-    if stage == "experiment" and material["control"] != view["objective"]["baseline"]:
+    if (
+        stage in ("experiment", "plan")
+        and view["design"]["control"] != view["objective"]["baseline"]
+    ):
         reasons.add("control")
     if reasons:
         return sorted(reasons)

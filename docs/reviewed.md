@@ -16,6 +16,9 @@ flowchart TD
     D -->|Pool of hypotheses| Q
     Q -->|Explore an open opportunity| D
     Q -->|Promote shortlist head| F[Formalize and check]
+    Q -->|Ready empirical plan| Y{Review claim and design together}
+    Y -->|Pass| E
+    Y -->|Challenge or block| A
     F --> H{Hypothesis review}
     H -->|Pass| P[Design experiment]
     P --> X{Experiment review}
@@ -66,8 +69,8 @@ checks full coverage, recomputes pooled MAE from per-gauge errors and compares
 the winner with the one-change rule. The conclusion covers pooled MAE only.
 
 The runner freezes the candidate before opening the public practice holdout.
-Expect seven screens, two family audits, one selection audit, one argument,
-one diagnostic and two experiments. The journal records 30 callbacks.
+Expect six screens, two family audits, one selection audit, one argument,
+one diagnostic and two experiments. The journal records 29 callbacks.
 This deterministic exercise checks routing on known data.
 
 ## Read a research dossier
@@ -145,13 +148,19 @@ and `callbacks`, the number of completed workflow callbacks.
 | `prioritize` | Return `next` and `reason`. Promote a hypothesis, select a queued proposal, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
 | `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
-| `argue` | Address the specific `concern` at this `stage`. Return `objection`, decision `impact`, cheapest decisive `test` and a `route` from the repair table below. |
+| `argue` | Return decision `impact`, `route` and cheapest decisive `test`. The current objection is implicit. Omit the test to accept a proposed test on `reconsider` or to reject a proven violation. |
 
 The initial discovery view excludes interpretations and the metric case. For genuine independence,
 start a fresh context with only that view. Routes back to discovery can carry
 explicit repair feedback. Prioritization sees `interpretations`, `queue`,
 `leads`, `completed`, `rejected`, `deferred` and concise `dossiers` summaries.
-`completed` maps IDs to raw measurements. To nominate a completed proposal,
+`completed` holds each reviewed measurement once. Resolve a `result_<id>`
+observation here through `completed[id]`. At selection cite the nominee's
+`measurement` directly. Other results remain available in `facts` as
+observations that may have motivated the nominee.
+Promoted entries in the prioritization pool carry only their status. Read
+their mechanism from `dossiers[id].proposal.idea`. The full pool remains
+available to discovery and in the final state. To nominate a completed proposal,
 check `view["dossiers"][proposal_id]["assessment"]["eligible"]`.
 Other research stages see the active dossier flattened into the view, with
 visible `comments` and `diagnostics`. Raw trial output is loaded by its journal
@@ -188,6 +197,14 @@ Supply a falsifier for its head. Optionally park other ideas with a reason.
  "reason":"The mean and covariance distinguish the two growth predictions on saved data.",
  "park":{"sampling":"We need the missing timestamps first."}}
 ```
+
+When the claim is ready, include `formalization` with the fields of
+`formalize` in the candidate choice. For an empirical claim with a ready
+test, include `design` too. A single `plan` review then checks both, with
+audit triggers from both records. A design repair repeats that check.
+Revising the claim returns to separate reviews. Required verification always
+precedes a separate design. Keep the stages separate whenever the first
+answer can change the second.
 
 Only `drift` gets a dossier. At the next choice, inspect the remaining
 `shortlist` and `changes` since the last explicit ranking. These are journal
@@ -228,8 +245,11 @@ if the same proposal is later remeasured. Use fresh IDs for new evidence.
 A diagnostic can use its journal index `view["step"]` to distinguish a
 new finding after a repair.
 
-Discovery sees the open contrasts and fact IDs separately from proposed tests
-and interpretations. To promote one, add `"opportunity": "split"` to one or
+Discovery sees open contrasts and fact IDs. When `next="discover"` targets an
+accepted challenge via `comparison.opportunity`, `feedback` adds the selected
+opportunity and objection IDs, kind, alternative, prediction, approved test
+and reason to act now. Initial discovery and other opportunities stay blind.
+To promote one, add `"opportunity": "split"` to one or
 more new hypotheses with the same `observation` in a discovery batch. The
 opportunity records their IDs. A batch of duplicates leaves it open.
 
@@ -335,7 +355,7 @@ A concrete objection or demonstrated violation can interrupt any stage.
 | 0 Observe | Optional `concern` | Continue. A silent comment stays out of later prompts. |
 | 1 Advise | `claim`, `concern` | Surface the comment to later stages. Continue. |
 | 2 Qualify | `claim`, `concern` | Continue with an open limitation. Revisit at selection. |
-| 3 Diagnose | `claim`, `concern`, `diagnostic` | Request a cheap secondary check at experiment, evidence or selection. |
+| 3 Diagnose | `claim`, `concern`, `diagnostic` | Request a cheap secondary check at plan, experiment, evidence or selection. |
 | 4 Challenge | `concern` | Pause for a targeted argument. Evidence may answer the objection. |
 | 5 Block | `concern` | Require repair, deferral or rejection for a demonstrated violation. |
 
@@ -348,15 +368,16 @@ references resolve. The reviewer judges scientific relevance.
 | Stage | Example references |
 | --- | --- |
 | `hypothesis` | `["facts.site_variation", "verification.status"]` |
+| `plan` | `["facts.site_variation", "formalization.claim", "design.inputs"]` |
 | `experiment` | `["formalization.claim", "design.inputs"]` |
 | `evidence` | `["objective.metric", "measurement.value"]` |
 | `selection` | `["objective.success", "measurement.value"]` |
 
 Cite the motivating fact and use `formalization.claim` for empirical hypotheses.
 A design may cite `design.protocol` and evidence may cite `objective.success`.
-A refuted required guarantee or a measurement with a changed baseline or
-metric blocks advancement. An unknown required check remains inconclusive.
-The journal preserves any override.
+A refuted required guarantee or a changed baseline or metric goes directly
+to repair. The tool step records the block before any review or diagnostic.
+An unknown required check remains inconclusive.
 
 You can replace `"level": 0` with `"verdict": "PASS"` or `"level": 4` with
 `"verdict": "CHALLENGE"`. Keep the other fields for that level. When a decision

@@ -148,3 +148,24 @@ claim than improvement on every gauge. Use the
 [12-case screening exercise](benchmarks/screening/README.md) to check a
 reviewer's judgment separately, including whether it accepts unusual ideas
 that have a clear test.
+
+## Measure workflow overhead
+
+With the same LangGraph installation, run the [offline protocol checks](benchmarks/protocol.py).
+
+```sh
+.venv/bin/python -m benchmarks.protocol --repeat 3
+.venv/bin/python -m benchmarks.protocol --repeat 3 --split
+```
+
+The three cases refute a bound before spending a trial, reconsider a rival
+after a challenge, and confirm a good first choice. The second command requests
+each planning step separately. Both use the same five development points,
+scripted decisions, mandatory reviews and a fresh database for every repeat.
+Routine audit sampling is off. Repeats must agree.
+
+Compare winners, total absolute errors, experiment IDs, audits and confirmations
+before comparing costs. `decisions` counts policy, screen and audit replies.
+`in` and `out` count compact JSON bytes for those exchanges. `callbacks` also
+counts tool calls and excludes final confirmation. These measurements describe
+the protocol. Measuring agent quality, token use or latency requires fresh trials.

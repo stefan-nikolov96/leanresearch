@@ -109,6 +109,14 @@ def changes(state, entries):
     return changes
 
 
+def choice_pool(state):
+    """Keep untested options intact. Promoted ideas already have a dossier by ID."""
+    return {
+        key: {"status": "promoted"} if row["status"] == "promoted" else row
+        for key, row in state["hypotheses"].items()
+    }
+
+
 def promote(state, view, response, step):
     """The agent judges materiality in its reason. Omission reuses the remaining order."""
     name = response["next"]
@@ -156,6 +164,7 @@ def promote(state, view, response, step):
     state["shortlist"] = shortlist[1:]
     selected = pool[name]
     selected["status"] = "promoted"
+    # Reviewers can cite the original mechanism through another dossier.
     proposal = {k: v for k, v in selected.items() if k not in ("status", "step")}
     proposal.update(idea=selected["mechanism"], falsifier=response["falsifier"])
     state["dossiers"][name] = new_dossier(proposal, selected["step"])

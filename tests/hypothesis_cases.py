@@ -55,6 +55,29 @@ class HypothesisTests(unittest.TestCase):
             **opts,
         )
 
+    def test_choice_can_include_the_claim_but_cannot_skip_verification(self):
+        def decide(phase, view):
+            if phase == "discover":
+                return {"hypotheses": [idea("a")]}
+            if phase == "prioritize" and not view["rejected"]:
+                return choose(
+                    "a",
+                    shortlist=["a"],
+                    formalization=dict(
+                        domain="Unit interval", claim="Doubling is bounded by one", verification={}
+                    ),
+                )
+            self.assertNotEqual(phase, "formalize")
+            return policy(phase, view)
+
+        self.tools["verification"] = Mock(return_value={"status": "refuted"})
+        result = self.run_study(decide)
+        self.assertEqual(result["status"], "retained", result["reason"])
+        self.tools["verification"].assert_called_once()
+        self.assertIn("a", result["rejected"])
+        self.trial.assert_not_called()
+        self.confirm.assert_not_called()
+
     def test_pool_reranks_only_when_requested_and_promotes_one_at_a_time(self):
         views = []
 
@@ -75,12 +98,24 @@ class HypothesisTests(unittest.TestCase):
                 return dict(next="finish", nomination="0", reason="Best screened improvement")
             return policy(phase, view)
 
-        result = self.run_study(decide)
+        def cite_rival(stage, view):
+            reply = audit(stage, view)
+            if stage == "selection":
+                reply["refs"].append(f"alternatives.{reply['rival']}.proposal.mechanism")
+            return reply
+
+        result = self.run_study(decide, audit=cite_rival)
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(len(result["hypotheses"]), 52)
         self.assertEqual(result["hypotheses"]["copy"]["duplicate_of"], "0")
         self.assertEqual(views[0]["dossiers"], {})
         self.assertEqual(views[1]["shortlist"], ["1", "2"])
+        self.assertNotIn("result_0", views[1]["facts"])
+        self.assertEqual(views[1]["completed"]["0"], result["facts"]["result_0"])
+        self.assertEqual(views[1]["hypotheses"]["0"]["status"], "promoted")
+        self.assertNotIn("mechanism", views[1]["hypotheses"]["0"])
+        self.assertEqual(views[1]["dossiers"]["0"]["proposal"]["idea"], "Mechanism 0")
+        self.assertEqual(result["hypotheses"]["0"]["mechanism"], "Mechanism 0")
         self.assertEqual(views[1]["hypotheses"]["rival"]["status"], "parked")
         self.assertEqual(views[2]["shortlist"], ["2"])
         self.assertTrue(any(c["proposal"] == "1" for c in views[2]["changes"]))

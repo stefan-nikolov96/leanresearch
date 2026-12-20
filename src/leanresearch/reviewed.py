@@ -48,7 +48,7 @@ _PHASES = (
     "measure",
     "diagnostic",
 )
-_AFTER_PASS = {"hypothesis": "design", "experiment": "experiment"}
+_AFTER_PASS = {"hypothesis": "design", "experiment": "experiment", "plan": "experiment"}
 
 
 def _identifier(name):
@@ -130,20 +130,15 @@ def _freeze(state, name, reason):
     )
 
 
-def _override(view):
-    """Check hard prerequisites even when the reviewer missed a contradiction."""
-    if view["stage"] == "hypothesis" and "verification" in view:
-        check = view["verification"]
-        expected = "feasible" if check.get("mode") == "exists" else "proved"
-        if check["status"] != expected:
-            verdict = "INCONCLUSIVE" if check["status"] == "unknown" else "CHALLENGE"
-            return dict(
-                verdict=verdict, concern=f"Required verification returned {check['status']}"
-            )
-    if view["stage"] == "evidence":
-        for key in ("metric", "baseline"):
-            if view["measurement"][key] != view["objective"][key]:
-                return dict(verdict="CHALLENGE", concern=f"Measurement changed {key}")
+def _block(state, stage, step, concern, ref):
+    """Record a non-negotiable failure at the tool step that demonstrated it."""
+    work = _active(state)
+    if stage == "evidence":
+        work["assessment"] = assessment(valid=False)
+    comment(work, stage, step, 5, dict(concern=concern, refs=[ref]))
+    work["concern"] = concern
+    state.update(phase="argue", stage=stage)
+    return dict(verdict="CHALLENGE", concern=concern)
 
 
 def _schedule_diagnostic(state, stage, tools):
@@ -192,7 +187,7 @@ def _finish_diagnostic(state, result, error, step):
     if state["stage"] == "evidence":
         _close(state, "completed", dossier["measurement"])
     else:
-        _screen(state, "evidence" if state["stage"] == "experiment" else "selection")
+        _screen(state, "selection" if state["stage"] == "selection" else "evidence")
 
 
 def _accept(state, view, response, tools):
@@ -215,7 +210,7 @@ def _accept(state, view, response, tools):
         if not _schedule_diagnostic(state, stage, tools):
             _close(state, "completed", dossier["measurement"])
     else:
-        if stage == "hypothesis" and "family" in dossier["formalization"]:
+        if stage in ("hypothesis", "plan") and "family" in dossier["formalization"]:
             family = dossier["formalization"]["family"]
             if family not in state["reviewed_families"]:
                 state["reviewed_families"].append(family)
@@ -228,12 +223,14 @@ def _review(state, view, response, step, tools, run_id):
     level = review_level(view, response)
     stage = state["stage"]
     dossier = _active(state)
-    override = _override(view)
-    if override is not None and level != 5:
-        response = override
-        level = None if override["verdict"] == "INCONCLUSIVE" else 5
-    else:
-        override = None
+    override = None
+    if (
+        stage == "hypothesis"
+        and view.get("verification", {}).get("status") == "unknown"
+        and level != 5
+    ):
+        override = dict(verdict="INCONCLUSIVE", concern="Required verification returned unknown")
+        level, response = None, override
 
     if level is None:
         dossier["concern"] = response["concern"]
@@ -268,7 +265,7 @@ def _review(state, view, response, step, tools, run_id):
         )
     comment(dossier, stage, step, level, response)
     if level >= 4:
-        if level == 5 and stage in ("experiment", "evidence"):
+        if level == 5 and stage in ("plan", "experiment", "evidence"):
             dossier["assessment"] = assessment(valid=False)
         dossier["concern"] = response["concern"]
         state["phase"] = "argue"
@@ -287,12 +284,16 @@ def _review(state, view, response, step, tools, run_id):
 
 
 def _repair(state, view, response, step):
-    _fields(response, "objection", "impact", "test", "route")
+    _fields(response, "impact", "route")
     route = response["route"]
     dossier = _active(state)
     objection = dossier["comments"][-1]
+    if "objection" in response:
+        _fields(response, "objection")
+    if route != "reconsider" and not (route == "reject" and objection["level"] == 5):
+        _fields(response, "test")
     if route in ("proceed", "reconsider"):
-        _require(objection["level"] == 4 and not _override(view), "A violation requires repair")
+        _require(objection["level"] == 4, "A violation requires repair")
         _fields(response, "reason")
         validate_pass(view, response.get("refs"))
         if route == "reconsider":
@@ -302,13 +303,8 @@ def _repair(state, view, response, step):
             )
             # Only the researcher's acceptance opens an opportunity. Discovery
             # still owns promotion. Keep the candidate and its dependencies.
-            item = dict(
-                id=f"review_{objection['id']}",
-                observation="result_" + state["active"],
-                contrast=objection["concern"],
-                test=response["test"],
-            )
-            opportunities.record(state, {"opportunities": [item]}, step)
+            test = response.get("test", objection["challenge"]["test"])
+            opportunities.reconsider(state, objection, test, step)
             if state["stage"] == "selection":
                 objection.update(status="unresolved", reply=response)
                 dossier.pop("selection_reason")
@@ -321,9 +317,14 @@ def _repair(state, view, response, step):
     elif route in ("reject", "discover", "defer"):
         _close(state, "deferred" if route == "defer" else "rejected", response)
         if route == "discover":
-            state.update(phase=route, feedback=response)
+            state.update(phase=route, feedback={"objection": objection["concern"], **response})
     else:
-        repair(dossier, route, response)
+        repair(dossier, route, {"objection": objection["concern"], **response})
+        if route == "formalize" and dossier.pop("combined_plan", False):
+            # A challenged plan splitting into two stages still owes both reviews.
+            if "plan" in state["pending_audits"]:
+                state["pending_audits"].remove("plan")
+                state["pending_audits"].extend(["hypothesis", "experiment"])
         state.pop("blind_step", None)
         _withdraw(state)
         state.update(stage=None, phase=route)
@@ -476,6 +477,8 @@ def _prioritize(state, view, response, step):
         state["active"] = nomination
         _screen(state, "selection")
     elif name == "discover":
+        if target := opportunities.follow_up(state, response):
+            state["feedback"] = target
         state["phase"] = "discover"
     else:
         dossier = state["dossiers"].get(name)
@@ -489,11 +492,37 @@ def _prioritize(state, view, response, step):
         state.update(active=name, phase="formalize")
 
 
+def _formalize(state, claim, tools):
+    _require(isinstance(claim, dict), "Supply a formalization record")
+    challenger.validate_submission(claim)
+    _fields(claim, "domain", "claim")
+    _active(state)["formalization"] = claim
+    if "verification" in claim:
+        _require(
+            "verification" in tools and isinstance(claim["verification"], dict),
+            "Supply a registered verification and its arguments",
+        )
+        state["phase"] = "verification"
+    else:
+        _fields(claim, "empirical")
+        _screen(state, "hypothesis")
+
+
+def _design(state, design):
+    _require(isinstance(design, dict), "Supply a design record")
+    challenger.validate_submission(design)
+    _fields(design, "control", "protocol")
+    _require(isinstance(design.get("inputs"), dict), "Supply experiment inputs")
+    work = _active(state)
+    work["design"] = design
+    _screen(state, "plan" if work.get("combined_plan") else "experiment")
+
+
 def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = _active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
-    if phase in ("reconnaissance", "discover", "formalize", "design", "measure", "argue"):
+    if phase in ("reconnaissance", "discover", "measure", "argue"):
         challenger.validate_submission(response)
     if phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
@@ -519,21 +548,28 @@ def _advance(state, view, response, step, tools, run_id):
         _discover(state, view, response, step)
     elif phase == "prioritize":
         _prioritize(state, view, response, step)
+        if "formalization" in response:
+            _require(state["phase"] == "formalize", "Attach a claim only to a candidate choice")
+            _formalize(state, response["formalization"], tools)
+        if "design" in response:
+            _require("formalization" in response, "An inline design needs its claim")
+            _require(state["phase"] != "verification", "Verify before submitting a separate design")
+            _active(state)["combined_plan"] = True
+            _design(state, response["design"])
     elif phase == "formalize":
-        _fields(response, "domain", "claim")
-        work["formalization"] = response
-        if "verification" in response:
-            _require(
-                "verification" in tools and isinstance(response["verification"], dict),
-                "Supply a registered verification and its arguments",
-            )
-            state["phase"] = "verification"
-        else:
-            _fields(response, "empirical")
-            _screen(state, "hypothesis")
+        _formalize(state, response, tools)
     elif phase == "verification":
         _fields(response, "status")
         work["verification"] = response
+        expected = "feasible" if response.get("mode") == "exists" else "proved"
+        if response["status"] not in (expected, "unknown"):
+            return _block(
+                state,
+                "hypothesis",
+                step,
+                f"Required verification returned {response['status']}",
+                "verification.status",
+            )
         _screen(state, "hypothesis")
     elif phase in ("screen", "audit"):
         opportunities.record(state, response, step)
@@ -545,10 +581,7 @@ def _advance(state, view, response, step, tools, run_id):
         work["pilot"] = response
         state["phase"] = state.pop("recheck")
     elif phase == "design":
-        _fields(response, "control", "protocol")
-        _require(isinstance(response.get("inputs"), dict), "Supply experiment inputs")
-        work["design"] = response
-        _screen(state, "experiment")
+        _design(state, response)
     elif phase == "experiment":
         _require(response, "Expected experiment evidence")
         work["experiment_step"] = step
@@ -565,7 +598,13 @@ def _advance(state, view, response, step, tools, run_id):
         )
         opportunities.record(state, response, step)
         work["measurement"] = {k: v for k, v in response.items() if k != "opportunities"}
-        if not _schedule_diagnostic(state, "experiment", tools):
+        for key in ("metric", "baseline"):
+            if response[key] != view["objective"][key]:
+                return _block(
+                    state, "evidence", step, f"Measurement changed {key}", f"measurement.{key}"
+                )
+        stage = "plan" if work.get("combined_plan") else "experiment"
+        if not _schedule_diagnostic(state, stage, tools):
             _screen(state, "evidence")
 
 
@@ -604,11 +643,15 @@ def _view(state, entries):
     if phase in ("screen", "audit", "argue"):
         view["focus"] = challenger.focus(state)
     if phase == "prioritize":
+        index = _index(state)
+        # Every result is already available in completed under its proposal ID.
+        scores = {"result_" + name for name in index["completed"]}
         return {
             **view,
-            **_index(state),
+            **index,
+            "facts": {k: v for k, v in state["facts"].items() if k not in scores},
             "interpretations": state["interpretations"],
-            "hypotheses": state["hypotheses"],
+            "hypotheses": hypotheses.choice_pool(state),
             "shortlist": state["shortlist"],
             "changes": hypotheses.changes(state, entries),
             "opportunities": opportunities.available(state),
@@ -640,6 +683,9 @@ def _view(state, entries):
     if "experiment_step" in view:
         view["result"] = entries[view["experiment_step"]]["data"]["result"]
     if state["stage"] == "selection":
+        # The nominee is already in measurement. A rival may be the motivating fact.
+        view["facts"] = state["facts"].copy()
+        view["facts"].pop("result_" + state["active"])
         view.update(
             alternatives=challenger.alternatives(state),
             criteria=dossier["assessment"]["criteria"],

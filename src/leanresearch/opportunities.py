@@ -33,6 +33,32 @@ def record(state, response, step):
     state["opportunities"].update(additions)
 
 
+def reconsider(state, objection, test, step):
+    """Only an accepted objection can link an opportunity to a dossier comment."""
+    source = state["active"]
+    key = f"review_{objection['id']}"
+    item = dict(id=key, observation="result_" + source, contrast=objection["concern"], test=test)
+    record(state, {"opportunities": [item]}, step)
+    state["opportunities"][key].update(source=source, objection_id=objection["id"])
+
+
+def follow_up(state, response):
+    """Give targeted discovery just the selected rival and the researcher's approved test."""
+    key = response.get("comparison", {}).get("opportunity")
+    item = available(state).get(key)
+    if not item or "objection_id" not in item:
+        return None
+    notes = state["dossiers"][item["source"]]["comments"]
+    note = next(c for c in notes if c["id"] == item["objection_id"])
+    challenge = note["challenge"]
+    return dict(
+        opportunity=key,
+        objection_id=note["id"],
+        test=item["test"],
+        **{k: challenge[k] for k in ("kind", "alternative", "prediction", "why_now")},
+    )
+
+
 def available(state):
     return {
         key: item

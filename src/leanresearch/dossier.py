@@ -87,6 +87,7 @@ def validate_pass(view, refs):
     claim = "verification.status" if "verification" in view else "formalization.claim"
     required = {
         "hypothesis": ((fact,), (claim,)),
+        "plan": ((fact,), (claim,), ("design.inputs", "design.protocol")),
         "experiment": (("formalization.claim",), ("design.inputs", "design.protocol")),
         "evidence": (("objective.metric", "objective.success"), ("measurement.value",)),
         "selection": (("objective.success",), ("measurement.value",)),
@@ -283,8 +284,8 @@ def repair(dossier, route, feedback):
         if key not in keep[route]:
             dossier.pop(key, None)
     affected = {
-        "formalize": ("hypothesis", "experiment", "evidence", "selection"),
-        "design": ("experiment", "evidence", "selection"),
+        "formalize": ("hypothesis", "plan", "experiment", "evidence", "selection"),
+        "design": ("plan", "experiment", "evidence", "selection"),
         "measure": ("evidence", "selection"),
     }
     for note in dossier["comments"]:
@@ -294,7 +295,7 @@ def repair(dossier, route, feedback):
                 note.pop("impact", None)
                 note["diagnostic_status"] = (
                     "pending"
-                    if route == "measure" and note["stage"] == "experiment"
+                    if route == "measure" and note["stage"] in ("plan", "experiment")
                     else "superseded"
                 )
         elif note["stage"] in affected[route]:

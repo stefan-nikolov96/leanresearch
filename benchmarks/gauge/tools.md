@@ -19,39 +19,50 @@ state = run_reviewed(
 )
 ```
 
-Include the strings question, baseline, metric, success and constraints in
-objective. Return JSON-compatible dictionaries from the callbacks. Put integer
-p and q in the nominated measurement. Use pooled candidate MAE for value and
-persistence MAE for reference in the same units as the answer. Choose among
-pairs with `view["dossiers"][id]["assessment"]["eligible"]` at prioritization.
-Apply the stated tie-break even if the best pair ties persistence. Use the frozen nomination to
-construct your answer. Leave confirmation to the evaluator. The runner records
-the journal automatically. Its internal callbacks share one Python invocation.
+Return JSON-compatible dictionaries. Fix objective strings `question`,
+`baseline`, `metric`, `success` and `constraints`. Optional
+`objective["criteria"]` entries have field, op and numeric threshold.
+Leave confirmation to the evaluator. Callbacks run inside one Python invocation.
 
-- Explain pooled MAE in the reconnaissance `metric_case`. Give each mechanism
-  a stable `family` at formalization. Check `view["focus"]` during reviews.
-  Keep the published metric, constraints and tie rule fixed.
-- Implement `audit(stage, view)` separately from `policy` and `screen`. Use the
-  supplied evidence to check the claim, design or measurement independently.
-  Record the concrete comparison in `check` alongside `refs` when advancing.
-  At evidence, assess the prediction separately from eligibility.
-- Every nomination requires an audit at selection. Compare the strongest
-  completed alternative in `view["alternatives"]`. Return its ID in `rival`
-  and cite a field from its measurement in `refs`, such as
-  `f"alternatives.{rival}.measurement.value"`. Use `rival=None` when no
-  alternative exists. Report `counterevidence` and `scope` and answer any
-  open concerns. Keep unseen performance out of this decision.
-- In discovery return a `hypotheses` list with `id`, `observation` (a fact ID),
-  `mechanism` and `prediction`. At prioritization select one with `next`,
-  `reason`, `falsifier` and a short ordered `shortlist` starting with that ID.
-  Reuse the remaining order by omitting the list until material evidence
-  changes the choice or the list is empty. Finish explicitly.
-- In this benchmark, `./step search` before submission is the only live search
-  channel when enabled. The adapter above lets discovery replay the exact query
-  offline in the graph. Use the resulting step and rank in discovery's
-  `citations` list with `hypothesis`, `assumptions`, `impact` and `reason` so the workflow can bind it to the original source.
-  Local keyword matching with `match("terms", cache="library", limit=5)` returns saved hits with
-  source_query, version and hit (formal_name, rank, type).
+### Decisions
+
+Implement `policy(phase, view)`. Use the callback reference for special cases.
+
+- `reconnaissance` returns a `facts` map, separate `interpretations` list
+  and `metric_case` with why, blind_spot and alternative.
+- `discover` returns `hypotheses` with id, observation (fact ID), mechanism
+  and prediction. Before proposing, consider `search` with observation,
+  decision and a public mathematical query already retrieved by `./step search`.
+  Inspect `view["searches"]` and cite the original step, rank and assumptions.
+- `prioritize` chooses `next` with a reason, falsifier and ordered shortlist
+  of IDs headed by that choice. Reuse the remaining order until evidence
+  changes priorities. Include `formalization` with domain, claim, stable
+  family and either verification arguments or an empirical justification.
+  Alternatively return it at `formalize`. For a ready empirical test include
+  `design` alongside formalization. Otherwise return it at `design` after
+  review. Include protocol, control and experiment keyword inputs.
+- To finish, return next="finish", reason and nomination among
+  `view["dossiers"][id]["assessment"]["eligible"]` candidates.
+  Apply the tie rule even against persistence. Use the frozen nomination.
+
+Register `experiment(**inputs)` and `measure(view)`, plus `verification(**kwargs)`
+for any required check. Measure `view["result"]` with the fixed metric and
+baseline. Return metric, baseline, integer p and q, pooled candidate MAE as
+value, persistence MAE as reference, and boolean meets_rule.
+
+### Review
+
+Implement `screen(stage, view)` and a separate `audit(stage, view)`. Use
+`view["focus"]`. For approval return level=0, a concrete check and dotted refs.
+Cite the observation and claim or verification status at hypothesis, claim
+and inputs at experiment, and all three at a combined plan. At evidence
+cite objective.metric and measurement.value and classify prediction as
+supported, refuted or unresolved. For `audit("selection", view)` cite
+objective.success and measurement.value, name the strongest completed rival
+(null if none), cite alternatives.ID.measurement.value when present, and
+give counterevidence and scope. Address open concerns. Read the full
+reference for objections, uncertain outcomes, diagnostics and repairs.
+
 - `check([premises], claim)` checks Z3 assertions. Use `z3.BoolVal(True)` or
   `z3.BoolVal(False)` for constant claims. Inspect status and witness.
 - `backtest(series, rules, history=3, horizon=1, baseline="name", exact=True)`
