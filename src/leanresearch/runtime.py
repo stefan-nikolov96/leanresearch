@@ -172,7 +172,9 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             if phase == "audit":
                 data["elapsed_ms"] = data["timing"]["turnaround_ms"]
         try:
-            protocol.apply_response(state, view, data, run_id)
+            # Keep sampled audits comparable across alternative paths.
+            sampling_id = state["spec"].get("origin", {}).get("root_run_id", run_id)
+            protocol.apply_response(state, view, data, sampling_id)
         except ValueError as exc:
             if not saved and (external or (interactive and phase in ("screen", "audit"))):
                 # The rejected transition may already have changed comments,

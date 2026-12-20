@@ -47,6 +47,28 @@ class Journal:
 
     def entries(self, run: str) -> list[dict]:
         with closing(sqlite3.connect(self.path)) as db:
-            db.row_factory = sqlite3.Row
-            rows = db.execute("SELECT * FROM evidence WHERE run=? ORDER BY id", (run,))
-            return [{**dict(row), "data": json.loads(row["data"])} for row in rows]
+            return read_entries(db, run)
+
+
+def read_entries(db, run, limit=-1):
+    rows = db.execute("SELECT * FROM evidence WHERE run=? ORDER BY id LIMIT ?", (run, limit))
+    rows.row_factory = sqlite3.Row
+    return [{**dict(row), "data": json.loads(row["data"])} for row in rows]
+
+
+def copy_prefix(db, source, target, spec, callbacks):
+    """Keep the original callback positions and timestamps in the new run."""
+    if db.execute("SELECT 1 FROM evidence WHERE run=?", (target,)).fetchone():
+        raise ValueError("Run ID already exists")
+    db.execute(
+        "INSERT INTO evidence(run,kind,label,data) VALUES(?,?,?,?)",
+        (target, "research", spec["objective"]["question"], _evidence_json(spec)),
+    )
+    copied = db.execute(
+        """INSERT INTO evidence(created,run,kind,label,data)
+        SELECT created,?,kind,label,data FROM evidence
+        WHERE run=? ORDER BY id LIMIT ? OFFSET 1""",
+        (target, source, callbacks),
+    )
+    if copied.rowcount != callbacks:
+        raise ValueError("Missing evidence for saved checkpoint")

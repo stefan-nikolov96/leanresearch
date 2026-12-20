@@ -117,6 +117,13 @@ def request(packet):
     return interrupt(dict(packet, dispatched_at=telemetry.now()))
 
 
+def check_spec(state, spec):
+    """Lineage belongs to the saved run. All caller-supplied settings must match."""
+    saved = state and state.get("spec")
+    if not saved or {k: v for k, v in saved.items() if k != "origin"} != spec:
+        raise ValueError("Missing or incompatible saved investigation")
+
+
 def _drive(
     graph, saver, database, run_id, initial, entries, *, resume, submission, interrupt_before
 ):
@@ -129,14 +136,13 @@ def _drive(
         app = graph.compile(checkpointer=store)
         current = app.get_state(config)
         if resume:
-            if not current.values or current.values.get("spec") != initial["spec"]:
-                raise ValueError("Missing or incompatible saved investigation")
+            check_spec(current.values, initial["spec"])
             initial["pause"] = current.values["pause"]
             if not entries:
                 # The first synchronous checkpoint can precede the first journal insert.
                 if current.next != (initial["phase"],) or current.values != initial:
                     raise ValueError("Missing evidence for saved investigation")
-            elif entries[0]["kind"] != "research" or entries[0]["data"] != initial["spec"]:
+            elif entries[0]["kind"] != "research" or entries[0]["data"] != current.values["spec"]:
                 raise ValueError("Incompatible evidence for saved investigation")
         elif current.values or entries:
             raise ValueError("Run ID already exists. Resume or choose a new ID.")
@@ -183,10 +189,10 @@ def _drive(
         return result
 
 
-def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume, submission):
+def build(spec, entries, append, advance, phases, confirm):
     """Connect research steps to the checkpoint and confirmation boundaries."""
     StateGraph, START, END, saver = _langgraph()
-    interactive = initial["spec"].get("interactive", False)
+    interactive = spec.get("interactive", False)
 
     def route(state):
         attempts = state.get("review_attempts")
@@ -197,8 +203,8 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
     graph = StateGraph(dict)
     for phase in phases:
         retry = None
-        if phase == "search" and search_limit(initial["spec"]) == 1:
-            retry = _search_retry(initial["spec"].get("search_attempts", 1))
+        if phase == "search" and search_limit(spec) == 1:
+            retry = _search_retry(spec.get("search_attempts", 1))
         graph.add_node(phase, partial(advance, phase), retry_policy=retry)
         graph.add_conditional_edges(phase, route)
     if interactive:
@@ -213,6 +219,11 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
         confirm,
         lambda s: s["dossiers"][s["nomination"]]["experiment_step"],
     )
+    return graph, saver
+
+
+def drive(database, run_id, initial, entries, append, advance, phases, confirm, resume, submission):
+    graph, saver = build(initial["spec"], entries, append, advance, phases, confirm)
     return _drive(
         graph,
         saver,
@@ -222,5 +233,5 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
         entries,
         resume=resume,
         submission=submission,
-        interrupt_before=("correct_review",) if interactive else (),
+        interrupt_before=("correct_review",) if initial["spec"].get("interactive") else (),
     )

@@ -6,10 +6,13 @@ import json
 from pathlib import Path
 from typing import Callable, Literal, Mapping
 
-from . import runtime
+from . import checkpoints, runtime
 from .criteria import finite_number, validate_criteria
 from .dossier import _text, fields as _fields, require as _require
 from .journal import _evidence_json
+
+
+_INHERIT = object()
 
 
 def run_reviewed(
@@ -178,3 +181,35 @@ class Study:
     def resume(self) -> dict:
         """Recover committed work or continue a confirmation pause. Leave open requests alone."""
         return self._run(True)
+
+    def history(self) -> list[dict]:
+        """List saved checkpoints in chronological order without executing callbacks."""
+        return checkpoints.history(self._database, self._run_id, self._spec)
+
+    def inspect(self, checkpoint_id: str) -> dict:
+        """Read the host's state and evidence summaries as of the selected checkpoint."""
+        return checkpoints.inspect(self._database, self._run_id, self._spec, checkpoint_id)
+
+    def fork(self, checkpoint_id: str, run_id: str, *, policy=_INHERIT) -> Study:
+        """Seed a separate exploratory study. Call its resume() to take the next decision.
+
+        Inherit the policy by default, supply an alternate callback, or use None for
+        external decisions. The branch never inherits a confirmation evaluator.
+        """
+        spec = self._spec
+        child = Study(
+            self._database,
+            run_id,
+            objective=spec["objective"],
+            tools=self._tools,
+            policy=self._actors["policy"] if policy is _INHERIT else policy,
+            screen=self._actors["screen"],
+            audit=self._actors["audit"],
+            audit_rate=spec["audit_rate"],
+            interactive=spec.get("interactive", False),
+            search_online=spec["search_online"],
+            search_attempts=spec.get("search_attempts", 1),
+            search_concurrency=spec.get("search_concurrency"),
+        )
+        checkpoints.fork(self._database, self._run_id, spec, checkpoint_id, run_id, child._spec)
+        return child

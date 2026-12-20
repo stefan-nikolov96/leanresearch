@@ -642,6 +642,57 @@ can repeat before its evidence commits. Pin code and data yourself, and make
 costly jobs restartable. Resume older checkpoints in their original Git
 checkout. Input projection cannot isolate external memory shared by callbacks.
 
+### Branch from a checkpoint
+
+Use the [offline example](../examples/branch_study.py) to compare two
+choices after one discovery pass. Run `python -m examples.branch_study`.
+Adding one to each reading scores 3 total absolute error. Adding half a
+unit scores 4. Repeating the previous reading scores 5. All three scores
+cover the same four transitions.
+
+On an existing `Study`, inspect what the policy could see before its first
+prioritization decision, then give another policy the same choice.
+
+```python
+point = next(p for p in study.history() if p["next"] == "prioritize" and p["forkable"])
+snapshot = study.inspect(point["id"])
+print(snapshot["view"]["hypotheses"], snapshot["view"]["queue"])
+
+branch = study.fork(point["id"], "alternative", policy=other_policy)
+result = branch.resume()
+print(result["nomination"], result["branch_timing"])
+```
+
+- `history()` lists checkpoints oldest first. Use the checkpoint ID. One
+  parallel batch can advance several callback steps and a correction can
+  reuse a step.
+- `inspect(id)` reads the saved host state and computes summaries through
+  that checkpoint only. A forkable decision includes the actor's `view`.
+  Historical inspection excludes active request IDs and confirmation data.
+  Keep the full snapshot with the trusted host.
+- `fork(id, run_id)` requires a fresh run ID in the same SQLite database.
+  It copies the journal through the checkpoint, retaining citation numbers,
+  and seeds a new LangGraph thread. These operations execute no callbacks.
+  Branch at a policy or review decision. Tool execution, pending corrections,
+  freezing and confirmation are ineligible.
+
+The branch inherits the policy unless you supply another one. Pass
+`policy=None` to hand decisions to an external agent. Call `resume()` on
+the new study to begin. Any external request gets a fresh ID. To continue
+in a later session, reopen the child ID with its policy, reviewers, tools
+and settings, omitting `confirm`. Callback code, files and agent memory
+remain the host's responsibility.
+
+The original study keeps exclusive use of its confirmation evaluator.
+Every branch still audits nominations and stops at `unconfirmed` for an
+approved candidate. Treat branches as related exploratory paths. A shared
+history cannot count as independent evidence.
+
+`result["spec"]["origin"]` names the parent run, checkpoint, inherited
+callback count and root run. The root ID keeps sampled reviews consistent
+at matching steps. `timing` covers the full path and `branch_timing` covers
+only attempts after this fork.
+
 ### Parallel search and recovery
 
 Return a [list of search requests](#search-before-choosing-a-proposal) in

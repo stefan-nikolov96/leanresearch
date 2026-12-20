@@ -12,6 +12,7 @@ from leanresearch.reviewed import run_reviewed
 
 # Collect the reviewed workflow cases in the optional graph suite.
 from tests.challenger_cases import ChallengerTests as ChallengerTests
+from tests.checkpoint_cases import CheckpointTests as CheckpointTests
 from tests.correction_cases import CorrectionTests as CorrectionTests
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
 from tests.direction_cases import DirectionTests as DirectionTests
