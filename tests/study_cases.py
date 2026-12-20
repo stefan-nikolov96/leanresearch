@@ -162,6 +162,39 @@ class StudyTests(unittest.TestCase):
         self.experiment.assert_called_once()
         self.confirm.assert_called_once()
 
+    def test_external_timing_includes_rejected_work_across_restarts(self):
+        settings = dict(policy=policy, screen=approve, audit_rate=0)
+        with patch("leanresearch.telemetry.now", return_value=1000):
+            first = self.study(**settings).start()["pending"]
+        reply = audit(first["stage"], first["view"])
+        study = self.study(**settings)
+        with patch("leanresearch.telemetry.now", return_value=1010):
+            for value in (True, -1, float("nan"), 10001):
+                with self.assertRaises(ValueError):
+                    study.submit(first["id"], reply, execution_ms=value)
+            self.assertEqual(study.pending(), first)
+            paused = study.submit(first["id"], {}, execution_ms=2000)
+        rejected = paused["timing"]["audit"]
+        self.assertEqual(rejected["execution_ms"], 2000)
+        self.assertEqual(rejected["waiting_ms"], 8000)
+        with patch("leanresearch.telemetry.now", return_value=1015):
+            result = self.study(**settings).submit(paused["pending"]["id"], reply)
+        self.assertEqual(result["audit_summary"]["elapsed_ms"], 15000)
+        timing = result["timing"]["audit"]
+        self.assertEqual(timing["attempts"], 2)
+        self.assertEqual(timing["external"], 2)
+        self.assertEqual(timing["turnaround_ms"], 15000)
+        self.assertIsNone(timing["execution_ms"])
+        self.assertIsNone(timing["waiting_ms"])
+        trial = result["timing"]["experiment"]
+        self.assertEqual(trial["execution_ms"], trial["turnaround_ms"])
+        self.assertEqual(trial["waiting_ms"], 0)
+        self.assertNotIn("timing", self.confirm.call_args.args[0])
+        self.assertEqual(study.resume()["timing"], result["timing"])
+        event = Journal(self.db).entries("trial")[first["step"]]["data"]
+        self.assertEqual(event["timing"]["dispatched_at"], 1010)
+        self.assertEqual(event["invalid_attempts"][0]["timing"]["waiting_ms"], 8000)
+
     def test_resume_finishes_a_task_write_after_a_failed_checkpoint(self):
         from langgraph.checkpoint.sqlite import SqliteSaver
 

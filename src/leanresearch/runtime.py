@@ -3,9 +3,8 @@
 from copy import deepcopy
 from hashlib import sha256
 import json
-from time import perf_counter
 
-from . import context, discovery, graph, protocol
+from . import context, discovery, graph, protocol, telemetry
 from .dossier import require as _require
 from .journal import Journal, _evidence_json
 
@@ -80,21 +79,29 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             )
         else:
             _require(len(entries) == step, "Missing review evidence")
-            started = perf_counter()
             if external:
                 reply = graph.request(context.packet(role, phase, view, request))
-                data = dict(request, result=reply["result"], request_id=reply["id"], error=None)
+                data = dict(
+                    request,
+                    result=reply["result"],
+                    request_id=reply["id"],
+                    error=None,
+                    timing=reply["timing"],
+                )
             else:
-                data = {**request, **graph._attempt(lambda: call(phase, deepcopy(view)))}
+                outcome = telemetry.local(
+                    lambda: graph._attempt(lambda: call(phase, deepcopy(view)))
+                )
+                data = {**request, **outcome}
             if phase == "audit":
-                data["elapsed_ms"] = (perf_counter() - started) * 1000
+                data["elapsed_ms"] = data["timing"]["turnaround_ms"]
         try:
             protocol.apply_response(state, view, data, run_id)
         except ValueError as exc:
             if not saved and (external or (interactive and phase in ("screen", "audit"))):
                 # The rejected transition may already have changed comments,
                 # opportunities or audit triggers. Only keep its evidence.
-                attempt = dict(result=data["result"], error=str(exc))
+                attempt = dict(result=data["result"], error=str(exc), timing=data["timing"])
                 if external:
                     attempt["request_id"] = data["request_id"]
                 if phase == "audit":

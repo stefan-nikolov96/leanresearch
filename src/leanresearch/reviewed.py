@@ -148,10 +148,11 @@ class Study:
         """Read only the open actor packet, without executing any work."""
         return self._run("inspect").get("pending")
 
-    def submit(self, request_id: str, response: dict) -> dict:
+    def submit(self, request_id: str, response: dict, *, execution_ms: float | None = None) -> dict:
         """Answer this exact request and advance to the next boundary."""
         _require(_text(request_id), "Supply the pending request ID")
-        return self._run(True, dict(id=request_id, result=json.loads(_evidence_json(response))))
+        reply = json.loads(_evidence_json(response))
+        return self._run(True, dict(id=request_id, result=reply, execution_ms=execution_ms))
 
     def resume(self) -> dict:
         """Recover committed work or continue a confirmation pause. Leave open requests alone."""

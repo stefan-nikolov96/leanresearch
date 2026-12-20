@@ -5,6 +5,7 @@ from functools import partial
 import json
 import sys
 
+from . import telemetry
 from .journal import _evidence_json
 
 
@@ -28,6 +29,7 @@ def _attempt(call):
 
 
 def _confirm(callback, trial):
+    trial = {k: v for k, v in trial.items() if k != "timing"}
     result = _attempt(lambda: callback(deepcopy(trial)))
     response = result["result"]
     if not isinstance(response, dict) or type(response.get("accept")) is not bool:
@@ -92,7 +94,7 @@ def request(packet):
     """Wait inside a graph node, outside callback exception handling."""
     from langgraph.types import interrupt
 
-    return interrupt(packet)
+    return interrupt(dict(packet, dispatched_at=telemetry.now()))
 
 
 def _drive(
@@ -129,6 +131,9 @@ def _drive(
 
             if len(current.interrupts) != 1 or current.interrupts[0].id != submission["id"]:
                 raise ValueError("Stale or unknown request ID")
+            submission["timing"] = telemetry.external(
+                current.interrupts[0].value["dispatched_at"], submission.pop("execution_ms")
+            )
             command = Command(resume={submission["id"]: submission})
 
         # Pending task writes can survive a failed checkpoint even when next is empty.
