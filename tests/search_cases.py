@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 from leanresearch.discovery import Search, VERSION
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import IDEA, OBJECTIVE, approve, measure, policy
+from tests.reviewed_cases import IDEA, OBJECTIVE, approve, audit, measure, policy
 from tests.test_discovery import HIT, response
 
 
@@ -62,6 +62,8 @@ class SearchTests(unittest.TestCase):
             objective=OBJECTIVE,
             policy=decide,
             screen=approve,
+            audit=audit,
+            audit_rate=0,
             tools=self.tools,
             **options,
         )

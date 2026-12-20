@@ -12,7 +12,9 @@
 | Preserve research opportunities | [opportunities.py](../src/leanresearch/opportunities.py) | Keep sourced contrasts separate from the queue. Only discovery promotes them. Withdraw invalidated evidence and require a comparison when choosing among open directions. |
 | Shortlist hypotheses | [hypotheses.py](../src/leanresearch/hypotheses.py) | Preserve sourced ideas and their relationships. Promote one idea at a time. Offer journal references for changed evidence when choosing the next test. |
 | Track a research dossier | [dossier.py](../src/leanresearch/dossier.py) | Keep comments local to a proposal. Preserve open qualifications through repair and link diagnostic conclusions to the original evidence. |
-| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Bind citations to journaled searches before prioritization. Require evidence at each screen, count callbacks for reporting, invalidate only dependent work and confirm one eligible trial. |
+| Check numeric criteria | [criteria.py](../src/leanresearch/criteria.py) | Validate thresholds before the run. A missing measurement or failed comparison rules out nomination even when the primary score improves. |
+| Route independent audits | [challenger.py](../src/leanresearch/challenger.py) | Audit declared changes, reproduce routine sampling across restarts and expose every completed alternative at selection. |
+| Review a proposal | [reviewed.py](../src/leanresearch/reviewed.py) · [run_reviewed](reviewed.md) | Keep priors out of initial discovery. Bind citations to journaled searches before prioritization. Require evidence at each screen and audit every nomination before freezing. Invalidate only dependent work and confirm one eligible trial. |
 | Expose commands | [__main__.py](../src/leanresearch/__main__.py) | JSON goes to stdout. Failures produce a nonzero exit. Exercise the installed command with `make verify`. |
 
 ## Evaluating the toolkit

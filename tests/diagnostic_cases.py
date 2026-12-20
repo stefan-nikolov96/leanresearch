@@ -8,7 +8,16 @@ from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import IDEA, OBJECTIVE, REFS, measure, policy as base_policy, qualify
+from tests.reviewed_cases import (
+    IDEA,
+    OBJECTIVE,
+    REFS,
+    approve,
+    comparison,
+    measure,
+    policy as base_policy,
+    qualify,
+)
 
 
 def policy(phase, view):
@@ -21,27 +30,34 @@ def policy(phase, view):
     return answer
 
 
-def review(stage, view):
+def request_losses(stage, view):
+    return dict(
+        comparison(stage, view),
+        level=3,
+        claim="Improves every reading",
+        concern="A pooled gain can conceal reversals",
+        diagnostic=dict(
+            measurement="Count losses on delayed readings",
+            if_supported="Zero losses support the claim on this sample",
+            if_refuted="Any loss limits the claim to pooled performance",
+            inputs={"group": "delayed"},
+        ),
+    )
+
+
+def resolve(stage, view):
+    response = approve(stage, view)
     if stage == "selection":
-        return dict(
-            level=0,
-            refs=["objective.success", "measurement.value"],
-            responses=[qualify(c) for c in view["comments"] if c["status"] == "unresolved"],
-        )
+        response["responses"] = [
+            qualify(c) for c in view["comments"] if c["status"] == "unresolved"
+        ]
+    return response
+
+
+def review(stage, view):
     if stage == "experiment":
-        return dict(
-            level=3,
-            refs=REFS[stage],
-            claim="Improves every reading",
-            concern="A pooled gain can conceal reversals",
-            diagnostic=dict(
-                measurement="Count losses on delayed readings",
-                if_supported="Zero losses support the claim on this sample",
-                if_refuted="Any loss limits the claim to pooled performance",
-                inputs={"group": "delayed"},
-            ),
-        )
-    return dict(level=0, refs=REFS[stage])
+        return request_losses(stage, view)
+    return resolve(stage, view)
 
 
 @unittest.skipUnless(
@@ -63,6 +79,8 @@ class DiagnosticTests(unittest.TestCase):
             objective=OBJECTIVE,
             policy=policy,
             screen=review,
+            audit=resolve,
+            audit_rate=0,
             tools=self.tools,
             confirm=self.confirm,
         )
@@ -78,14 +96,15 @@ class DiagnosticTests(unittest.TestCase):
             return key
 
         screen = Mock(side_effect=review)
+        auditor = Mock(side_effect=resolve)
         with patch.object(Journal, "record", crash), self.assertRaisesRegex(
             RuntimeError, "interruption"
         ):
-            self.study(pause=True, screen=screen)
-        paused = self.study(resume=True, screen=screen)
+            self.study(pause=True, screen=screen, audit=auditor)
+        paused = self.study(resume=True, screen=screen, audit=auditor)
         self.assertEqual(paused["status"], "paused")
         self.confirm.assert_not_called()
-        result = self.study(resume=True, screen=screen)
+        result = self.study(resume=True, screen=screen, audit=auditor)
         self.assertEqual(result["status"], "recommended")
         self.assertEqual(result["dossiers"], paused["dossiers"])
         dossier = result["dossiers"]["reverse"]
@@ -104,8 +123,9 @@ class DiagnosticTests(unittest.TestCase):
         self.assertNotIn("diagnostics", self.confirm.call_args.args[0])
         self.assertEqual(
             [s for (s, v), _ in screen.call_args_list],
-            ["hypothesis", "experiment", "evidence", "selection"],
+            ["hypothesis", "experiment", "evidence"],
         )
+        self.assertEqual([s for (s, v), _ in auditor.call_args_list], ["selection"])
         self.assertEqual(screen.call_args_list[2].args[1]["diagnostics"], dossier["diagnostics"])
 
     def test_failed_or_unavailable_diagnostic_requires_a_qualification(self):
@@ -121,10 +141,10 @@ class DiagnosticTests(unittest.TestCase):
         self.diagnostic.assert_called_once()
 
     def test_selection_repair_reuses_only_valid_work(self):
-        def screen(stage, view):
+        def audit(stage, view):
             if stage == "selection" and "feedback" not in view:
                 return dict(level=4, concern="Possible scoring error", refs=["measurement.value"])
-            return review(stage, view)
+            return resolve(stage, view)
 
         def revise(phase, view):
             answer = policy(phase, view)
@@ -139,7 +159,7 @@ class DiagnosticTests(unittest.TestCase):
             return measure(view)
 
         self.tools["measure"] = score
-        result = self.study(policy=revise, screen=screen)
+        result = self.study(policy=revise, audit=audit)
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["facts"]["result_reverse"]["value"], 4)
         self.assertIsNone(result["nomination"])
@@ -148,11 +168,9 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_evidence_diagnostic_is_separate_and_receives_only_one_call(self):
         def screen(stage, view):
-            if stage == "experiment":
-                return dict(level=0, refs=REFS[stage])
             if stage == "evidence":
-                return dict(review("experiment", view), refs=REFS[stage])
-            return review(stage, view)
+                return request_losses(stage, view)
+            return approve(stage, view)
 
         result = self.study(screen=screen)
         self.assertEqual(result["status"], "recommended")
@@ -209,17 +227,19 @@ class DiagnosticTests(unittest.TestCase):
 
     def test_superseded_selection_check_allows_a_fresh_one_after_remeasurement(self):
         def screen(stage, view):
+            if stage == "hypothesis":
+                return dict(
+                    comparison(stage, view), level=2, claim="Stable", concern="Delayed updates"
+                )
+            return approve(stage, view)
+
+        def audit(stage, view):
             if stage == "selection":
                 if not view["diagnostics"]:
-                    return dict(
-                        review("experiment", view), refs=["objective.success", "measurement.value"]
-                    )
+                    return request_losses(stage, view)
                 if "feedback" not in view:
                     return dict(level=4, concern="Check denominator", refs=["measurement.value"])
-                return review(stage, view)
-            if stage == "hypothesis":
-                return dict(level=2, refs=REFS[stage], claim="Stable", concern="Delayed updates")
-            return dict(level=0, refs=REFS[stage])
+            return resolve(stage, view)
 
         def revise(phase, view):
             answer = policy(phase, view)
@@ -227,37 +247,32 @@ class DiagnosticTests(unittest.TestCase):
                 answer["route"] = "measure"
             return answer
 
-        result = self.study(screen=screen, policy=revise)
+        result = self.study(screen=screen, audit=audit, policy=revise)
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(self.diagnostic.call_count, 2)
         self.trial.assert_called_once()
 
     def test_confirming_a_diagnostic_claim_requires_its_evidence(self):
-        def resolve(stage, view):
-            response = review(stage, view)
+        def unsupported(stage, view):
+            response = resolve(stage, view)
             if stage == "selection":
                 response["responses"][0].update(resolution="resolved", refs=["measurement.value"])
             return response
 
-        result = self.study(screen=resolve)
+        result = self.study(audit=unsupported)
         self.assertEqual(result["status"], "failed")
         self.confirm.assert_not_called()
 
     def test_no_diagnostic_during_hypothesis_and_no_repeated_selection_request(self):
-        def early(stage, view):
-            return dict(review("experiment", view), refs=REFS[stage])
-
-        self.assertEqual(self.study("early", screen=early)["status"], "failed")
+        self.assertEqual(self.study("early", screen=request_losses)["status"], "failed")
         self.trial.assert_not_called()
 
         def repeated(stage, view):
             if stage == "selection":
-                return dict(
-                    review("experiment", view), refs=["objective.success", "measurement.value"]
-                )
-            return review(stage, view)
+                return request_losses(stage, view)
+            return resolve(stage, view)
 
-        result = self.study("late", screen=repeated)
+        result = self.study("late", audit=repeated)
         self.assertEqual(result["status"], "failed")
         self.assertEqual(self.diagnostic.call_count, 2)
         self.confirm.assert_not_called()
@@ -277,7 +292,7 @@ class DiagnosticTests(unittest.TestCase):
         def question(stage, view):
             if stage == "experiment":
                 return dict(level=level, refs=["design.protocol"], concern="Possible leakage")
-            return dict(level=0, refs=REFS[stage])
+            return approve(stage, view)
 
         for level, expected in ((4, "recommended"), (5, "failed")):
             result = self.study(str(level), policy=answer, screen=question)
@@ -289,16 +304,17 @@ class DiagnosticTests(unittest.TestCase):
         def check(stage, view):
             if stage == "selection" and "feedback" not in view:
                 return dict(level=4, concern="Check the denominator", refs=["measurement.value"])
+            return resolve(stage, view)
+
+        def screen(stage, view):
             if stage == "evidence" and "feedback" not in view:
                 return dict(
+                    comparison(stage, view),
                     level=2,
-                    refs=REFS[stage],
                     claim="Improves every reading",
                     concern="A pooled gain can conceal reversals",
                 )
-            if stage == "selection":
-                return review(stage, view)
-            return dict(level=0, refs=REFS[stage])
+            return approve(stage, view)
 
         def revise(phase, view):
             answer = policy(phase, view)
@@ -306,10 +322,10 @@ class DiagnosticTests(unittest.TestCase):
                 answer["route"] = "measure"
             return answer
 
-        screen = Mock(side_effect=check)
-        result = self.study(policy=revise, screen=screen)
+        auditor = Mock(side_effect=check)
+        result = self.study(policy=revise, screen=screen, audit=auditor)
         self.assertEqual(result["status"], "recommended")
-        self.assertEqual([s for (s, v), _ in screen.call_args_list].count("selection"), 2)
+        self.assertEqual([s for (s, v), _ in auditor.call_args_list].count("selection"), 2)
         self.assertEqual(result["dossiers"]["reverse"]["comments"][0]["status"], "qualified")
         self.trial.assert_called_once()
 
@@ -342,12 +358,12 @@ class DiagnosticTests(unittest.TestCase):
                 return dict(next="finish", nomination="reverse", reason="Prefer this result")
             return policy(phase, view)
 
-        def screen(stage, view):
+        def audit(stage, view):
             if stage == "selection" and view["proposal"]["id"] == "reverse":
                 return dict(level=5, refs=["measurement.value"], concern="Invalid denominator")
-            return review(stage, view)
+            return resolve(stage, view)
 
-        result = self.study(policy=choose, screen=screen)
+        result = self.study(policy=choose, audit=audit)
         self.assertEqual(result["nomination"], "rival")
         self.assertEqual(list(result["deferred"]), ["child"])
         self.assertNotIn("result_reverse", result["facts"])

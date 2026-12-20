@@ -36,6 +36,9 @@ class GaugeStaging(unittest.TestCase):
             self.assertNotIn("gauge_reviewed", brief)
             self.assertEqual("run_reviewed" in brief, metadata["arm"] == "B")
             self.assertEqual((trial / "leanresearch").is_dir(), metadata["arm"] == "B")
+            if metadata["arm"] == "B":
+                self.assertIn('objective["criteria"]', brief)
+                self.assertIn('audit("selection", view)', brief)
         a, b = [self.directory / trial for trial in list(self.trials)[:2]]
         for file in ("task.md", "evidence.md", "development.json", "SKILL.md"):
             self.assertEqual((a / file).read_bytes(), (b / file).read_bytes())

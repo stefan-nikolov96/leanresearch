@@ -1,3 +1,4 @@
+from copy import deepcopy
 from fractions import Fraction
 from importlib.util import find_spec
 import json
@@ -48,15 +49,27 @@ class ReviewedGaugeTests(unittest.TestCase):
                 gains = dossier["diagnostics"][str(comment["id"])]["gain_by_gauge"]
                 self.assertEqual({k for k, v in gains.items() if Fraction(v) < 0}, {"g01", "g04"})
                 self.assertIn("g01, g04", comment["impact"])
-                self.assertEqual(paused["callbacks"], 28)
+                self.assertEqual(paused["callbacks"], 30)
+                log = Journal(db).entries("practice")
+                audits = [e["data"] for e in log if e["kind"] == "audit"]
+                self.assertEqual(
+                    [(a["proposal"], a["triggers"]) for a in audits],
+                    [("one", ["new_family"]), ("two", ["new_family"]), ("two", ["nomination"])],
+                )
+                approval = audits[-1]["result"]
+                self.assertEqual(approval["rival"], "one")
+                self.assertIn("alternatives.one.measurement.value", approval["refs"])
+                self.assertIn(paused["completed"]["one"]["value"], approval["check"])
+                self.assertIn("g01, g04", approval["counterevidence"])
+                self.assertEqual(approval, dossier["selection_review"])
+                self.assertTrue(dossier["assessment"]["eligible"])
+                self.assertEqual(dossier["assessment"]["criteria"][0]["actual"], 1)
                 self.assertEqual(paused["queue"], [])
                 ((key, opportunity),) = paused["opportunities"].items()
                 self.assertEqual(opportunity["observation"], "result_two")
                 self.assertIn("g01, g04", opportunity["contrast"])
                 choices = [
-                    entry["data"]["result"]
-                    for entry in Journal(db).entries("practice")
-                    if entry["kind"] == "prioritize"
+                    entry["data"]["result"] for entry in log if entry["kind"] == "prioritize"
                 ]
                 self.assertEqual(choices[-1]["next"], "finish")
                 self.assertEqual(choices[-1]["comparison"]["opportunity"], key)
@@ -102,6 +115,26 @@ class ReviewedGaugeTests(unittest.TestCase):
         self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
         self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
 
+    def test_weaker_nomination_is_challenged_before_freezing(self):
+        from examples import gauge_reviewed as gauge
+
+        choose = gauge.choose_next
+
+        def prefer_shorter_trend(view):
+            decision = choose(view)
+            if decision.get("nomination") and "one" in view["completed"]:
+                decision.update(nomination="one", reason="Prefer a single change.")
+            return decision
+
+        with tempfile.TemporaryDirectory() as root, patch.object(
+            gauge, "choose_next", prefer_shorter_trend
+        ):
+            result = gauge.run(Path(root) / "study.db", "weaker", pause=True)
+        self.assertEqual(result["status"], "paused", result["reason"])
+        self.assertIn("two", result["deferred"]["one"]["objection"])
+        self.assertEqual(result["nomination"], "two")
+        self.assertIsNone(result["dossiers"]["two"]["selection_review"]["rival"])
+
     def test_repeated_diagnostic_after_repair_preserves_new_observation(self):
         from examples import gauge_reviewed as gauge
 
@@ -135,6 +168,11 @@ class ReviewedGaugeTests(unittest.TestCase):
             confirm.assert_not_called()
         self.assertEqual(result["status"], "retained")
         self.assertEqual(set(result["completed"]), {"fit", "one", "two"})
+        for dossier in result["dossiers"].values():
+            assessment = dossier["assessment"]
+            self.assertTrue(assessment["valid"])
+            self.assertEqual(assessment["prediction"], "refuted")
+            self.assertFalse(assessment["eligible"])
         self.assertFalse(result["opportunities"])
         (comment,) = result["dossiers"]["two"]["comments"]
         self.assertIn("flat", comment["impact"])
@@ -161,9 +199,57 @@ class ReviewedGaugeTests(unittest.TestCase):
             self.assertTrue(reviewed_choice(log, run["answer"]))
             for field in ("p", "q", "mae", "baseline_mae"):
                 self.assertFalse(reviewed_choice(log, {**run["answer"], field: 99}), field)
-            self.assertFalse(
-                reviewed_choice([e for e in log if e["kind"] != "screen"], run["answer"])
+            audited = [e for e in log if e["kind"] == "audit"]
+            self.assertEqual(
+                [e["data"]["triggers"] for e in audited], [["recheck"], ["nomination"]]
             )
+            for entry in log:
+                if entry["kind"] in ("screen", "audit"):
+                    incomplete = [e for e in log if e is not entry]
+                    self.assertFalse(reviewed_choice(incomplete, run["answer"]))
+            for gate in ("hypothesis", "experiment", "evidence", "selection"):
+                for change in (dict(level=5), dict(refs=[None])):
+                    with self.subTest(stage=gate, review=change):
+                        altered = deepcopy(log)
+                        review = next(
+                            event["data"]
+                            for event in reversed(altered)
+                            if event["kind"] in ("screen", "audit")
+                            and event["data"]["stage"] == gate
+                        )
+                        review["result"].update(change)
+                        self.assertFalse(reviewed_choice(altered, run["answer"]))
+            for change in (
+                dict(valid=False),
+                dict(eligible=False),
+                dict(criteria=[]),
+            ):
+                with self.subTest(assessment=change):
+                    altered = deepcopy(log)
+                    for event in altered:
+                        if "assessment" in event["data"]:
+                            event["data"]["assessment"].update(change)
+                    self.assertFalse(reviewed_choice(altered, run["answer"]))
+            for change in (dict(passed=False), dict(actual=1), dict(threshold=1)):
+                with self.subTest(criterion=change):
+                    altered = deepcopy(log)
+                    if "threshold" in change:
+                        altered[0]["data"]["objective"]["criteria"][0].update(change)
+                    for event in altered:
+                        if "assessment" in event["data"]:
+                            event["data"]["assessment"]["criteria"][0].update(change)
+                    self.assertFalse(reviewed_choice(altered, run["answer"]))
+            for change in (
+                dict(level=4),
+                dict(check=" "),
+                dict(counterevidence=""),
+                dict(scope=""),
+                dict(rival="fake"),
+            ):
+                with self.subTest(approval=change):
+                    altered = deepcopy(log)
+                    altered[-2]["data"]["result"].update(change)
+                    self.assertFalse(reviewed_choice(altered, run["answer"]))
             del run["events"][-1]["workflow"]
             (folder / "run.json").write_text(json.dumps(run))
             self.assertIn("workflow", evaluate(results, {})[0][1]["failed_checks"])

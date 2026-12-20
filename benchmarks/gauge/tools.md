@@ -15,18 +15,29 @@ from leanresearch.reviewed import run_reviewed
 tools["search"] = lambda query: search(query, cache="library", online=False)
 state = run_reviewed(
     Path(__file__).with_suffix(".db"), "trial", objective=objective,
-    policy=policy, screen=screen, tools=tools,
+    policy=policy, screen=screen, audit=audit, tools=tools,
 )
 ```
 
 Include the strings question, baseline, metric, success and constraints in
 objective. Return JSON-compatible dictionaries from the callbacks. Put integer
 p and q in the nominated measurement. Use pooled candidate MAE for value and
-persistence MAE for reference in the same units as the answer. Choose the best eligible
-pair even if it ties persistence. Use the workflow's frozen nomination to
+persistence MAE for reference in the same units as the answer. Choose among
+pairs with `view["dossiers"][id]["assessment"]["eligible"]` at prioritization.
+Apply the stated tie-break even if the best pair ties persistence. Use the frozen nomination to
 construct your answer. Leave confirmation to the evaluator. The runner records
 the journal automatically. Its internal callbacks share one Python invocation.
 
+- Implement `audit(stage, view)` separately from `policy` and `screen`. Use the
+  supplied evidence to check the claim, design or measurement independently.
+  Record the concrete comparison in `check` alongside `refs` when advancing.
+  At evidence, assess the prediction separately from eligibility.
+- Every nomination requires an audit at selection. Compare the strongest
+  completed alternative in `view["alternatives"]`. Return its ID in `rival`
+  and cite a field from its measurement in `refs`, such as
+  `f"alternatives.{rival}.measurement.value"`. Use `rival=None` when no
+  alternative exists. Report `counterevidence` and `scope` and answer any
+  open concerns. Keep unseen performance out of this decision.
 - In discovery return a `hypotheses` list with `id`, `observation` (a fact ID),
   `mechanism` and `prediction`. At prioritization select one with `next`,
   `reason`, `falsifier` and a short ordered `shortlist` starting with that ID.

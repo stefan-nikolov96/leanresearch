@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from leanresearch.discovery import Search, Hit, VERSION
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import OBJECTIVE, approve, measure, policy, REFS
+from tests.reviewed_cases import OBJECTIVE, approve, audit, comparison, measure, policy
 from tests.search_cases import CITATION, QUESTION
 
 
@@ -41,13 +41,15 @@ class HypothesisTests(unittest.TestCase):
         self.tools = {"experiment": self.trial, "measure": measure}
         self.confirm = Mock(return_value={"accept": True})
 
-    def run_study(self, decide, name="study", screen=approve, **opts):
+    def run_study(self, decide, name="study", screen=approve, audit=audit, **opts):
         return run_reviewed(
             self.db,
             name,
             objective=OBJECTIVE,
             policy=decide,
             screen=screen,
+            audit=audit,
+            audit_rate=0,
             tools=self.tools,
             confirm=self.confirm,
             **opts,
@@ -148,7 +150,10 @@ class HypothesisTests(unittest.TestCase):
     def test_repair_withdraws_only_hypotheses_based_on_the_reopened_score(self):
         def review(stage, view):
             if stage == "evidence" and view["proposal"]["id"] == "a" and "feedback" not in view:
-                return dict(level=2, refs=REFS[stage], claim="Stable", concern="Timing")
+                return dict(comparison(stage, view), level=2, claim="Stable", concern="Timing")
+            return approve(stage, view)
+
+        def block(stage, view):
             if stage == "selection":
                 return dict(level=5, refs=["measurement.value"], concern="Wrong denominator")
             return approve(stage, view)
@@ -172,7 +177,7 @@ class HypothesisTests(unittest.TestCase):
                 return dict(policy(phase, view), route="measure")
             return policy(phase, view)
 
-        result = self.run_study(decide, screen=review)
+        result = self.run_study(decide, screen=review, audit=block)
         self.assertEqual(result["status"], "retained", result["reason"])
         self.assertIn("result_a", result["facts"])
         self.assertEqual(result["hypotheses"]["child"]["status"], "withdrawn")

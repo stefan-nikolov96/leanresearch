@@ -13,8 +13,20 @@ def fields(record, *keys):
         require(_text(record.get(key)), f"Missing or empty {key}")
 
 
+def assessment(valid=None):
+    """A pending or invalid test cannot yet license a claim or a nomination."""
+    return dict(valid=valid, prediction="unresolved", eligible=False, criteria=[])
+
+
 def new_dossier(proposal, step):
-    return dict(proposal=proposal, status="queued", steps=[step], comments=[], diagnostics={})
+    return dict(
+        proposal=proposal,
+        status="queued",
+        steps=[step],
+        comments=[],
+        diagnostics={},
+        assessment=assessment(),
+    )
 
 
 def visible_comments(dossier, *, blind_step=None):
@@ -36,6 +48,7 @@ def summary(dossier):
         status=dossier["status"],
         comments=visible_comments(dossier),
         diagnostics=dossier["diagnostics"],
+        assessment=dossier["assessment"],
     )
 
 
@@ -52,6 +65,8 @@ def validate_refs(view, refs):
         "measurement",
         "pilot",
         "diagnostics",
+        "alternatives",
+        "evidence",
     }
     require(
         any(r.partition(".")[0] in sources and "." in r for r in refs),
@@ -91,8 +106,6 @@ def review_level(view, response):
         level = response["level"]
         require("verdict" not in response, "Supply a level or a verdict, not both")
         require(type(level) is int and 0 <= level <= 5, "Expected a level from 0 to 5")
-        if level >= 4:
-            validate_refs(view, response.get("refs"))
     else:
         verdict = response.get("verdict")
         require(verdict in ("PASS", "CHALLENGE", "INCONCLUSIVE"), "Invalid screening verdict")
@@ -114,8 +127,36 @@ def review_level(view, response):
             "Specify how different diagnostic outcomes change the decision",
         )
         require(isinstance(request.get("inputs", {}), dict), "Invalid diagnostic inputs")
-    if level < 4:
+    if level >= 4:
+        validate_refs(view, response.get("refs"))
+    else:
         validate_pass(view, response.get("refs"))
+        fields(response, "check")
+        check = response["check"].strip()
+        require(
+            check not in response["refs"] and check.lower() not in ("pass", "approved", "ok"),
+            "Describe what was checked",
+        )
+        if view["stage"] == "evidence":
+            require(
+                response.get("prediction") in ("supported", "refuted", "unresolved"),
+                "Assess the prediction against its falsifier",
+            )
+        if view["stage"] == "selection" and level != 3:
+            fields(response, "counterevidence", "scope")
+            alternatives = view["alternatives"]
+            rival = response.get("rival")
+            require(
+                (_text(rival) and rival in alternatives) if alternatives else rival is None,
+                "Compare the strongest completed rival",
+            )
+            if rival:
+                require(
+                    any(
+                        r.startswith(f"alternatives.{rival}.measurement.") for r in response["refs"]
+                    ),
+                    "Cite the rival's measurement",
+                )
     return level
 
 
@@ -124,7 +165,7 @@ def comment(dossier, stage, step, level, response):
         return
     status = ("recorded", "advisory", "unresolved", "unresolved", "challenged", "blocked")[level]
     note = dict(id=step, stage=stage, level=level, status=status, concern=response["concern"])
-    for key in ("claim", "refs"):
+    for key in ("claim", "refs", "check"):
         if key in response:
             note[key] = response[key]
     if level in (2, 3):
@@ -215,6 +256,7 @@ def repair(dossier, route, feedback):
         "concern",
         "pilot",
         "selection_reason",
+        "evidence",
     ):
         if key not in keep[route]:
             dossier.pop(key, None)
@@ -235,4 +277,4 @@ def repair(dossier, route, feedback):
                 )
         elif note["stage"] in affected[route]:
             note["status"] = "superseded"
-    dossier.update(status="active", feedback=feedback, diagnostics={})
+    dossier.update(status="active", feedback=feedback, diagnostics={}, assessment=assessment())

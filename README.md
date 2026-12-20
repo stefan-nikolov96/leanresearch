@@ -123,8 +123,13 @@ The policy decides when to finish. Callback counts are recorded for analysis.
 Each promoted proposal gets a research dossier with its claim, checks, design,
 measurement and challenger comments. Reviewers can advise, qualify a claim,
 request a targeted diagnostic on saved outputs or stop for repair. The next
-decision records what the diagnostic changed. Only a proposed winner with
-outstanding concerns needs an extra review before the runner freezes the choice.
+decision records what the diagnostic changed.
+
+A valid experiment can refute a prediction and still meet the original
+decision rule. Any failed mandatory criterion rules out nomination.
+An independent reviewer audits consequential changes, a sample of routine
+screens and every nomination. Before the runner freezes a choice, the
+reviewer weighs the strongest rival and states what the evidence supports.
 
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 

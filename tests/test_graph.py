@@ -9,12 +9,20 @@ from unittest.mock import Mock, patch
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
 
-# Collect the review and diagnostic cases in the optional graph suite.
+# Collect the reviewed workflow cases in the optional graph suite.
+from tests.challenger_cases import ChallengerTests as ChallengerTests
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
 from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests
 from tests.search_cases import SearchTests as SearchTests
-from tests.reviewed_cases import OBJECTIVE, ReviewedTests as ReviewedTests, approve, measure, policy
+from tests.reviewed_cases import (
+    OBJECTIVE,
+    ReviewedTests as ReviewedTests,
+    approve,
+    audit,
+    measure,
+    policy,
+)
 
 
 @unittest.skipUnless(
@@ -36,6 +44,8 @@ class RecoveryTests(unittest.TestCase):
             objective=OBJECTIVE,
             policy=policy,
             screen=approve,
+            audit=audit,
+            audit_rate=0,
             tools={"experiment": self.compare, "measure": measure},
             confirm=self.confirm,
             **settings,

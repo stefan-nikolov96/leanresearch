@@ -29,15 +29,52 @@ REFS = {
     "hypothesis": ["facts.trace", "formalization.claim"],
     "experiment": ["formalization.claim", "design.inputs"],
     "evidence": ["objective.metric", "measurement.value"],
+    "selection": ["objective.success", "measurement.value"],
 }
 
 
+def comparison(stage, view):
+    if stage == "hypothesis":
+        check = "Paired updates let us test whether reversing the first move beats repeat."
+    elif stage == "experiment":
+        check = "The lagged inputs allow reverse and repeat to use the same forecast windows."
+    else:
+        score = view["measurement"]
+        check = f"Matched MAE was {score['value']} versus {score['reference']} for repeat."
+        if stage == "evidence":
+            check += " The pooled score leaves the subgroup prediction open."
+            return dict(refs=REFS[stage], check=check, prediction="unresolved")
+    return dict(refs=REFS[stage], check=check)
+
+
+def approval(stage, view):
+    response = comparison(stage, view)
+    if stage == "selection":
+        alternatives = view["alternatives"]
+        scores = {k: v["measurement"]["value"] for k, v in alternatives.items()}
+        rival = min(scores, key=scores.get, default=None)
+        if rival is not None:
+            response["check"] += f" Rival {rival} scored {scores[rival]}."
+            response["refs"] = [*REFS[stage], f"alternatives.{rival}.measurement.value"]
+        response.update(
+            rival=rival,
+            counterevidence="A pooled improvement may hide losses on delayed readings.",
+            scope="Matched development windows only.",
+            responses=[],
+        )
+    return response
+
+
 def approve(stage, view):
-    return {"verdict": "PASS", "refs": REFS[stage]}
+    return dict(verdict="PASS", **approval(stage, view))
 
 
-def note(stage, level, concern):
-    return dict(level=level, refs=REFS[stage], claim=IDEA["prediction"], concern=concern)
+def audit(stage, view):
+    return dict(level=0, **approval(stage, view))
+
+
+def note(stage, level, concern, view=None):
+    return dict(comparison(stage, view), level=level, claim=IDEA["prediction"], concern=concern)
 
 
 def qualify(comment):
@@ -57,7 +94,8 @@ def policy(phase, view):
     if phase == "prioritize":
         if view["queue"]:
             return {"next": view["queue"][0]["id"], "reason": "Test a different sign"}
-        winner = next((k for k, v in view["completed"].items() if v["meets_rule"]), None)
+        eligible = (k for k in view["completed"] if view["dossiers"][k]["assessment"]["eligible"])
+        winner = next(eligible, None)
         return {"next": "finish", "nomination": winner, "reason": "Queue is empty"}
     if phase == "formalize":
         return dict(domain="Lagged pairs", claim="Reverse beats repeat", empirical="Needs data")
@@ -108,6 +146,8 @@ class ReviewedTests(unittest.TestCase):
             objective=OBJECTIVE,
             policy=self.study,
             screen=approve,
+            audit=audit,
+            audit_rate=0,
             tools=self.tools,
             confirm=self.confirm,
         )
@@ -144,13 +184,14 @@ class ReviewedTests(unittest.TestCase):
         self.assertEqual(result["spec"]["objective"]["metric"], "MAE")
         self.assertEqual(result["interpretations"], ["Use trend"])
         self.assertEqual(self.kinds.count("screen"), 3)
+        self.assertEqual(self.kinds.count("audit"), 1)
         self.assertNotIn("argue", self.kinds)
         self.assertNotIn("pilot", self.kinds)
 
     def test_audit_can_reopen_design_and_scoring_without_redoing_the_experiment(self):
         def independent(stage, view):
-            if stage != "hypothesis" and view.get("feedback", {}).get("route") != routes[stage]:
-                return dict(verdict="CHALLENGE", concern="Check the control")
+            if stage in routes and view.get("feedback", {}).get("route") != routes[stage]:
+                return dict(verdict="CHALLENGE", refs=REFS[stage], concern="Check the control")
             return approve(stage, view)
 
         routes = {"experiment": "design", "evidence": "measure"}
@@ -169,7 +210,7 @@ class ReviewedTests(unittest.TestCase):
         self.tools["measure"] = measured
         result = self.run_study(audit=audit, audit_rate=1)
         self.assertEqual(result["status"], "recommended")
-        self.assertEqual((audit.call_count, self.kinds.count("argue")), (5, 2))
+        self.assertEqual((audit.call_count, self.kinds.count("argue")), (6, 2))
         self.assertEqual(self.kinds.count("formalize"), 1)
         for args, _ in audit.call_args_list:
             self.assertNotIn("verdict", args[1])
@@ -179,7 +220,7 @@ class ReviewedTests(unittest.TestCase):
 
     def test_no_evidence_no_pass(self):
         for i, refs in enumerate([[], ["facts.trace"], ["facts.trace", "formalization.fake"]]):
-            r = self.run_study(str(i), screen=lambda *_: dict(verdict="PASS", refs=refs))
+            r = self.run_study(str(i), screen=lambda s, v: dict(approve(s, v), refs=refs))
             self.assertEqual(r["status"], "failed")
         self.compare.assert_not_called()
         self.confirm.assert_not_called()
@@ -191,7 +232,7 @@ class ReviewedTests(unittest.TestCase):
                     return note(stage, 0, "Delay has several possible causes")
                 if stage == "experiment":
                     return note(stage, 1, "Report how many readings were delayed")
-            return dict(level=0, refs=REFS[stage])
+            return dict(level=0, **comparison(stage, view))
 
         reviewer = Mock(side_effect=screen)
         auditor = Mock(side_effect=approve)
@@ -201,11 +242,14 @@ class ReviewedTests(unittest.TestCase):
         comments = result["dossiers"]["reverse"]["comments"]
         self.assertEqual([c["level"] for c in comments], [0, 1])
         self.assertEqual(result["dossiers"]["other"]["comments"], [])
+        self.assertEqual(reviewer.call_count, 6)
+        self.assertEqual(auditor.call_count, 7)
         for callback in (reviewer, auditor):
-            self.assertEqual(callback.call_count, 6)
             for (stage, view), _ in callback.call_args_list:
                 visible = [c["level"] for c in view["comments"]]
-                expected = stage == "evidence" and view["proposal"]["id"] == "reverse"
+                expected = (
+                    stage in ("evidence", "selection") and view["proposal"]["id"] == "reverse"
+                )
                 self.assertEqual(visible, [1] if expected else [])
         self.assertNotIn("argue", self.kinds)
 
@@ -213,21 +257,20 @@ class ReviewedTests(unittest.TestCase):
         def screen(stage, view):
             if stage == "hypothesis":
                 return note(stage, 2, "Delay-specific gains are not measured separately")
+            return approve(stage, view)
+
+        def resolve(stage, view):
             if stage == "selection":
-                return dict(
-                    level=0,
-                    refs=["objective.success", "measurement.value"],
-                    responses=[qualify(c) for c in view["comments"]],
-                )
+                return dict(approve(stage, view), responses=[qualify(c) for c in view["comments"]])
             return approve(stage, view)
 
         self.compare.side_effect = [{"error": 4}, {"error": 2}]
-        reviewer = Mock(side_effect=screen)
-        result = self.run_study(policy=two_proposals, screen=reviewer)
+        auditor = Mock(side_effect=resolve)
+        result = self.run_study(policy=two_proposals, screen=screen, audit=auditor)
         self.assertEqual(result["nomination"], "other")
         self.assertEqual(result["status"], "recommended")
-        self.assertEqual(self.kinds.count("screen"), 7)
-        selection = [v for (s, v), _ in reviewer.call_args_list if s == "selection"]
+        self.assertEqual(self.kinds.count("screen"), 6)
+        selection = [v for (s, v), _ in auditor.call_args_list if s == "selection"]
         self.assertEqual([v["proposal"]["id"] for v in selection], ["other"])
         (comment,) = selection[0]["comments"]
         self.assertEqual(comment["status"], "unresolved")
@@ -239,14 +282,13 @@ class ReviewedTests(unittest.TestCase):
     def test_selection_cannot_skip_or_misdirect_a_response(self):
         def screen(stage, view):
             if stage == "evidence":
-                return note(stage, 2, "The pooled result may hide delayed readings")
+                return note(stage, 2, "The pooled result may hide delayed readings", view)
+            return approve(stage, view)
+
+        def resolve(stage, view):
             if stage == "selection":
                 answer = qualify(view["comments"][0])
-                return dict(
-                    level=0,
-                    refs=["objective.success", "measurement.value"],
-                    responses=answers(answer),
-                )
+                return dict(approve(stage, view), responses=answers(answer))
             return approve(stage, view)
 
         cases = {
@@ -257,8 +299,9 @@ class ReviewedTests(unittest.TestCase):
         }
         for case, answers in cases.items():
             with self.subTest(case=case):
-                result = self.run_study(case, screen=screen)
-                self.assertEqual(self.kinds.count("screen"), 4)
+                result = self.run_study(case, screen=screen, audit=resolve)
+                self.assertEqual(self.kinds.count("screen"), 3)
+                self.assertEqual(self.kinds.count("audit"), 1)
                 self.assertEqual(result["status"], "failed")
                 self.assertIsNone(result["nomination"])
                 self.confirm.assert_not_called()
@@ -279,7 +322,7 @@ class ReviewedTests(unittest.TestCase):
     def test_baseline_drift_overrides_a_nonblocking_qualification(self):
         def screen(stage, view):
             if stage == "evidence":
-                return note(stage, 2, "The pooled result may hide delayed readings")
+                return note(stage, 2, "The pooled result may hide delayed readings", view)
             return approve(stage, view)
 
         self.tools["measure"] = lambda view: dict(measure(view), baseline="mean")
@@ -307,7 +350,7 @@ class ReviewedTests(unittest.TestCase):
             if stage == "hypothesis" and not view.get("pilot", {}).get("resolved"):
                 return dict(verdict="INCONCLUSIVE", concern="Is the timing recorded?")
             if "pilot" in view:
-                return dict(verdict="PASS", refs=[*REFS[stage], "pilot.resolved"])
+                return dict(approve(stage, view), refs=[*REFS[stage], "pilot.resolved"])
             return approve(stage, view)
 
         for available, resolved in ((True, True), (True, False), (False, False)):
@@ -338,7 +381,9 @@ class ReviewedTests(unittest.TestCase):
     def test_citing_a_repeated_label_is_not_an_evidence_review(self):
         def labels(stage, view):
             if stage == "evidence":
-                return dict(verdict="PASS", refs=["objective.baseline", "measurement.baseline"])
+                return dict(
+                    approve(stage, view), refs=["objective.baseline", "measurement.baseline"]
+                )
             return approve(stage, view)
 
         result = self.run_study(screen=labels)
@@ -386,10 +431,12 @@ class ReviewedTests(unittest.TestCase):
                 out["route"] = "design"
             return out
 
-        result = self.run_study(
-            policy=bypass, screen=lambda *_: dict(verdict="CHALLENGE", concern="Weak claim")
-        )
+        def challenge(stage, view):
+            return dict(verdict="CHALLENGE", refs=REFS[stage], concern="Weak claim")
+
+        result = self.run_study(policy=bypass, screen=challenge)
         self.assertEqual(result["status"], "failed")
+        self.assertIn("argue", self.kinds)
         self.assertNotIn("design", self.kinds)
         self.compare.assert_not_called()
 
@@ -399,8 +446,8 @@ class ReviewedTests(unittest.TestCase):
                 return dict(claim="Uniform improvement", domain="All inputs", verification={})
             return policy(phase, view)
 
-        def pass_with_solver(*_):
-            return dict(verdict="PASS", refs=["facts.trace", "verification.status"])
+        def pass_with_solver(stage, view):
+            return dict(approve(stage, view), refs=["facts.trace", "verification.status"])
 
         self.tools["verification"] = lambda: {"status": "refuted"}
         result = self.run_study(policy=formal, screen=pass_with_solver)
@@ -420,7 +467,9 @@ class ReviewedTests(unittest.TestCase):
 
         def challenge(stage, view):
             if view["proposal"]["id"] == "reverse":
-                return dict(verdict="CHALLENGE", concern="No distinguishing prediction")
+                return dict(
+                    verdict="CHALLENGE", refs=REFS[stage], concern="No distinguishing prediction"
+                )
             return approve(stage, view)
 
         self.compare.side_effect = [OSError("bad trace"), {"error": 2}]
@@ -476,7 +525,7 @@ class ReviewedTests(unittest.TestCase):
         paused = self.run_study(resume=True)
         self.assertEqual(paused["status"], "paused")
         self.assertGreater(paused["callbacks"], 1000)
-        self.assertEqual(self.study.call_args.args[1]["callbacks"], paused["callbacks"] - 1)
+        self.assertEqual(self.study.call_args.args[1]["callbacks"], paused["callbacks"] - 2)
         self.confirm.assert_not_called()
         self.confirm.return_value = {"accept": False}
         final = self.run_study(resume=True)
@@ -485,4 +534,4 @@ class ReviewedTests(unittest.TestCase):
         self.assertEqual(self.run_study(resume=True), final)
         self.compare.assert_called_once()
         self.confirm.assert_called_once()
-        self.assertEqual(self.kinds[-2:], ["selection", "confirmation"])
+        self.assertEqual(self.kinds[-3:], ["audit", "selection", "confirmation"])

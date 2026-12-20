@@ -20,7 +20,7 @@ Pass a plain question to `./step search` on stdin for one response, or a JSON ar
 
 Record the Git commit, model settings and effort. Give each fresh agent just its printed directory and the instruction to read `brief.md`. A gets Z3 without the installed toolkit. B gets the toolkit and the [workflow instructions](tools.md) with the API reference. The worked solution, evaluator and confirmation data stay outside both workspaces. This harness runs trusted local code with the caller's privileges. File staging provides no OS sandbox.
 
-B's final program calls `run_reviewed` without confirmation. Each callback runs inside the same Python invocation. The runner records the submission's workflow journal and checks the nominated measurement against the submitted pair and both pooled errors during evaluation. Inspect tool use and internal work separately from the six-call budget.
+B's final program calls `run_reviewed` with a separate challenger and leaves confirmation to the evaluator. Each callback runs inside the same Python invocation. Evaluation checks the journal for a valid eligible measurement and an independent selection audit before the freeze. It matches the nominated pair and both pooled errors to the submission. Inspect review quality, audit triggers and elapsed time separately from the six-call budget.
 
 ## Close and review
 

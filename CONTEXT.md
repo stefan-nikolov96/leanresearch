@@ -12,7 +12,9 @@ leanresearch helps an agent decide which mathematical claim to test and whether 
 | Proposal | A candidate idea grounded in an observation, with a distinguishing prediction and a falsifier. |
 | Research dossier | The record for a single proposal, including its claim, checks, design, experiment reference, measurement, comments and decision history. An investigation owns the shared objective, observations, hypotheses and external constraints. |
 | Challenger comment | A reviewer’s observation tied to one dossier and stage. Its level determines the next action. Qualifying a claim limits what the evidence supports while preserving the original decision rule. |
-| Screen | A short evidence check before committing to a design, an experiment or a conclusion. A concern can reopen the affected work. |
+| Screen | A short, cited comparison of a hypothesis, design or result against its requirements. A concern can reopen the affected work. |
+| Audit | A separate review of a consequential change, a sampled screen, an answer to a challenge or a nomination. The auditor assesses the evidence in fresh context. |
+| Assessment | The dossier records experiment validity, support for the prediction and eligibility for nomination separately. An eligible result must be valid and meet the original rule and every fixed numeric criterion. |
 | Claim | A proposition over an explicit domain. A counterexample must satisfy the premises and violate the conclusion. |
 | Guarantee | A property established for the stated domain. For a solver result, the guarantee is limited to the encoding. |
 | Experiment | A comparison of rules and a baseline on matched observations. The choice is fixed on development data before inspecting holdout results. |
