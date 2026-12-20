@@ -52,16 +52,16 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         journal.record(run_id, kind, label, data)
         entries.append(dict(kind=kind, data=data))
 
+    def search(query):
+        # Only the public mathematical query leaves the investigation.
+        if "search" not in tools:
+            return discovery.search(query, cache=cache, online=search_online)
+        raw = tools["search"](query)
+        result = discovery.validate_search(json.loads(_evidence_json(raw)))
+        _require(result.query == query, "Search returned a different query")
+        return result
+
     def call(phase, view):
-        if phase == "search":
-            # Only the public mathematical query leaves the investigation.
-            query = view["query"].strip()
-            if "search" not in tools:
-                return discovery.search(query, cache=cache, online=search_online)
-            raw = tools["search"](query)
-            result = discovery.validate_search(json.loads(_evidence_json(raw)))
-            _require(result.query == query, "Search returned a different query")
-            return result
         if phase in ("screen", "audit"):
             return actors[phase](view["stage"], view)
         if phase == "verification":
@@ -72,19 +72,22 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             return tools[phase](view)
         return actors["policy"](phase, view)
 
-    # The serial graph re-enters only the failed lookup node. The journal
-    # keeps a single step per query, so citations survive retries.
-    retries = []
+    attempts = spec.get("search_attempts", 1)
+    serial_retries = []
 
-    def execute(phase, view):
+    def lookup(query, step, retries):
+        if step < len(entries):
+            # A journal row may have committed before the task write.
+            saved = entries[step]
+            _require(
+                saved["kind"] == "search" and saved["data"]["inputs"]["query"].strip() == query,
+                "Saved search does not match pending question",
+            )
+            return {k: saved["data"][k] for k in ("result", "error")}
         with telemetry.local(retries) as timing:
-            outcome, error = _attempt(lambda: call(phase, deepcopy(view)))
+            outcome, error = _attempt(lambda: search(query))
         outcome["timing"] = timing
-        if (
-            phase == "search"
-            and _transient(error)
-            and len(retries) + 1 < spec.get("search_attempts", 1)
-        ):
+        if _transient(error) and len(retries) + 1 < attempts:
             retries.append(outcome)
             raise graph.RetrySearch(outcome["error"]) from error
         if retries:
@@ -96,6 +99,30 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         if not entries:
             append("research", spec["objective"]["question"], spec)
         state = deepcopy(snapshot)
+        if phase != "search":
+            return advance_one(phase, state, snapshot)
+        # Serial adapters can own thread-bound connections. Give each serial
+        # read its own node retry policy and each concurrent read its own task.
+        parallel = graph.search_limit(spec) > 1
+        batch = state["searches"] if parallel else state["searches"][:1]
+        queries = [item["query"].strip() for item in batch]
+        # Preserve a citable step per decision while sharing the physical read.
+        first = state.setdefault("lookup_steps", {})
+        for step, query in enumerate(queries, state["callbacks"] + 1):
+            first.setdefault(query, step)
+        outcomes = graph.search_batch(first, lookup, attempts) if parallel else {}
+        for query in queries:
+            outcome = outcomes[query] if parallel else lookup(query, first[query], serial_retries)
+            if first[query] != state["callbacks"] + 1:
+                outcome = dict(
+                    result=outcome["result"], error=outcome["error"], shared_step=first[query]
+                )
+            state = advance_one(phase, state, snapshot, outcome)
+        if state["phase"] != "search":
+            del state["lookup_steps"]
+        return state
+
+    def advance_one(phase, state, snapshot, lookup_result=None):
         step = state["callbacks"] + 1
         view = state["searches"][0] if phase == "search" else context.build_view(state, entries)
         name = view.get("proposal", {}).get("id")
@@ -127,7 +154,9 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             )
         else:
             _require(len(entries) == step, "Missing review evidence")
-            if external:
+            if phase == "search":
+                data = {**request, **lookup_result}
+            elif external:
                 reply = graph.request(context.packet(role, phase, view, request))
                 data = dict(
                     request,
@@ -137,7 +166,9 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
                     timing=reply["timing"],
                 )
             else:
-                data = {**request, **execute(phase, view)}
+                with telemetry.local(()) as timing:
+                    outcome, _ = _attempt(lambda: call(phase, deepcopy(view)))
+                data = dict(request, **outcome, timing=timing)
             if phase == "audit":
                 data["elapsed_ms"] = data["timing"]["turnaround_ms"]
         try:
