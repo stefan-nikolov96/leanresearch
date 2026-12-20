@@ -302,13 +302,7 @@ def _repair(state, view, response, step):
             )
             # Only the researcher's acceptance opens an opportunity. Discovery
             # still owns promotion. Keep the candidate and its dependencies.
-            item = dict(
-                id=f"review_{objection['id']}",
-                observation="result_" + state["active"],
-                contrast=objection["concern"],
-                test=response["test"],
-            )
-            opportunities.record(state, {"opportunities": [item]}, step)
+            opportunities.reconsider(state, objection, response["test"], step)
             if state["stage"] == "selection":
                 objection.update(status="unresolved", reply=response)
                 dossier.pop("selection_reason")
@@ -476,6 +470,8 @@ def _prioritize(state, view, response, step):
         state["active"] = nomination
         _screen(state, "selection")
     elif name == "discover":
+        if target := opportunities.follow_up(state, response):
+            state["feedback"] = target
         state["phase"] = "discover"
     else:
         dossier = state["dossiers"].get(name)

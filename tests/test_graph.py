@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from benchmarks.protocol import run as run_protocol
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
 
@@ -81,3 +82,26 @@ class RecoveryTests(unittest.TestCase):
                 self.confirm.assert_called_once()
                 self.compare.reset_mock()
                 self.confirm.reset_mock()
+
+
+@unittest.skipUnless(
+    find_spec("langgraph") and find_spec("langgraph.checkpoint.sqlite"),
+    "install leanresearch[langgraph]",
+)
+class ProtocolTests(unittest.TestCase):
+    def test_decisions_and_execution_boundaries(self):
+        for case, winner, trials, reviews in [
+            ("reject", None, [], 0),
+            ("choose", "clip", ["direct", "clip"], 2),
+            ("happy", "clip", ["clip"], 1),
+        ]:
+            with self.subTest(case=case):
+                result = run_protocol(case)
+                self.assertEqual(result["winner"], winner)
+                self.assertEqual(result["status"], "recommended" if winner else "retained")
+                self.assertEqual(result["experiments"], trials)
+                self.assertEqual(result["confirmed"], [winner] if winner else [])
+                self.assertEqual(result["audits"], reviews)
+                self.assertEqual(result["rejected"], [] if winner else ["double"])
+                if winner:
+                    self.assertEqual(result["scores"][winner], 0)

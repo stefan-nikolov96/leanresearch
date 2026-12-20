@@ -228,8 +228,11 @@ if the same proposal is later remeasured. Use fresh IDs for new evidence.
 A diagnostic can use its journal index `view["step"]` to distinguish a
 new finding after a repair.
 
-Discovery sees the open contrasts and fact IDs separately from proposed tests
-and interpretations. To promote one, add `"opportunity": "split"` to one or
+Discovery sees open contrasts and fact IDs. When `next="discover"` targets an
+accepted challenge via `comparison.opportunity`, `feedback` adds the selected
+opportunity and objection IDs, kind, alternative, prediction, approved test
+and reason to act now. Initial discovery and other opportunities stay blind.
+To promote one, add `"opportunity": "split"` to one or
 more new hypotheses with the same `observation` in a discovery batch. The
 opportunity records their IDs. A batch of duplicates leaves it open.
 
