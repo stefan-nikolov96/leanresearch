@@ -482,11 +482,27 @@ def _prioritize(state, view, response, step):
         state.update(active=name, phase="formalize")
 
 
+def _formalize(state, claim, tools):
+    _require(isinstance(claim, dict), "Supply a formalization record")
+    challenger.validate_submission(claim)
+    _fields(claim, "domain", "claim")
+    _active(state)["formalization"] = claim
+    if "verification" in claim:
+        _require(
+            "verification" in tools and isinstance(claim["verification"], dict),
+            "Supply a registered verification and its arguments",
+        )
+        state["phase"] = "verification"
+    else:
+        _fields(claim, "empirical")
+        _screen(state, "hypothesis")
+
+
 def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = _active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
-    if phase in ("reconnaissance", "discover", "formalize", "design", "measure", "argue"):
+    if phase in ("reconnaissance", "discover", "design", "measure", "argue"):
         challenger.validate_submission(response)
     if phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
@@ -512,18 +528,11 @@ def _advance(state, view, response, step, tools, run_id):
         _discover(state, view, response, step)
     elif phase == "prioritize":
         _prioritize(state, view, response, step)
+        if "formalization" in response:
+            _require(state["phase"] == "formalize", "Attach a claim only to a candidate choice")
+            _formalize(state, response["formalization"], tools)
     elif phase == "formalize":
-        _fields(response, "domain", "claim")
-        work["formalization"] = response
-        if "verification" in response:
-            _require(
-                "verification" in tools and isinstance(response["verification"], dict),
-                "Supply a registered verification and its arguments",
-            )
-            state["phase"] = "verification"
-        else:
-            _fields(response, "empirical")
-            _screen(state, "hypothesis")
+        _formalize(state, response, tools)
     elif phase == "verification":
         _fields(response, "status")
         work["verification"] = response

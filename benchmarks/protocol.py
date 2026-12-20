@@ -118,13 +118,17 @@ def design(rule):
     return dict(protocol="Same five inputs", control="zero", inputs={"rule": rule})
 
 
-def policy(case, phase, view):
+def policy(case, phase, view, split):
     if phase == "reconnaissance":
         return dict(facts={"sample": SAMPLE}, interpretations=["The response may saturate."])
     if phase == "discover":
         return discover(case, view)
     if phase == "prioritize":
-        return choose(view)
+        reply = choose(view)
+        name = reply["next"]
+        if not split and name in view["hypotheses"]:
+            reply["formalization"] = formalize(name)
+        return reply
     if phase == "formalize":
         return formalize(view["proposal"]["id"])
     if phase == "design":
@@ -210,7 +214,7 @@ def audit(stage, view):
     )
 
 
-def run(case):
+def run(case, *, split=False):
     counts = Counter()
     executed, confirmed = [], []
 
@@ -238,7 +242,7 @@ def run(case):
             Path(tmp) / "study.db",
             case,
             objective=OBJECTIVE,
-            policy=lambda p, v: respond(lambda k, w: policy(case, k, w), p, v),
+            policy=lambda p, v: respond(lambda k, w: policy(case, k, w, split), p, v),
             screen=lambda s, v: respond(screen, s, v),
             audit=lambda s, v: respond(audit, s, v),
             tools=dict(verification=verify, experiment=execute, measure=measure),
@@ -265,11 +269,12 @@ def run(case):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repeat", type=int, default=1)
+    parser.add_argument("--split", action="store_true", help="Request each plan field separately")
     args = parser.parse_args()
     if args.repeat < 1:
         parser.error("--repeat must be positive")
     for case in CASES:
-        results = [run(case) for _ in range(args.repeat)]
+        results = [run(case, split=args.split) for _ in range(args.repeat)]
         if any(r != results[0] for r in results):
             raise RuntimeError(f"Inconsistent repeats for {case}")
         print(json.dumps(results[0]), flush=True)

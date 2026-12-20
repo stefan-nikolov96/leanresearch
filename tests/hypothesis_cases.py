@@ -55,6 +55,29 @@ class HypothesisTests(unittest.TestCase):
             **opts,
         )
 
+    def test_choice_can_include_the_claim_but_cannot_skip_verification(self):
+        def decide(phase, view):
+            if phase == "discover":
+                return {"hypotheses": [idea("a")]}
+            if phase == "prioritize" and not view["rejected"]:
+                return choose(
+                    "a",
+                    shortlist=["a"],
+                    formalization=dict(
+                        domain="Unit interval", claim="Doubling is bounded by one", verification={}
+                    ),
+                )
+            self.assertNotEqual(phase, "formalize")
+            return policy(phase, view)
+
+        self.tools["verification"] = Mock(return_value={"status": "refuted"})
+        result = self.run_study(decide)
+        self.assertEqual(result["status"], "retained", result["reason"])
+        self.tools["verification"].assert_called_once()
+        self.assertIn("a", result["rejected"])
+        self.trial.assert_not_called()
+        self.confirm.assert_not_called()
+
     def test_pool_reranks_only_when_requested_and_promotes_one_at_a_time(self):
         views = []
 

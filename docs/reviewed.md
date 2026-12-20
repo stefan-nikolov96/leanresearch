@@ -193,6 +193,8 @@ Supply a falsifier for its head. Optionally park other ideas with a reason.
  "park":{"sampling":"We need the missing timestamps first."}}
 ```
 
+When the claim is ready, attach `formalization` to a candidate choice using
+the fields of `formalize`. The same verification and review rules apply.
 Only `drift` gets a dossier. At the next choice, inspect the remaining
 `shortlist` and `changes` since the last explicit ranking. These are journal
 references for new evidence, objections, findings and failures. If the order
