@@ -13,6 +13,7 @@
 | Project evidence | [context.py](../src/leanresearch/context.py) | Keep priors out of initial discovery and screen verdicts out of independent audits. Only the trusted host gets the full result. |
 | Execute or recover work | [runtime.py](../src/leanresearch/runtime.py) | Reuse committed responses at the original step. Share a lookup across matching queries while keeping each request citable. Keep journal writes serial. |
 | Pause, retry or confirm | [graph.py](../src/leanresearch/graph.py) | Match the checkpoint and interrupt ID. Replay search tasks in their original order, retry only opted-in reads and freeze the choice before confirmation. Keep LangGraph optional. |
+| Inspect or fork a study | [checkpoints.py](../src/leanresearch/checkpoints.py) | Use the saved state and evidence through its callback count. Commit the new thread and journal together. Exclude later task writes and confirmation. |
 | Measure callback time | [telemetry.py](../src/leanresearch/telemetry.py) | Count every timed attempt once across restarts. Preserve unknown worker durations. |
 | Preserve research opportunities | [opportunities.py](../src/leanresearch/opportunities.py) | Keep sourced contrasts separate from the queue. Only discovery promotes them. Withdraw invalidated evidence and require a comparison when choosing among open directions. |
 | Shortlist hypotheses | [hypotheses.py](../src/leanresearch/hypotheses.py) | Preserve sourced ideas and their relationships. Promote one idea at a time. Offer journal references for changed evidence when choosing the next test. |

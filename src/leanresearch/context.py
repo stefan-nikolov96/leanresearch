@@ -131,6 +131,8 @@ def packet(role, phase, view, request):
 
 def describe(result, entries):
     result["timing"] = telemetry.summarize(entries, result)
+    if origin := result["spec"].get("origin"):
+        result["branch_timing"] = telemetry.summarize(entries[origin["callbacks"] + 1 :], result)
     if "review_attempts" in result:
         attempts = result.pop("review_attempts")
         result["reason"] = attempts[-1]["error"]

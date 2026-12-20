@@ -141,6 +141,11 @@ saves a selection audit, exits and accepts the reply in a later process.
 Inline reviewers can [correct a missing citation](docs/reviewed.md#correct-a-review)
 at the same step with `interactive=True`.
 
+To [revisit a research decision](docs/reviewed.md#branch-from-a-checkpoint),
+inspect the saved study and fork a new run at that decision. The
+[branching example](examples/branch_study.py) tests two forecasts from one
+discovery pass without reopening the holdout.
+
 Try the [offline example](examples/gauge_reviewed.py) from a checkout.
 
 ```sh
