@@ -148,7 +148,7 @@ and `callbacks`, the number of completed workflow callbacks.
 | `prioritize` | Return `next` and `reason`. Promote a hypothesis, select a queued proposal, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
 | `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
-| `argue` | Address the specific `concern` at this `stage`. Return `objection`, decision `impact`, cheapest decisive `test` and a `route` from the repair table below. |
+| `argue` | Return decision `impact`, `route` and cheapest decisive `test`. The current objection is implicit. Omit the test to accept a proposed test on `reconsider` or to reject a proven violation. |
 
 The initial discovery view excludes interpretations and the metric case. For genuine independence,
 start a fresh context with only that view. Routes back to discovery can carry

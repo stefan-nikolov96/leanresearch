@@ -138,19 +138,12 @@ def policy(case, phase, view, split):
     if phase == "argue":
         if view["stage"] == "selection":
             return dict(
-                objection=view["concern"],
                 impact="A better forecast could win.",
                 route="reconsider",
-                test=view["comments"][-1]["challenge"]["test"],
                 reason="Errors concentrate at both extremes.",
                 refs=["measurement.value", "objective.success"],
             )
-        return dict(
-            objection=view["concern"],
-            impact="The guarantee fails.",
-            route="reject",
-            test="Check the unit endpoint.",
-        )
+        return dict(impact="The guarantee fails.", route="reject")
     raise AssertionError(phase)
 
 

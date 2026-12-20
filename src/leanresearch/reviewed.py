@@ -284,10 +284,14 @@ def _review(state, view, response, step, tools, run_id):
 
 
 def _repair(state, view, response, step):
-    _fields(response, "objection", "impact", "test", "route")
+    _fields(response, "impact", "route")
     route = response["route"]
     dossier = _active(state)
     objection = dossier["comments"][-1]
+    if "objection" in response:
+        _fields(response, "objection")
+    if route != "reconsider" and not (route == "reject" and objection["level"] == 5):
+        _fields(response, "test")
     if route in ("proceed", "reconsider"):
         _require(objection["level"] == 4, "A violation requires repair")
         _fields(response, "reason")
@@ -299,7 +303,8 @@ def _repair(state, view, response, step):
             )
             # Only the researcher's acceptance opens an opportunity. Discovery
             # still owns promotion. Keep the candidate and its dependencies.
-            opportunities.reconsider(state, objection, response["test"], step)
+            test = response.get("test", objection["challenge"]["test"])
+            opportunities.reconsider(state, objection, test, step)
             if state["stage"] == "selection":
                 objection.update(status="unresolved", reply=response)
                 dossier.pop("selection_reason")
@@ -312,9 +317,9 @@ def _repair(state, view, response, step):
     elif route in ("reject", "discover", "defer"):
         _close(state, "deferred" if route == "defer" else "rejected", response)
         if route == "discover":
-            state.update(phase=route, feedback=response)
+            state.update(phase=route, feedback={"objection": objection["concern"], **response})
     else:
-        repair(dossier, route, response)
+        repair(dossier, route, {"objection": objection["concern"], **response})
         if route == "formalize" and dossier.pop("combined_plan", False):
             # A challenged plan splitting into two stages still owes both reviews.
             if "plan" in state["pending_audits"]:
