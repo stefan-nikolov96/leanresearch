@@ -17,6 +17,7 @@ from tests.checkpoint_cases import CheckpointTests as CheckpointTests
 from tests.correction_cases import CorrectionTests as CorrectionTests
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
 from tests.direction_cases import DirectionTests as DirectionTests
+from tests.exploration_cases import ExplorationTests as ExplorationTests
 from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.metric_cases import MetricTests as MetricTests
 from tests.metric_cases import ReviewContractTests as ReviewContractTests

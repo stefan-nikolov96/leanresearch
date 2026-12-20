@@ -124,6 +124,8 @@ def inspect(database, run_id, spec, checkpoint_id):
         # Exclude tasks, interrupts and the sealed confirmation record, which
         # can contain information from after the selected decision.
         result = dict(state, checkpoint=point, confirmation=None)
+        if "exploration" in state:
+            result["branch_ids"] = list(_assignments(point, state))
         if point["forkable"]:
             result["view"] = context.build_view(state, entries)
         return context.describe(result, entries)
@@ -150,18 +152,64 @@ def fork(database, run_id, spec, checkpoint_id, child_id, child_spec):
             not app.get_state(target).config.get("configurable", {}).get("checkpoint_id"),
             "Run ID already exists",
         )
-        origin = dict(
-            run_id=run_id,
-            checkpoint_id=checkpoint_id,
-            callbacks=point["callbacks"],
-            root_run_id=state["spec"].get("origin", {}).get("root_run_id", run_id),
-        )
+        origin = _origin(run_id, point, state)
         child = dict(state, spec=dict(child_spec, origin=origin), pause=False)
         journal.copy_prefix(db, run_id, child_id, child["spec"], point["callbacks"])
         _seed(app, target, child, entries[-1])
 
 
-def aggregate(database, run_id, spec, branch_ids):
+def _origin(run_id, point, state):
+    return dict(
+        run_id=run_id,
+        checkpoint_id=point["id"],
+        callbacks=point["callbacks"],
+        root_run_id=state["spec"].get("origin", {}).get("root_run_id", run_id),
+    )
+
+
+def _assignments(point, state):
+    require(state.get("exploration") and point["next"] is None, "No pending exploration")
+    return graph.assignments(point["id"], state["exploration"])
+
+
+def prepare_exploration(database, run_id, spec):
+    """Seed the entire comparison atomically or reopen the same saved children."""
+    with _open(database, spec, writing=True) as (app, db):
+        current = app.get_state(_config(run_id))
+        state = current.values
+        graph.check_spec(state, spec)
+        point = _point(current)
+        entries = journal.read_entries(db, run_id)
+        _check_evidence(state, entries)
+        assignments = _assignments(point, state)
+        child_spec = dict(spec, confirm=False, origin=_origin(run_id, point, state))
+        del child_spec["exploration_concurrency"]
+        for name, choice in assignments.items():
+            target = _config(name)
+            saved = app.get_state(target)
+            if saved.values:
+                require(
+                    saved.values["spec"] == child_spec
+                    and saved.values.get("target") == choice["next"],
+                    "Conflicting exploration branch",
+                )
+                continue
+            child = dict(
+                state,
+                spec=child_spec,
+                pause=False,
+                status="searching",
+                target=choice["next"],
+                assignment=choice,
+                shortlist=[],
+            )
+            del child["exploration"]
+            journal.copy_prefix(db, run_id, name, child_spec, point["callbacks"])
+            _seed(app, target, child, entries[-1])
+        return list(assignments)
+
+
+def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
     """Validate all sources and replace the live decision in one transaction."""
     with _open(database, spec, writing=True) as (app, db):
         target = _config(run_id)
@@ -169,10 +217,14 @@ def aggregate(database, run_id, spec, branch_ids):
         state = current.values
         graph.check_spec(state, spec)
         point = _point(current)
-        require(
-            point["forkable"] and point["next"] in ("discover", "prioritize"),
-            "Aggregate at a live discovery or prioritization decision",
-        )
+        if automatic:
+            assignments = _assignments(point, state)
+            require(list(assignments) == branch_ids, "Exploration changed before collection")
+        else:
+            require(
+                point["forkable"] and point["next"] in ("discover", "prioritize"),
+                "Aggregate at a live discovery or prioritization decision",
+            )
         entries = journal.read_entries(db, run_id)
         _check_evidence(state, entries)  # Reject a committed reply ahead of the checkpoint.
         sources = [item["source"] for item in findings.pending(state).values()]
@@ -196,7 +248,8 @@ def aggregate(database, run_id, spec, branch_ids):
             require(
                 not snapshot.next
                 and not snapshot.tasks
-                and child["status"] in ("unconfirmed", "retained"),
+                and child["status"]
+                in (("failed", "retained") if automatic else ("unconfirmed", "retained")),
                 "Finish the branch before aggregating",
             )
             rows = journal.read_entries(db, name)
@@ -207,8 +260,19 @@ def aggregate(database, run_id, spec, branch_ids):
                 == {key: child[key] for key in ("nomination", "reason", "status")},
                 "Missing or incompatible frozen selection",
             )
+            if automatic:
+                key = assignments[name]["next"]
+                require(child.get("target") == key, "Exploration target changed")
+                outcome = findings.outcome(child, key, name)
+                state.setdefault("explored", {})[key] = outcome
+                if outcome["status"] != "completed":
+                    continue
             if name not in imported:
                 added.extend(findings.collect(state, name, child, rows))
-        if added:
-            findings.attach(state, added)
+        if automatic:
+            del state["exploration"]
+            state["status"] = "searching"
+        if automatic or added:
+            if added:
+                findings.attach(state, added)
             _seed(app, target, state, entries[-1])

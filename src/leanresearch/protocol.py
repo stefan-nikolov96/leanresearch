@@ -1,5 +1,7 @@
 """Research transitions without callbacks, storage or LangGraph."""
 
+from copy import deepcopy
+
 from . import challenger, hypotheses, opportunities
 from .criteria import evaluate_criteria, finite_number
 from .dossier import (
@@ -65,6 +67,11 @@ def _withdraw(state):
         imported = state.get("branch_facts", {})
         imported.pop(fact, None)
         invalid.extend(key for key in imported if state["facts"][key]["observation"] == fact)
+        explored = state.get("explored", {})
+        for key in list(explored):
+            proposal = state["hypotheses"].get(key) or state["dossiers"][key]["proposal"]
+            if proposal["observation"] == fact:
+                del explored[key]
         del state["facts"][fact]
         for name, dossier in state["dossiers"].items():
             if dossier["proposal"]["observation"] != fact:
@@ -421,13 +428,66 @@ def _discover(state, view, response, step):
     state["phase"] = "prioritize"
 
 
+def _explore(state, view, response, step):
+    """Validate every assignment against the same decision before starting any child."""
+    _require("exploration_concurrency" in state["spec"], "Exploration is disabled")
+    _require(
+        response.keys() <= {"explore", "reason", "comparison", "diagnostic_impacts"},
+        "Choose one action or explore alternatives",
+    )
+    options = response["explore"]
+    _require(isinstance(options, list) and len(options) >= 2, "Explore at least two alternatives")
+    choices = {}
+    for item in options:
+        _require(
+            isinstance(item, dict)
+            and item.keys() <= {"next", "reason", "falsifier", "formalization", "design"},
+            "Supply a candidate choice for each branch",
+        )
+        _fields(item, "next")
+        name = item["next"]
+        _require(
+            name not in ("finish", "discover") and name not in choices,
+            "Explore distinct research candidates",
+        )
+        _require(name not in state.get("explored", {}), "Candidate already explored")
+        choice = {"reason": response["reason"], **item}
+        if "comparison" in response:
+            choice["comparison"] = response["comparison"]
+        if name in state["hypotheses"]:
+            _require(
+                not state["shortlist"] or name in state["shortlist"] or view["changes"],
+                "Reconsider priorities only after new evidence",
+            )
+            choice["shortlist"] = [name]
+        # A child chooses only its assigned alternative. Diagnostic impacts have
+        # already been acknowledged by the parent at this priority decision.
+        trial = deepcopy(state)
+        trial["shortlist"] = []
+        _choose(trial, view, choice, step + 1)
+        choices[name] = choice
+    state.update(status="paused", exploration=list(choices.values()))
+
+
 def _prioritize(state, view, response, step):
-    _fields(response, "reason", "next")
+    _fields(response, "reason")
     opportunities.compare(view, response)
     acknowledge(
         state["dossiers"], view["pending_diagnostics"], response.get("diagnostic_impacts", {})
     )
+    if "explore" in response:
+        return _explore(state, view, response, step)
+    _choose(state, view, response, step)
+
+
+def _choose(state, view, response, step):
+    _fields(response, "next", "reason")
     name = response["next"]
+    if name in ("finish", "discover"):
+        _require(
+            "formalization" not in response and "design" not in response,
+            "Attach a claim only to a candidate choice",
+        )
     if name in state["hypotheses"]:
         hypotheses.promote(state, view, response, step)
     else:
@@ -465,6 +525,13 @@ def _prioritize(state, view, response, step):
         dossier["status"] = "active"
         dossier["steps"].append(step)
         state.update(active=name, phase="formalize")
+        if "formalization" in response:
+            _formalize(state, response["formalization"], state["spec"]["tools"])
+        if "design" in response:
+            _require("formalization" in response, "An inline design needs its claim")
+            _require(state["phase"] != "verification", "Verify before submitting a separate design")
+            active(state)["combined_plan"] = True
+            _design(state, response["design"])
 
 
 def _formalize(state, claim, tools):
@@ -525,14 +592,6 @@ def _advance(state, view, response, step, tools, run_id):
         _discover(state, view, response, step)
     elif phase == "prioritize":
         _prioritize(state, view, response, step)
-        if "formalization" in response:
-            _require(state["phase"] == "formalize", "Attach a claim only to a candidate choice")
-            _formalize(state, response["formalization"], tools)
-        if "design" in response:
-            _require("formalization" in response, "An inline design needs its claim")
-            _require(state["phase"] != "verification", "Verify before submitting a separate design")
-            active(state)["combined_plan"] = True
-            _design(state, response["design"])
     elif phase == "formalize":
         _formalize(state, response, tools)
     elif phase == "verification":
@@ -638,3 +697,6 @@ def apply_response(state, view, data, run_id):
             outcome = state["dossiers"][name]["assessment"]
             if outcome["valid"] is not None:
                 data["assessment"] = outcome
+    if "target" in state and state["phase"] in ("prioritize", "discover"):
+        # A repair can return to discovery. Only the parent chooses another candidate.
+        _freeze(state, None, "Exploration finished")

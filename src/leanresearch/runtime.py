@@ -131,6 +131,12 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         request = dict(step=step, proposal=name, stage=state["stage"])
         if observations := findings.pending(state):
             request["branch_evidence"] = observations
+        if outcomes := {
+            k: v for k, v in state.get("explored", {}).items() if v["step"] == state["callbacks"]
+        }:
+            request["exploration_outcomes"] = outcomes
+        if assignment := state.pop("assignment", None):
+            request.update(assigned_by=state["callbacks"], result=assignment)
         if "review_attempts" in state:
             request["invalid_attempts"] = state.pop("review_attempts")
         if phase == "search":
@@ -158,7 +164,10 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             )
         else:
             _require(len(entries) == step, "Missing review evidence")
-            if phase == "search":
+            if assignment:
+                # The parent already supplied this decision. No policy call or timing.
+                data = dict(request, error=None)
+            elif phase == "search":
                 data = {**request, **lookup_result}
             elif external:
                 reply = graph.request(context.packet(role, phase, view, request))

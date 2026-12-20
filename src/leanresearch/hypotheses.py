@@ -105,6 +105,13 @@ def changes(state, entries):
         changes.append(
             dict(step=data["step"], kind=kind, proposal=data["proposal"], stage=data["stage"])
         )
+    for key, outcome in state.get("explored", {}).items():
+        if outcome["step"] > state["ranked_at"] and outcome.get("verification") in (
+            "refuted",
+            "infeasible",
+            "inconsistent",
+        ):
+            changes.append(dict(kind="exploration", step=outcome["step"], proposal=key, stage=None))
     fresh = [k for k, after in state.get("branch_facts", {}).items() if after >= state["ranked_at"]]
     if fresh:
         changes.append(dict(kind="branch_evidence", facts=fresh))

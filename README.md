@@ -144,8 +144,9 @@ at the same step with `interactive=True`.
 To [revisit a research decision](docs/reviewed.md#branch-from-a-checkpoint),
 inspect the saved study and fork a new run at that decision. Use
 [`run_branches`](docs/reviewed.md#run-branches-in-parallel) to explore several
-choices concurrently. The [branching example](examples/branch_study.py)
-tests two forecasts from one discovery pass, then
+choices concurrently. To let the policy [choose when to branch](docs/reviewed.md#let-the-policy-choose-when-to-branch),
+set `exploration_concurrency=2`. The [offline example](examples/branch_study.py)
+detects reversals in the readings, compares two forecasts, then
 [uses their measurements](docs/reviewed.md#bring-branch-evidence-back-to-a-decision)
 to choose which forecast the parent should test. The holdout stays sealed.
 
