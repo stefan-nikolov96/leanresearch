@@ -1,12 +1,9 @@
 """Checkpoint recovery and frozen decisions for the reviewed LangGraph workflow."""
 
-from copy import deepcopy
 from functools import partial
-import json
 import sys
 
 from . import telemetry
-from .journal import _evidence_json
 
 
 def _langgraph():
@@ -20,22 +17,8 @@ def _langgraph():
     return StateGraph, START, END, SqliteSaver
 
 
-def _attempt(call):
-    # A failed callback is evidence. A failed journal write must escape for recovery.
-    try:
-        return dict(result=json.loads(_evidence_json(call())), error=None)
-    except Exception as exc:
-        return dict(result=None, error=f"{type(exc).__name__}: {exc}")
-
-
-def _confirm(callback, trial):
-    trial = {k: v for k, v in trial.items() if k != "timing"}
-    result = _attempt(lambda: callback(deepcopy(trial)))
-    response = result["result"]
-    if not isinstance(response, dict) or type(response.get("accept")) is not bool:
-        error = result["error"] or "ValueError: Confirmation must return a boolean accept field"
-        return dict(accept=False, error=error)
-    return response
+class RetrySearch(Exception):
+    """Only raised for a failed read that has attempts remaining."""
 
 
 def _add_decision(graph, end, entries, append, confirm, step_for):
@@ -69,7 +52,7 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
         if trial["kind"] != "experiment" or trial["data"]["step"] != step or trial["data"]["error"]:
             raise ValueError("Invalid frozen experiment")
         if len(entries) == index + 1:
-            append("confirmation", "Frozen experiment", _confirm(confirm, trial["data"]))
+            append("confirmation", "Frozen experiment", confirm(trial["data"]))
         decision = entries[-1]
         if (
             decision["kind"] != "confirmation"
@@ -174,7 +157,14 @@ def drive(database, run_id, initial, entries, append, advance, phases, confirm, 
 
     graph = StateGraph(dict)
     for phase in phases:
-        graph.add_node(phase, partial(advance, phase))
+        retry = None
+        if phase == "search" and "search_attempts" in initial["spec"]:
+            from langgraph.types import RetryPolicy
+
+            retry = RetryPolicy(
+                max_attempts=initial["spec"]["search_attempts"], retry_on=RetrySearch
+            )
+        graph.add_node(phase, partial(advance, phase), retry_policy=retry)
         graph.add_conditional_edges(phase, route)
     if interactive:
         graph.add_node("correct_review", lambda state: advance(state["phase"], state))

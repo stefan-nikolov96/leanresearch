@@ -22,6 +22,7 @@ def run_reviewed(
     audit: Callable[[str, dict], dict],
     tools: Mapping[str, Callable],
     search_online: bool = True,
+    search_attempts: int = 1,
     confirm: Callable[[dict], dict] | None = None,
     audit_rate: float = 0.1,
     interactive: bool = False,
@@ -33,6 +34,7 @@ def run_reviewed(
     The policy handles reconnaissance, discovery, prioritization, formalization, design
     and (only on challenge) argumentation. A discover request can query Lean Finder.
     Set search_online=False for local snapshots or supply a trusted search(query) tool.
+    Increase search_attempts only when repeated lookup is safe.
     Supply a distinct audit callback that runs in a fresh context. The sampling
     rate applies only to routine screens. Every nomination needs an audit.
     With interactive=True a malformed review pauses with a pending_review.
@@ -53,6 +55,7 @@ def run_reviewed(
         audit=audit,
         tools=tools,
         search_online=search_online,
+        search_attempts=search_attempts,
         confirm=confirm,
         audit_rate=audit_rate,
         interactive=interactive,
@@ -75,6 +78,7 @@ class Study:
         screen: Callable | None = None,
         audit: Callable | None = None,
         search_online: bool = True,
+        search_attempts: int = 1,
         confirm: Callable | None = None,
         audit_rate: float = 0.1,
         interactive: bool = False,
@@ -92,6 +96,10 @@ class Study:
         validate_criteria(objective.get("criteria", []))
         _require(type(interactive) is bool, "Expected a boolean interactive")
         _require(type(search_online) is bool, "Expected a boolean search_online")
+        _require(
+            type(search_attempts) is int and search_attempts > 0,
+            "Expected a positive integer search_attempts",
+        )
         tools = dict(tools)
         _require(
             {"experiment", "measure"}
@@ -119,6 +127,8 @@ class Study:
         )
         if interactive:
             spec["interactive"] = True
+        if search_attempts > 1:
+            spec["search_attempts"] = search_attempts
         self._actors = dict(policy=policy, screen=screen, audit=audit)
         external = [role for role, callback in self._actors.items() if callback is None]
         if external:

@@ -1,12 +1,40 @@
 """Dispatch local work and reuse already committed responses on recovery."""
 
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import json
+from urllib.error import URLError
 
 from . import context, discovery, graph, protocol, telemetry
 from .dossier import require as _require
 from .journal import Journal, _evidence_json
+
+
+def _attempt(call):
+    # A failed callback is evidence. A failed journal write must escape for recovery.
+    try:
+        return dict(result=json.loads(_evidence_json(call())), error=None), None
+    except Exception as exc:
+        return dict(result=None, error=f"{type(exc).__name__}: {exc}"), exc
+
+
+def _confirm(callback, trial):
+    trial = {k: v for k, v in trial.items() if k != "timing"}
+    result, _ = _attempt(lambda: callback(deepcopy(trial)))
+    response = result["result"]
+    if not isinstance(response, dict) or type(response.get("accept")) is not bool:
+        error = result["error"] or "ValueError: Confirmation must return a boolean accept field"
+        return dict(accept=False, error=error)
+    return response
+
+
+def _transient(error):
+    if isinstance(error, discovery.DiscoveryError):
+        error = error.__cause__
+    if isinstance(error, URLError):
+        error = error.reason
+    return isinstance(error, (TimeoutError, ConnectionError))
 
 
 def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submission):
@@ -43,6 +71,26 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         if phase in ("pilot", "measure", "diagnostic"):
             return tools[phase](view)
         return actors["policy"](phase, view)
+
+    # The serial graph re-enters only the failed lookup node. The journal
+    # keeps a single step per query, so citations survive retries.
+    retries = []
+
+    def execute(phase, view):
+        with telemetry.local(retries) as timing:
+            outcome, error = _attempt(lambda: call(phase, deepcopy(view)))
+        outcome["timing"] = timing
+        if (
+            phase == "search"
+            and _transient(error)
+            and len(retries) + 1 < spec.get("search_attempts", 1)
+        ):
+            retries.append(outcome)
+            raise graph.RetrySearch(outcome["error"]) from error
+        if retries:
+            outcome["retries"] = retries.copy()
+            retries.clear()
+        return outcome
 
     def advance(phase, snapshot):
         if not entries:
@@ -89,10 +137,7 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
                     timing=reply["timing"],
                 )
             else:
-                outcome = telemetry.local(
-                    lambda: graph._attempt(lambda: call(phase, deepcopy(view)))
-                )
-                data = {**request, **outcome}
+                data = {**request, **execute(phase, view)}
             if phase == "audit":
                 data["elapsed_ms"] = data["timing"]["turnaround_ms"]
         try:
@@ -124,7 +169,7 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         append,
         advance,
         protocol.PHASES,
-        confirm,
+        partial(_confirm, confirm) if confirm is not None else None,
         resume,
         submission,
     )

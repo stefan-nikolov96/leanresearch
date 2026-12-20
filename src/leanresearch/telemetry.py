@@ -1,25 +1,28 @@
 """Measure callback costs without feeding them back into the research policy."""
 
+from contextlib import contextmanager
 from time import perf_counter, time as now
 
 from .criteria import finite_number
 
 
-def local(call):
+@contextmanager
+def local(retries):
+    timing = dict(external=False)
     dispatched = now()
+    waiting = 0
+    if retries:
+        dispatched = retries[-1]["timing"]["completed_at"]
+        waiting = max(0, (now() - dispatched) * 1000)
     start = perf_counter()
-    result = call()
+    yield timing
     elapsed = (perf_counter() - start) * 1000
-    return dict(
-        result,
-        timing=dict(
-            external=False,
-            dispatched_at=dispatched,
-            completed_at=now(),
-            turnaround_ms=elapsed,
-            execution_ms=elapsed,
-            waiting_ms=0,
-        ),
+    timing.update(
+        dispatched_at=dispatched,
+        completed_at=now(),
+        turnaround_ms=elapsed + waiting,
+        execution_ms=elapsed,
+        waiting_ms=waiting,
     )
 
 
@@ -65,6 +68,8 @@ def summarize(entries, state):
         if entry["kind"] not in ("research", "selection", "confirmation"):
             data = entry["data"]
             for attempt in data.get("invalid_attempts", []):
+                add(entry["kind"], attempt)
+            for attempt in data.get("retries", []):
                 add(entry["kind"], attempt)
             add(entry["kind"], data)
     for attempt in state.get("review_attempts", []):

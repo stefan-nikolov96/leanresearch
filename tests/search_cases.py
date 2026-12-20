@@ -121,6 +121,47 @@ class SearchTests(unittest.TestCase):
             self.assertIn("different query", self.views[1]["searches"][0]["error"])
         self.get.assert_not_called()
 
+    def test_retry_preserves_citations_and_does_not_repeat_the_experiment(self):
+        self.get.side_effect = [TimeoutError("timeout"), response(HIT)]
+        self.tools["experiment"].side_effect = TimeoutError("costly")
+        result = self.study(
+            {"search": QUESTION},
+            {"proposals": [dict(IDEA, citation=CITATION)]},
+            search_attempts=2,
+        )
+        self.assertEqual(self.get.call_count, 2)
+        self.tools["experiment"].assert_called_once()
+        self.assertIn("costly", result["deferred"]["reverse"])
+        self.assertEqual(result["leads"][0]["source_query"], QUESTION["query"])
+        self.assertEqual([e["kind"] for e in self.entries].count("search"), 1)
+        row = self.entries[3]["data"]
+        self.assertIsNone(row["error"])
+        self.assertIn("timeout", row["retries"][0]["error"])
+        self.assertEqual(result["timing"]["search"]["attempts"], 2)
+        self.assertGreater(result["timing"]["search"]["waiting_ms"], 0)
+        self.assertEqual(
+            self.views[1]["searches"],
+            [{k: v for k, v in row.items() if k not in ("timing", "retries")}],
+        )
+
+    def test_search_retry_exhaustion_and_permanent_failures_return_to_discovery(self):
+        lookup = self.tools["search"] = Mock()
+        for run, error, options, count in [
+            ("default", TimeoutError("timeout"), {}, 1),
+            ("limited", ConnectionError("broken"), {"search_attempts": 2}, 2),
+            ("permanent", ValueError("invalid"), {"search_attempts": 2}, 1),
+        ]:
+            lookup.reset_mock()
+            lookup.side_effect = error
+            result = self.study({"search": QUESTION}, {"proposals": [IDEA]}, run_id=run, **options)
+            self.assertEqual(lookup.call_count, count)
+            self.assertEqual(result["nomination"], "reverse")
+            self.assertIn(str(error), self.views[1]["searches"][0]["error"])
+            self.assertEqual(result["timing"]["search"]["attempts"], count)
+        for invalid in [True, 0, -1, 1.5]:
+            with self.assertRaisesRegex(ValueError, "search_attempts"):
+                self.study(search_attempts=invalid)
+
     def test_invalid_queries_and_missing_hits_cannot_support_a_proposal(self):
         self.get.side_effect = lambda *a, **k: response(HIT)
         for i, request in enumerate(
