@@ -13,6 +13,7 @@ _TRIGGERS = {
     "transformation",
     "control",
     "measurement",
+    "direction",
     "isolation",
     "extrapolation",
 }
@@ -59,6 +60,65 @@ def _check_separation(value):
 def validate_submission(record):
     _declared(record)
     _check_separation(record)
+
+
+def focus(state):
+    """Put decision risks in existing reviews, without adding routine calls."""
+    stage = state["stage"]
+    work = state["dossiers"][state["active"]]
+    triggers = set(state.get("triggers", []))
+    if stage in _MATERIAL:
+        triggers.update(_declared(work[_MATERIAL[stage]]))
+    if stage == "experiment" and not triggers.intersection({"measurement", "direction"}):
+        return {}
+    previous = {
+        k: d
+        for k, d in state["dossiers"].items()
+        if k != state["active"] and d["status"] == "completed"
+    }
+    family = work["formalization"].get("family")
+    same = [k for k, d in previous.items() if family and d["formalization"].get("family") == family]
+    metric, direction, ties = [], [], []
+    if stage == "hypothesis" and not previous:
+        metric.append("initial")
+    if stage == "selection":
+        metric.append("stopping")
+        direction.append("stopping")
+    if stage in ("evidence", "selection"):
+        value = work["measurement"]["value"]
+        bound = state["spec"]["objective"].get("metric_bound")
+        if bound is not None and value == bound:
+            metric.append("saturated")
+        ties = [k for k, d in previous.items() if d["measurement"]["value"] == value]
+        if ties:
+            metric.append("tie")
+    if same and stage != "experiment":
+        direction.append("repeated_family")
+    if "measurement" in triggers:
+        metric.append("measurement")
+    if "direction" in triggers:
+        direction.append("direction")
+
+    questions = {}
+    if metric:
+        questions["metric"] = dict(reasons=metric, case=state.get("metric_case"), ties=ties)
+    if direction:
+        # Routine reviews only need the shortlist. At a decision to stop or
+        # an explicit direction challenge, inspect parked alternatives too.
+        pool = state["hypotheses"]
+        names = pool if stage == "selection" or "direction" in triggers else state["shortlist"]
+        untested = {
+            k: pool[k]["mechanism"] for k in names if pool[k]["status"] in ("available", "parked")
+        }
+        untested.update(
+            {
+                k: d["proposal"]["idea"]
+                for k, d in state["dossiers"].items()
+                if d["status"] == "queued"
+            }
+        )
+        questions["direction"] = dict(reasons=direction, same_family=same, untested=untested)
+    return questions
 
 
 def triggers(state, view, screen, run_id, step):

@@ -123,7 +123,9 @@ The policy decides when to finish. Callback counts are recorded for analysis.
 Each promoted proposal gets a research dossier with its claim, checks, design,
 measurement and challenger comments. Reviewers can advise, qualify a claim,
 request a targeted diagnostic on saved outputs or stop for repair. The next
-decision records what the diagnostic changed.
+decision records what the diagnostic changed. The same reviews can question
+a capped score or suggest an alternative mechanism. The researcher can defend
+the current choice or reopen comparison while keeping a valid result.
 
 A valid experiment can refute a prediction and still meet the original
 decision rule. Any failed mandatory criterion rules out nomination.

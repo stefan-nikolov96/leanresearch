@@ -13,7 +13,7 @@ _COMPARISONS = {
 }
 
 
-def _number(value):
+def finite_number(value):
     return type(value) is int or (type(value) is float and math.isfinite(value))
 
 
@@ -29,7 +29,7 @@ def validate_criteria(criteria):
             raise ValueError("Invalid criterion field")
         if not isinstance(rule["op"], str) or rule["op"] not in _COMPARISONS:
             raise ValueError(f"Invalid comparison for {field}")
-        if not _number(rule["threshold"]):
+        if not finite_number(rule["threshold"]):
             raise ValueError(f"Expected a finite numeric threshold for {field}")
 
 
@@ -41,7 +41,7 @@ def evaluate_criteria(criteria, measurement):
         actual = measurement
         for key in rule["field"].split("."):
             actual = actual.get(key) if isinstance(actual, dict) else None
-        if not _number(actual):
+        if not finite_number(actual):
             actual = None
         compare = _COMPARISONS[rule["op"]]
         passed = actual is not None and compare(actual, rule["threshold"])

@@ -11,6 +11,8 @@ Use available tools within the task's permissions and output format. A screen ca
 
 ## Reconnaissance
 
+Justify the metric against the objective. Name a failure it hides and a way to expose it. Record any scoring limit and how to interpret ties before experimenting.
+
 Collect sourced observations about the domain, data availability, established methods and baseline errors. Preserve contrasts that could generate different hypotheses. If a relationship reverses across groups, keep the groups, directions, sample counts and source together. A pooled summary can erase the lead. Keep possible causes and preferred solutions separate. Give discovery just the objective, observations and open questions first. If working alone, write down an alternative before consulting proposed explanations.
 
 ## Keep a research dossier for each proposal
@@ -69,6 +71,8 @@ Use identical examples and forecast origins. Choose parameters on development da
 
 Start with the strongest reason the next decision might be wrong. Cite the evidence on both sides and describe the comparison even when approving. An unusual approach can earn an experiment without a prior record of success.
 
+At a ceiling, tie or apparent mismatch, test what the score hides or narrow the claim. Keep the decision rule fixed. When gains shrink or assumptions repeat, compare another refinement with the strongest competing explanation, including parked ideas. Revisit both questions before stopping.
+
 Record experiment validity, support for the prediction (supported, refuted or unresolved) and eligibility separately. Keep valid negative results. A failed or missing mandatory measurement rules out nomination. A refuted prediction limits what you can claim even when the candidate meets the decision rule.
 
 | Review | Question | Usual levels |
@@ -84,7 +88,7 @@ Use the lightest action justified by the evidence. Escalate a concrete defect at
 - **1 Advise** — Point out a limitation to later stages and continue.
 - **2 Qualify** — Identify the unsupported claim and keep exploring. Revisit it if nominated.
 - **3 Diagnose** — Name the specific claim and strongest rival explanation. Request one measurement on saved development outputs that distinguishes them. Say what each outcome changes before seeing it. If the concern is dependence on a group, test that group directly. A refit or a changed rule requires its own experiment. Preserve the primary score and threshold.
-- **4 Challenge** — Pause. Explain what could change the decision and the cheapest decisive test. Cite an answer or reopen only the affected work.
+- **4 Challenge** — Pause for a decision-changing objection. When proposing an alternative, cite evidence, a distinguishing prediction, the cheapest test and why now. The researcher defends the choice or reopens comparison. Preserve valid results. Only discovery introduces new proposals.
 - **5 Block** — Cite a demonstrated violation. Repair and repeat the affected check, defer or reject this proposal. Avoid generalizing to its family.
 
 If the next decision genuinely requires missing evidence, request one bounded pilot with `INCONCLUSIVE`. Recheck with the pilot or defer.

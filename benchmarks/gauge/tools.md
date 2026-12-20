@@ -28,6 +28,9 @@ Apply the stated tie-break even if the best pair ties persistence. Use the froze
 construct your answer. Leave confirmation to the evaluator. The runner records
 the journal automatically. Its internal callbacks share one Python invocation.
 
+- Explain pooled MAE in the reconnaissance `metric_case`. Give each mechanism
+  a stable `family` at formalization. Check `view["focus"]` during reviews.
+  Keep the published metric, constraints and tie rule fixed.
 - Implement `audit(stage, view)` separately from `policy` and `screen`. Use the
   supplied evidence to check the claim, design or measurement independently.
   Record the concrete comparison in `check` alongside `refs` when advancing.
