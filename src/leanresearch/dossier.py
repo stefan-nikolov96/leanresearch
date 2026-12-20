@@ -110,9 +110,15 @@ def review_level(view, response):
         verdict = response.get("verdict")
         require(verdict in ("PASS", "CHALLENGE", "INCONCLUSIVE"), "Invalid screening verdict")
         if verdict == "INCONCLUSIVE":
+            require("challenge" not in response, "Use a level 4 challenge")
             fields(response, "concern")
             return None
         level = 0 if verdict == "PASS" else 4
+    if "challenge" in response:
+        challenge = response["challenge"]
+        require(level == 4 and isinstance(challenge, dict), "Use a level 4 challenge")
+        require(challenge.get("kind") in ("metric", "direction"), "Unknown challenge kind")
+        fields(challenge, "alternative", "prediction", "test", "why_now")
     if level or "concern" in response:
         fields(response, "concern")
     if 1 <= level <= 3:
@@ -144,7 +150,23 @@ def review_level(view, response):
             )
         if view["stage"] == "selection" and level != 3:
             fields(response, "counterevidence", "scope")
+            metric = view.get("focus", {}).get("metric", {})
+            if "saturated" in metric.get("reasons", []) and level < 2:
+                require(
+                    any(r.startswith("diagnostics.") for r in response["refs"]),
+                    "At a saturated metric cite a diagnostic or qualify the conclusion",
+                )
             alternatives = view["alternatives"]
+            direction = view.get("focus", {}).get("direction", {})
+            if (
+                direction.get("untested")
+                and alternatives
+                and len(direction["same_family"]) == len(alternatives)
+            ):
+                require(
+                    any(r.startswith("focus.direction.untested.") for r in response["refs"]),
+                    "Compare an untested alternative before stopping within one family",
+                )
             rival = response.get("rival")
             require(
                 (_text(rival) and rival in alternatives) if alternatives else rival is None,
@@ -165,7 +187,7 @@ def comment(dossier, stage, step, level, response):
         return
     status = ("recorded", "advisory", "unresolved", "unresolved", "challenged", "blocked")[level]
     note = dict(id=step, stage=stage, level=level, status=status, concern=response["concern"])
-    for key in ("claim", "refs", "check"):
+    for key in ("claim", "refs", "check", "challenge"):
         if key in response:
             note[key] = response[key]
     if level in (2, 3):

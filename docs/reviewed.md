@@ -31,6 +31,7 @@ flowchart TD
     Q -->|Eligible nominee| N{Independent selection audit}
     N -->|Approved| S[Freeze one candidate]
     N -->|Challenge or block| A
+    A -->|Reconsider a valid nomination| Q
     Q -->|No nomination| K[Retain incumbent]
     S --> C[Independent confirmation]
 ```
@@ -115,6 +116,12 @@ covers the scientific judgment behind these fields.
 
 ### Policy
 
+Return a `metric_case` in reconnaissance with three short strings explaining
+`why` the score fits the objective, a `blind_spot` and an `alternative` that
+exposes it. Setting `objective["metric_bound"]` to a finite ceiling or floor
+requires this case and a numeric measurement `value`. Equality flags saturation.
+The primary metric, tie rule and criteria stay fixed.
+
 The optional `objective["criteria"]` list fixes mandatory numeric conditions
 before the run. For example, require a yield gain at three or more sites
 in addition to the primary pooled gain.
@@ -140,7 +147,7 @@ and `callbacks`, the number of completed workflow callbacks.
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
 | `argue` | Address the specific `concern` at this `stage`. Return `objection`, decision `impact`, cheapest decisive `test` and a `route` from the repair table below. |
 
-The initial discovery view excludes interpretations. For genuine independence,
+The initial discovery view excludes interpretations and the metric case. For genuine independence,
 start a fresh context with only that view. Routes back to discovery can carry
 explicit repair feedback. Prioritization sees `interpretations`, `queue`,
 `leads`, `completed`, `rejected`, `deferred` and concise `dossiers` summaries.
@@ -357,6 +364,26 @@ requires missing evidence, `{"verdict":"INCONCLUSIVE","concern":"..."}`
 requests a bounded pilot. The same reviewer can reconsider once and must cite
 `pilot.<field>` to advance. No pilot or continued uncertainty means deferral.
 
+### Challenging the metric or direction
+
+Address relevant `view["focus"]` entries in `check`.
+
+- `metric` shows the case, reasons and ties. Check fit before experimenting,
+  at a tie or bound and at nomination. At a declared bound, selection levels
+  0–1 require a `diagnostics.<id>.<field>` citation. Use level 2 to limit
+  the claim or level 3 to request a check.
+- `direction` shows repeated families, shortlisted mechanisms and queued ideas.
+  At nomination and explicit direction reviews it includes parked and other
+  available ideas. If all completed experiments (at least two) share one
+  declared family and untested ideas remain, cite one
+  `focus.direction.untested.<id>` when approving selection. Explain why it
+  can wait in `check` or `counterevidence`.
+
+For a decision-changing alternative, attach a `challenge` object to level 4.
+Supply `kind` (`metric` or `direction`), `alternative`, distinguishing
+`prediction`, cheapest decisive `test` and `why_now`. Cite underlying evidence
+in `refs`. In `argue`, answer the proposal in the latest comment.
+
 ### Independent audits
 
 Pass an `audit` callback distinct from both `screen` and `policy`. The host
@@ -369,7 +396,7 @@ comment. These conditions trigger an audit of an advancing screen.
 
 - Set the optional `family` in `formalize` to a stable string to audit the first advancing hypothesis in each family.
 - A `design.control` different from `objective.baseline` triggers an experiment audit.
-- Declare other material changes in `review_triggers` on a `formalize`, `design`, `measure` or `screen` response. Use a list drawn from `new_family`, `methodology`, `transformation`, `control`, `measurement`, `isolation` and `extrapolation`.
+- Declare other material changes in `review_triggers` on a `formalize`, `design`, `measure` or `screen` response. Use a list drawn from `new_family`, `methodology`, `transformation`, `control`, `measurement`, `direction`, `isolation` and `extrapolation`. Use `measurement` for suspected metric mismatch and `direction` for a neglected mechanism. Automatic focus hints alone add no calls.
 
 The runner samples other advancing screens at `audit_rate` (default 0.1).
 Run ID and callback number fix the sample across restarts. Setting the rate
@@ -474,7 +501,7 @@ To approve at levels 0–2, name the strongest `rival` from `alternatives`
 and cite a field from its measurement. Use `null` when there is no rival.
 Explain the comparison in `check`, the strongest
 `counterevidence` and the defensible `scope` in nonempty strings. Answer
-each open level 2 or 3 comment once in `responses` (default `[]`). For
+each unresolved comment once in `responses` (default `[]`). For
 example, suppose the only open comment has ID 22.
 
 ```json
@@ -505,13 +532,16 @@ An unanswered concern or invalid reference prevents confirmation. Losing proposa
 | Route | Effect |
 | --- | --- |
 | `proceed` | For level 4 only, explain the answer in `reason` and cite the same `refs` required to advance. An independent auditor reviews the answer before work can advance. |
+| `reconsider` | Accept a level 4 metric or direction challenge at evidence or selection with the same fields as `proceed`. Preserve the experiment and open an opportunity. Evidence still needs an audit. Renomination must address the open selection objection. |
 | `formalize` | Revisit the claim, then repeat applicable checks. |
 | `design` | Keep the reviewed claim. Replace the design and discard any downstream results from consideration. |
 | `measure` | Rescore the recorded experiment without running it again. |
 | `discover` | Reject the current proposal and request alternatives with feedback. Preserve independent proposals. |
 | `reject` or `defer` | Record the disposition and reprioritize. |
 
-The affected callback receives `feedback`. Earlier stages cannot jump past
+Only discovery introduces new proposals. A reviewer can suggest a comparison
+without committing the study to it. When returning to an earlier stage for
+repair, the affected callback receives `feedback`. Earlier stages cannot jump past
 their own review. Prior evidence stays in the journal. Open claims survive
 repair. A reopened score leaves the fact set. A proposal citing that exact
 score as its motivating observation is deferred, as are its dependents.

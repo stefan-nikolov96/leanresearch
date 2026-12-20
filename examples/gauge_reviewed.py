@@ -61,6 +61,11 @@ def reconnaissance():
             }
         },
         "interpretations": ["The latest change may be sufficient for predicting the next one."],
+        "metric_case": {
+            "why": "Pooled MAE weights every eligible forecast origin equally.",
+            "blind_spot": "A few gauges can get worse even when pooled MAE falls.",
+            "alternative": "Check per-gauge gains on the same origins.",
+        },
     }
 
 
@@ -267,11 +272,15 @@ def screen(stage, view):
             return block(f"Counterexample {check['witness']}", "verification.witness")
         if check["status"] != "proved":
             return {"verdict": "INCONCLUSIVE", "concern": "The sensitivity bound remains open."}
-        return {
+        review = {
             "level": 0,
             "refs": ["facts.momentum", "verification.status"],
             "check": "Z3 proved extrapolation stays within 1.4 for all allowed errors.",
         }
+        if "metric" in view["focus"]:
+            review["refs"].append("focus.metric.case.why")
+            review["check"] += " MAE weights origins equally. Check individual gauge losses too."
+        return review
     if stage == "experiment":
         design = view["design"]
         if design["inputs"] != view["formalization"]["verification"]:

@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import Callable, Mapping
 
 from . import challenger, discovery, hypotheses, opportunities
-from .criteria import evaluate_criteria, validate_criteria
+from .criteria import evaluate_criteria, finite_number, validate_criteria
 from .dossier import (
     acknowledge,
     answer_concerns,
@@ -286,15 +286,35 @@ def _review(state, view, response, step, tools, run_id):
     return override
 
 
-def _repair(state, view, response):
+def _repair(state, view, response, step):
     _fields(response, "objection", "impact", "test", "route")
     route = response["route"]
     dossier = _active(state)
     objection = dossier["comments"][-1]
-    if route == "proceed":
+    if route in ("proceed", "reconsider"):
         _require(objection["level"] == 4 and not _override(view), "A violation requires repair")
         _fields(response, "reason")
         validate_pass(view, response.get("refs"))
+        if route == "reconsider":
+            _require(
+                "challenge" in objection and state["stage"] in ("evidence", "selection"),
+                "Reconsider a metric or direction challenge on measured work",
+            )
+            # Only the researcher's acceptance opens an opportunity. Discovery
+            # still owns promotion. Keep the candidate and its dependencies.
+            item = dict(
+                id=f"review_{objection['id']}",
+                observation="result_" + state["active"],
+                contrast=objection["concern"],
+                test=response["test"],
+            )
+            opportunities.record(state, {"opportunities": [item]}, step)
+            if state["stage"] == "selection":
+                objection.update(status="unresolved", reply=response)
+                dossier.pop("selection_reason")
+                dossier.pop("concern")
+                _close(state, "completed", dossier["measurement"])
+                return
         objection.update(status="answered", answer=response)
         reasons = ["nomination", "recheck"] if state["stage"] == "selection" else ["recheck"]
         state.update(phase="audit", triggers=reasons)
@@ -473,7 +493,7 @@ def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = _active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
-    if phase in ("reconnaissance", "formalize", "design", "measure", "argue"):
+    if phase in ("reconnaissance", "discover", "formalize", "design", "measure", "argue"):
         challenger.validate_submission(response)
     if phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
@@ -487,6 +507,11 @@ def _advance(state, view, response, step, tools, run_id):
         _require(
             isinstance(priors, list) and all(map(_text, priors)), "List interpretations separately"
         )
+        if "metric_case" in response or "metric_bound" in view["objective"]:
+            case = response.get("metric_case")
+            _require(isinstance(case, dict), "Explain the objective in metric_case")
+            _fields(case, "why", "blind_spot", "alternative")
+            state["metric_case"] = case
         state.update(facts=facts, interpretations=priors)
         opportunities.record(state, response, step)
         state["phase"] = "discover"
@@ -514,7 +539,7 @@ def _advance(state, view, response, step, tools, run_id):
         opportunities.record(state, response, step)
         return _review(state, view, response, step, tools, run_id)
     elif phase == "argue":
-        _repair(state, view, response)
+        _repair(state, view, response, step)
     elif phase == "pilot":
         _require(response, "Expected pilot evidence")
         work["pilot"] = response
@@ -530,6 +555,8 @@ def _advance(state, view, response, step, tools, run_id):
         state["phase"] = "measure"
     elif phase == "measure":
         _fields(response, "metric", "baseline")
+        if "metric_bound" in view["objective"]:
+            _require(finite_number(response.get("value")), "A bounded score must be numeric")
         _require(
             response.get("value") is not None
             and response.get("reference") is not None
@@ -574,6 +601,8 @@ def _view(state, entries):
             view["hypotheses"] = state["hypotheses"]
     if phase in ("reconnaissance", "discover"):
         return view
+    if phase in ("screen", "audit", "argue"):
+        view["focus"] = challenger.focus(state)
     if phase == "prioritize":
         return {
             **view,
@@ -655,6 +684,8 @@ def run_reviewed(
     _require(_text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path")
     _require(isinstance(objective, dict), "Supply the objective")
     _fields(objective, "question", "metric", "baseline", "success", "constraints")
+    if "metric_bound" in objective:
+        _require(finite_number(objective["metric_bound"]), "Supply a finite numeric metric_bound")
     validate_criteria(objective.get("criteria", []))
     _require(type(search_online) is bool, "Expected a boolean search_online")
     tools = dict(tools)
