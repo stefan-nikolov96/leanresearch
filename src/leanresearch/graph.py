@@ -4,6 +4,7 @@ from functools import partial
 import sys
 
 from . import telemetry
+from .journal import BRANCH_BUSY_SECONDS
 
 
 def _langgraph():
@@ -133,6 +134,8 @@ def _drive(
     if (limit := search_limit(initial["spec"])) > 1:
         config["max_concurrency"] = limit
     with saver.from_conn_string(str(database)) as store:
+        if resume == "branch":
+            store.conn.execute(f"PRAGMA busy_timeout={BRANCH_BUSY_SECONDS * 1000}")
         app = graph.compile(checkpointer=store)
         current = app.get_state(config)
         if resume:
@@ -166,6 +169,9 @@ def _drive(
 
         # Pending task writes can survive a failed checkpoint even when next is empty.
         recover = (current.next or current.tasks) and (not current.interrupts or ahead)
+        if resume == "branch" and current.next == ("correct_review",) and not ahead:
+            # Only an explicit child.resume() should request a replacement review.
+            recover = False
         if resume != "inspect" and (command is not None or recover):
             stops = list(interrupt_before)
             if initial["pause"]:

@@ -22,6 +22,11 @@ class VerificationTests(unittest.TestCase):
         self.assertEqual(set(result.witness), {"x", "y"})
         self.assertEqual(replay(result), result.status)
 
+    def test_replay_does_not_share_the_process_solver_context(self):
+        record = check([self.x > 0], self.x >= 0)
+        with patch("z3.z3.main_ctx", side_effect=AssertionError("shared context")):
+            self.assertEqual(replay(record), "proved")
+
     def test_no_vacuous_proof(self):
         for mode in ("prove", "exists"):
             result = check([self.x < 0, self.x >= 0], self.x == 7, mode=mode)

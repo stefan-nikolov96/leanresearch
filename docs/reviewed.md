@@ -693,6 +693,43 @@ callback count and root run. The root ID keeps sampled reviews consistent
 at matching steps. `timing` covers the full path and `branch_timing` covers
 only attempts after this fork.
 
+### Run branches in parallel
+
+Fork once per alternative from the same decision. The host chooses how
+many branches may run at once. The default is two.
+
+```python
+from leanresearch.reviewed import run_branches
+
+branches = [
+    study.fork(point["id"], "baseline", policy=baseline_policy),
+    study.fork(point["id"], "alternative-model", policy=alternative_policy),
+]
+results = run_branches(branches, max_concurrency=2)
+for run_id, result in results.items():
+    print(run_id, result["status"], result.get("nomination"))
+```
+
+The runner checks that the children have distinct run IDs, share a database
+and come from the same parent checkpoint before starting any work. It returns
+the current result for each child in input order. There is no automatic
+ranking or transfer of evidence back to the parent.
+
+- A child with a pending request yields its worker. Answer through that
+  child's `submit()`. For a pending inline review correction, call the
+  child's `resume()` when the reviewer is ready.
+- A worker exception returns `status="interrupted"` and a `reason` for that
+  child. Other branches can finish. Fix the cause and call `run_branches`
+  again with the same studies. After a restart, reopen the saved children
+  by run ID. Completed work, including a terminal `failed` result, stays
+  complete. A callback interrupted before its evidence commits can run again.
+
+Use one writer per run ID. Each branch starts with a fresh Python context.
+Pass dependencies explicitly to callbacks. Workers share a process and
+callback objects, so use thread-safe tools, separate output files and a
+fresh `z3.Context()` for each verification. Use `max_concurrency=1` for tools
+bound to the calling thread. Search concurrency applies within each child.
+
 ### Parallel search and recovery
 
 Return a [list of search requests](#search-before-choosing-a-proposal) in

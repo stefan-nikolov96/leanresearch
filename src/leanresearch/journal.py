@@ -8,6 +8,9 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+# Sibling journals and LangGraph checkpoints compete for the same SQLite writer.
+BRANCH_BUSY_SECONDS = 30
+
 
 def _evidence_json(data) -> str:
     """Serialize a tool result consistently for the journal and its readers."""
@@ -23,15 +26,19 @@ def _evidence_json(data) -> str:
 
 
 class Journal:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, timeout: float = 5):
         self.path = Path(path)
+        self._timeout = timeout
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with self._connect() as db, db:
             db.execute(
                 """CREATE TABLE IF NOT EXISTS evidence(
                 id INTEGER PRIMARY KEY, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 run TEXT NOT NULL, kind TEXT NOT NULL, label TEXT NOT NULL, data TEXT NOT NULL)"""
             )
+
+    def _connect(self):
+        return closing(sqlite3.connect(self.path, timeout=self._timeout))
 
     def record(self, run: str, kind: str, label: str, data) -> int:
         """Append serializable evidence. Label it with the question or decision it supports."""
@@ -39,14 +46,14 @@ class Journal:
             raise ValueError("run, kind and label must be nonempty strings")
 
         blob = _evidence_json(data)
-        with closing(sqlite3.connect(self.path)) as db, db:
+        with self._connect() as db, db:
             return db.execute(
                 "INSERT INTO evidence(run,kind,label,data) VALUES(?,?,?,?)",
                 (run, kind, label, blob),
             ).lastrowid
 
     def entries(self, run: str) -> list[dict]:
-        with closing(sqlite3.connect(self.path)) as db:
+        with self._connect() as db:
             return read_entries(db, run)
 
 
