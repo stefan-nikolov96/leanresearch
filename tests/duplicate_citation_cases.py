@@ -37,7 +37,10 @@ class DuplicateCitationTests(unittest.TestCase):
             packet = study.submit(packet["id"], response)["pending"]
 
         reply(facts=FACTS, brief=BRIEF)
-        reply(search=QUESTION)
+        reply(
+            search=QUESTION,
+            outcome={"criterion": "Explain the trace", "rules_out": "Forecast only"},
+        )
         self.assertNotIn(HIT["formal_name"], str(packet))
         reply(hypotheses=[IDEA])
         self.assertNotIn(IDEA["mechanism"], str(packet))

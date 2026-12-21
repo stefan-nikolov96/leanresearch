@@ -28,7 +28,10 @@ def decide(phase, view):
     if phase == "reconnaissance":
         return reconnaissance("proof")
     if phase == "structure":
-        return dict(skip_search="There are only nine admissible widths to enumerate.")
+        return dict(
+            outcome={"criterion": demo.QUESTION, "rules_out": "Listing rectangles without a bound"},
+            skip_search="There are only nine admissible widths to enumerate.",
+        )
     if phase == "discover":
         return dict(hypotheses=[])
     if phase == "prioritize" and not view["completed"]:
@@ -94,7 +97,6 @@ class PromptExecutionTests(unittest.TestCase):
         start = reconnaissance("computation")
         start["brief"]["assumptions"] = ["List rotations separately."]
         start["brief"]["sources"]["assumptions"] = "assumption"
-        start["proceed_because"] = "Whether buying or designing, rotations preserve area."
         request = submit(start)
         for phase in ("structure", "discover", "prioritize"):
             self.assertEqual(request["phase"], phase, request.get("error"))

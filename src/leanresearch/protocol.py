@@ -647,18 +647,13 @@ def _advance(state, view, response, step, tools, run_id):
     elif phase == "clarify":
         framing.answer(state, response, step)
     elif phase == "structure":
-        if response.keys() == {"clarify"}:
-            framing.ask(state, response["clarify"])
-        elif response.keys() == {"search"}:
+        framing.structure(state, response)
+        if state["phase"] == "structure":
             state.update(
                 phase="search",
                 searches=_requests(state, response["search"]),
                 after_search="independent",
             )
-        else:
-            _require(response.keys() == {"skip_search"}, "Request a search or explain skip_search")
-            _fields(response, "skip_search")
-            state["phase"] = "independent"
     elif phase == "independent":
         if response.keys() == {"abstain"}:
             _fields(response, "abstain")

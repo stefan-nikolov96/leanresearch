@@ -17,7 +17,7 @@ Use the [project catalog](../../docs/projects.md) to group lasting work and pres
 
 ## Reconnaissance
 
-When [starting from a prompt](../../docs/reviewed.md#start-from-a-prompt), separate the objective and hard constraints from purpose, preferences, suggested mechanisms and deliverables. Cite where each came from. Check the inputs first. Ask the user only when plausible interpretations change the work and evidence cannot settle the choice. Show the observation and what each answer would change. When the purpose is unstated, check whether another plausible use changes the leading idea or deliverable. Ask about purpose if it does. Otherwise explain why the same choice works and continue.
+When [starting from a prompt](../../docs/reviewed.md#start-from-a-prompt), separate the objective and hard constraints from purpose, preferences, suggested mechanisms and deliverables. Cite where each came from. Check the inputs first. Ask the user only when plausible interpretations change the work and evidence cannot settle the choice. Show the observation and what each answer would change. When `structure` requests an outcome check, start in fresh context. Imagine only one result can be delivered. Compare the literal task with the strongest other use suggested by the request. Quote the user's deciding words and say what they rule out. If different goals would change the winner and the user hasn't chosen, ask about purpose. Leave scientific hypotheses for the researchers to test.
 
 For discovery alone, report a ranked shortlist and why the ideas deserve a test. Leave the metric open. For a comparison, justify the metric against the objective. Name a failure it hides and a way to expose it. Record any scoring limit and how to interpret ties before experimenting.
 
