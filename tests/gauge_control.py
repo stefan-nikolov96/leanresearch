@@ -81,7 +81,33 @@ def audit(stage, view):
     assert stage == "selection"
     score = view["measurement"]
     assert score["p"] == score["q"] == 0 and score["value"] == score["reference"]
+
+    def finding(key, text, *refs):
+        return dict(statement=view["requirements"][key], passed=True, check=text, refs=list(refs))
+
     return dict(
+        checks=dict(
+            objective=finding(
+                "objective",
+                "MAE compares the two controls on paired readings.",
+                "measurement.value",
+            ),
+            acceptance=finding(
+                "acceptance",
+                "The MAEs are identical.",
+                "measurement.value",
+                "measurement.reference",
+            ),
+            constraints=finding(
+                "constraints", "Only earlier readings enter the control.", "facts.history"
+            ),
+            implementation=finding(
+                "implementation",
+                "Repeat the last value on each matched window.",
+                "design.inputs",
+                "design.protocol",
+            ),
+        ),
         level=0,
         refs=["objective.success", "measurement.value"],
         check="The zero-weight pair ties persistence, which the objective permits.",

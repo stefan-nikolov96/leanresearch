@@ -51,7 +51,34 @@ class StudyTests(unittest.TestCase):
         packet = run("start")
         self.assertEqual(packet, run("pending"))
         self.assertEqual((packet["role"], packet["stage"]), ("audit", "selection"))
+        rules = packet["view"]["requirements"]
+
+        def finding(key, text, *refs):
+            return dict(statement=rules[key], passed=True, check=text, refs=list(refs))
+
         reply = dict(
+            checks=dict(
+                objective=finding(
+                    "objective",
+                    "This compares drift with repeating the latest reading.",
+                    "design.protocol",
+                ),
+                acceptance=finding(
+                    "acceptance",
+                    "Error fell from 5 to 3.",
+                    "measurement.value",
+                    "measurement.reference",
+                ),
+                constraints=finding(
+                    "constraints", "Only one previous reading is used.", "design.inputs"
+                ),
+                implementation=finding(
+                    "implementation",
+                    "Add one on each of four transitions.",
+                    "design.inputs",
+                    "design.protocol",
+                ),
+            ),
             level=0,
             refs=["objective.success", "measurement.value", "measurement.reference"],
             check="Total error fell from 5 to 3.",
@@ -159,6 +186,43 @@ class StudyTests(unittest.TestCase):
         self.experiment.assert_called_once()
         self.confirm.assert_called_once()
 
+    def test_origin_and_effective_evidence_review_survive_selection_unchanged(self):
+        from copy import deepcopy
+        from leanresearch.solution import checked_steps
+
+        result = self.study(policy=policy, screen=approve, audit=audit, audit_rate=1).start()
+        entries = Journal(self.db).entries("trial")
+        for stage in ("discovery", "evidence", "verdict"):
+            copy = deepcopy(entries)
+            if stage == "discovery":
+                row = next(e["data"] for e in copy if e["kind"] == "discover")
+                row["result"]["proposals"][0]["idea"] = "Use future readings."
+            else:
+                row = next(
+                    e["data"]
+                    for e in copy
+                    if e["kind"] == "audit" and e["data"]["stage"] == "evidence"
+                )
+                if stage == "verdict":
+                    row["result"].update(level=5, concern="The comparison is invalid.")
+                else:
+                    row["result"]["prediction"] = "refuted"
+            with self.subTest(stage=stage), self.assertRaises(ValueError):
+                checked_steps(result, copy)
+
+    def test_modified_experiment_is_stopped_before_the_evaluator_sees_it(self):
+        study = self.study(policy=policy, screen=approve, audit=audit, pause=True)
+        self.assertEqual(study.start()["status"], "paused")
+        with sqlite3.connect(self.db) as db:
+            rowid, data = db.execute(
+                "SELECT id,data FROM evidence WHERE run='trial' AND kind='experiment'"
+            ).fetchone()
+            altered = dict(json.loads(data), result={"error": 505})
+            db.execute("UPDATE evidence SET data=? WHERE id=?", (json.dumps(altered), rowid))
+        with self.assertRaisesRegex(ValueError, "measurement"):
+            study.resume()
+        self.confirm.assert_not_called()
+
     def test_reopened_checkpoint_needs_matching_evidence_to_export(self):
         confirmed = self.study(policy=policy, screen=approve, audit=audit).start()
         self.assertTrue(confirmed["solution"])
@@ -172,6 +236,11 @@ class StudyTests(unittest.TestCase):
                 ("selection", "reason", "No candidate qualified"),
                 ("confirmation", "accept", "yes"),
                 ("experiment", "inputs", {"lag": 99}),
+                (
+                    "experiment",
+                    "result",
+                    {"error": 505, "artifact": {"path": "other.py", "sha256": "a" * 64}},
+                ),
                 ("measure", "result", {"value": 0}),
             ]:
                 rowid, data = db.execute(
@@ -188,6 +257,86 @@ class StudyTests(unittest.TestCase):
                         solution(self.db, "trial")
                     db.execute("UPDATE evidence SET data=? WHERE id=?", (data, rowid))
                     db.commit()
+
+    def test_cannot_qualify_a_required_condition_during_or_before_selection(self):
+        for stage in ("selection", "evidence"):
+
+            def review(phase, view):
+                reply = audit(phase, view)
+                if phase == stage:
+                    reply.update(
+                        level=2,
+                        claim=view["objective"]["success"],
+                        concern="The required threshold was violated.",
+                    )
+                if phase == "selection" and stage == "evidence":
+                    reply["responses"] = [
+                        dict(
+                            id=view["comments"][0]["id"],
+                            resolution="qualified",
+                            refs=["measurement.value"],
+                            reason="Report the shortfall as a caveat.",
+                        )
+                    ]
+                return reply
+
+            result = self.study(
+                stage,
+                policy=policy,
+                screen=lambda phase, view: review(phase, view),
+                audit=review,
+                audit_rate=0,
+            ).start()
+            self.assertIsNone(result["solution"])
+            self.assertIn("mandatory", result["reason"])
+        self.confirm.assert_not_called()
+
+    def test_portable_artifact_and_requirement_checks_survive_export(self):
+        from leanresearch.reviewed import Study
+        from leanresearch.solution import proposal
+
+        artifact = dict(path="pilot/predict.py", sha256="a" * 64)
+        self.experiment.return_value["artifact"] = dict(artifact, unrelated="private")
+        rule = "Only use lag two."
+
+        def check(stage, view):
+            reply = audit(
+                stage,
+                dict(
+                    view, requirements={k: v for k, v in view["requirements"].items() if k != "lag"}
+                )
+                if "requirements" in view
+                else view,
+            )
+            if stage == "selection":
+                reply["checks"]["lag"] = dict(
+                    statement=rule,
+                    passed=view["design"]["inputs"] == {"lag": 2},
+                    check="The predictor reads only lag two.",
+                    refs=["design.inputs.lag"],
+                )
+            return reply
+
+        study = Study(
+            self.db,
+            "trial",
+            problem=dict(PROBLEM, requirements={"lag": rule}),
+            tools=dict(experiment=self.experiment, measure=self.measure),
+            search_online=False,
+            confirm=self.confirm,
+            policy=policy,
+            screen=approve,
+            audit=check,
+            audit_rate=0,
+        )
+        result = study.start()
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        packet = solution(self.db, "trial")
+        self.assertEqual(packet["implementation"]["artifact"], artifact)
+        self.assertEqual(packet["checks"]["lag"]["refs"], ["design.inputs.lag"])
+        self.assertNotIn("private", str(packet))
+        del result["dossiers"]["reverse"]["selection_review"]["checks"]
+        self.assertIsNone(proposal("trial", result, Journal(self.db).entries("trial")))
 
     def test_external_corrections_keep_the_step_and_replace_the_id(self):
         study = self.study(screen=approve, audit_rate=0)

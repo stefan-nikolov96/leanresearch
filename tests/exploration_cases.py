@@ -279,7 +279,10 @@ class ExplorationTests(unittest.TestCase):
         self.confirm.assert_not_called()
 
     def test_required_check_can_eliminate_one_arm_before_any_experiment_for_it(self):
-        verify = Mock(return_value=dict(status="refuted", witness={"x": 4}))
+        statement = dict(domain="Trace", claim="Bounded response")
+        verify = Mock(
+            return_value=dict(status="refuted", mode="prove", checked=statement, witness={"x": 4})
+        )
         self.settings["tools"]["verification"] = verify
 
         def decide(phase, view):
@@ -299,6 +302,7 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["explored"]["full"]["status"], "rejected")
         self.assertEqual(result["explored"]["full"]["verification"], "refuted")
+        self.assertEqual(result["explored"]["full"]["checked"], statement)
         self.assertEqual(result["explored"]["damped"]["status"], "completed")
         verify.assert_called_once()
         self.trial.assert_called_once_with(add=0.5)

@@ -8,6 +8,7 @@ from unittest.mock import Mock, patch
 
 from leanresearch.dossier import review_level
 from leanresearch.journal import Journal
+from leanresearch.requirements import requirements
 from leanresearch.reviewed import run_reviewed
 from tests.reviewed_cases import IDEA, approve, audit, policy, qualify
 
@@ -19,6 +20,7 @@ OBJECTIVE = dict(
     success="More pipes than repeat, then prefer simplicity",
     constraints="Use matched development layouts",
 )
+FLIGHT_RULES = requirements(OBJECTIVE)
 CASE = dict(
     why="Pipes count progress on the same layouts.",
     blind_spot="Episodes stop at 25 even if the policy could keep flying.",

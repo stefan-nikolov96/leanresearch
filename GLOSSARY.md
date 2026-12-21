@@ -8,7 +8,7 @@ An ongoing body of research that groups related **problems**, **investigations**
 
 ## Problem
 
-The outcome a researcher wants, the constraints a solution must respect and the rule for accepting it. A measurable problem also names the metric and baseline. Several **investigations** can study the same problem.
+The outcome a researcher wants, the constraints a solution must respect and the rule for accepting it. An empirical problem also names the metric and baseline. A mathematical problem can ask for a proof or computation. Several **investigations** can study the same problem.
 
 ## Dataset snapshot
 
@@ -20,7 +20,7 @@ One question under stated evaluation conditions. An investigation can compare mu
 
 ## Solution proposal
 
-The approach a reviewed **run** recommends for supervised implementation after independent confirmation. It connects the **problem** to a representation, the conditions under which it was tested, the supporting **experiment** and the limits of the claim.
+The approach a reviewed **run** recommends for supervised implementation after independent confirmation. It connects the **problem** to a representation, the conditions under which it was tested, the supporting **experiment**, proof or computation and the limits of the claim.
 
 ## Run
 

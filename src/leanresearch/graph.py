@@ -5,6 +5,7 @@ import sys
 
 from . import telemetry
 from .journal import BRANCH_BUSY_SECONDS
+from .solution import checked_steps
 
 
 def _langgraph():
@@ -59,7 +60,7 @@ def search_batch(queries, lookup, attempts):
     return outcomes
 
 
-def _add_decision(graph, end, entries, append, confirm, step_for):
+def _add_decision(graph, end, entries, append, confirm):
     """Freeze the selection before any independent confirmation."""
 
     def selection(state):
@@ -85,12 +86,10 @@ def _add_decision(graph, end, entries, append, confirm, step_for):
             or entries[index]["data"] != selection(state)
         ):
             raise ValueError("Missing or incompatible frozen selection")
-        step = step_for(state)
-        trial = entries[step]
-        if trial["kind"] != "experiment" or trial["data"]["step"] != step or trial["data"]["error"]:
-            raise ValueError("Invalid frozen experiment")
+        source = checked_steps(state, entries)
+        trial = entries[source.get("experiment_step") or source["verification_step"]]
         if len(entries) == index + 1:
-            append("confirmation", "Frozen experiment", confirm(trial["data"]))
+            append("confirmation", f"Frozen {trial['kind']}", confirm(trial["data"]))
         decision = entries[-1]
         if (
             decision["kind"] != "confirmation"
@@ -228,14 +227,7 @@ def build(spec, entries, append, advance, phases, confirm):
         graph.add_node("correct_review", lambda state: advance(state["phase"], state))
         graph.add_conditional_edges("correct_review", route)
     graph.add_edge(START, "reconnaissance")
-    _add_decision(
-        graph,
-        END,
-        entries,
-        append,
-        confirm,
-        lambda s: s["dossiers"][s["nomination"]]["experiment_step"],
-    )
+    _add_decision(graph, END, entries, append, confirm)
     return graph, saver
 
 

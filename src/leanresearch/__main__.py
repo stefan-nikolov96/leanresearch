@@ -27,6 +27,9 @@ def _project_commands(commands):
     problem.add_argument("id")
     for field in ("objective", "constraints", "acceptance"):
         problem.add_argument("--" + field, required=True)
+    problem.add_argument(
+        "--evidence", choices=("empirical", "proof", "computation"), default=argparse.SUPPRESS
+    )
     for field in ("metric", "baseline"):
         problem.add_argument("--" + field, default=argparse.SUPPRESS)
     study = actions.add_parser("investigate", help="start or link an investigation")

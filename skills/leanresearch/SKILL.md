@@ -5,13 +5,13 @@ description: Turn observations into hypotheses with Lean Finder semantic search,
 
 # leanresearch
 
-Before looking at candidate scores, fix the decision, baseline, primary metric, acceptance rule, constraints and budget. Identify a way the model's training objective could improve while the original outcome gets worse. Reserve independent data for confirmation where available.
+Fix the decision, acceptance rule, constraints and budget. For empirical questions set a baseline and primary metric before looking at scores. Identify a way the model's training objective could improve while the original outcome gets worse. Reserve independent data for confirmation where available.
 
 Use available tools within the task's permissions and output format. A screen can be a short check during an existing step.
 
 ## Organize lasting work
 
-For [workflow B](../../docs/reviewed.md#connect-an-agent), supply the problem once. Include the objective, constraints, acceptance rule, metric and baseline. Specify the implementation through the tested design and its inputs. Keep private evaluation details out of the design. Use `result["solution"]` for supervised implementation or recover it with `leanresearch solution DATABASE RUN`. If it is absent, report the findings and outstanding checks. Never promote a nomination yourself.
+For [workflow B](../../docs/reviewed.md#connect-an-agent), supply the problem once. Include the objective, constraints and acceptance rule. Use named `requirements` for separate mandatory conditions and numeric `criteria` for measurable ones. Give an empirical problem a metric and baseline, or use `evidence="proof"` or `evidence="computation"` with a trusted verifier. State the method, assumptions and how to repeat the test. The verifier derives the checked claim and domain from its actual arguments. At selection, test each requirement against cited evidence, including whether another implementer could reproduce the method. Block unsupported conditions. Qualify only secondary claims. Keep private evaluation details out of the design. Use `result["solution"]` for supervised implementation or recover it with `leanresearch solution DATABASE RUN`. If it is absent, report the findings and outstanding checks. Never promote a nomination yourself.
 
 Use the [project catalog](../../docs/projects.md) to group lasting work and preserve dataset references. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
 

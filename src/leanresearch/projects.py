@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from .solution import validate_problem
+from .requirements import validate_problem
 
 
 def _id(name):
@@ -210,7 +210,7 @@ class Project:
         return rows
 
     def problem(self, name: str, **problem) -> Path:
-        """Register a shared problem. A metric and baseline make it runnable."""
+        """Register a shared problem. Specify an empirical test or a direct evidence type to run it."""
         self._title()
         folder = self.path / "problems" / _id(name)
         validate_problem(problem)

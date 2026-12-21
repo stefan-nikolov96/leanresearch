@@ -11,7 +11,7 @@ from typing import Callable, Iterable, Literal, Mapping
 from . import checkpoints, runtime
 from .dossier import _text, require as _require
 from .journal import _evidence_json
-from .solution import study_objective
+from .requirements import study_objective
 
 
 _INHERIT = object()
@@ -115,11 +115,15 @@ class Study:
             "Expected a positive integer search_attempts",
         )
         tools = dict(tools)
-        _require(
+        required = (
             {"experiment", "measure"}
-            <= tools.keys()
-            <= {"search", "verification", "pilot", "experiment", "measure", "diagnostic"},
-            "Register experiment and measure, optionally search, verification, pilot and diagnostic",
+            if objective.get("evidence", "empirical") == "empirical"
+            else {"verification"}
+        )
+        allowed = {"search", "verification", "pilot", "experiment", "measure", "diagnostic"}
+        _require(
+            required <= tools.keys() <= allowed,
+            f"Expected registered tools including {sorted(required)}",
         )
         _require(
             all(f is None or callable(f) for f in (policy, screen, audit, confirm))

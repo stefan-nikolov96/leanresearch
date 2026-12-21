@@ -1,7 +1,7 @@
 # A research loop with selective review
 
-Use [run_reviewed](../src/leanresearch/reviewed.py) when a proposal needs to earn an
-experiment and the measured result needs to earn a decision. The workflow
+Use [run_reviewed](../src/leanresearch/reviewed.py) to propose, challenge and
+confirm an approach using an experiment, proof or computation. The workflow
 records each callback in a journal and uses local SQLite checkpoints to
 recover interrupted runs. Each review before nomination starts with a
 screen and may need an independent audit. Every nomination goes directly
@@ -20,7 +20,8 @@ flowchart TD
     Y -->|Pass| E
     Y -->|Challenge or block| A
     F --> H{Hypothesis review}
-    H -->|Pass| P[Design experiment]
+    H -->|Empirical claim| P[Design experiment]
+    H -->|Verified proof or computation| R
     P --> X{Experiment review}
     X -->|Pass| E[Execute and measure]
     E --> R{Evidence review}
@@ -76,6 +77,13 @@ Expect six screens, two family audits, one selection audit, one argument,
 one diagnostic and two experiments. The journal records 29 callbacks.
 This deterministic exercise checks routing on known data.
 
+For a proof and a computation, run `python -m examples.direct_evidence`.
+The [rectangle example](../examples/direct_evidence.py) uses Z3 to bound
+the area and separately computes the maximum by balancing the sides.
+The auditor checks the squared-difference identity. The independent
+evaluator enumerates all nine admissible widths. Both runs use temporary
+databases and need no empirical trials.
+
 ## Read a research dossier
 
 Each proposal has one record in `result["dossiers"][proposal_id]`. The example
@@ -103,12 +111,20 @@ from the confirmed dossier and its journal. The gauge example recommends adding
 one fifth of the two-step change to the latest reading. Its proof covers sensitivity
 to input errors. The evidence for accuracy is empirical and two gauges regressed.
 
-The handoff includes the problem, tested approach, claim and domain, verification
-status when available, experiment protocol and inputs, prediction and falsifier,
-development score, numeric checks, rival comparison and review qualifications.
-`source` points to the run and its journal steps, including the latest measurement
-after a repair. Keep enough detail in the existing design to reproduce the experiment.
-Use references for large or private inputs.
+The handoff preserves the problem, approach, claim, domain, assumptions,
+prediction, falsifier, implementation inputs, result, tests, rival comparison
+and qualifications where available. A formal check carries its own
+`checked` claim and domain. A Lean Finder citation retains the search
+step, rank and assumptions. `checks` gives the auditor's reasons and
+references for each mandatory condition. `source` identifies the original
+run and journal steps, including the latest evidence after repair.
+
+Keep replay instructions and input references safe to share. A trusted
+experiment or verifier can return an optional `artifact` with a relative
+`path` and lowercase hex `sha256` for the tested proof of concept. Export
+copies only these two fields. A separate proof supporting an empirical
+trial can also supply `implementation.verification_artifact`. Verify the digest before using a local file.
+The runner never opens the referenced program.
 
 Paused, unconfirmed, retained and failed runs return `None` for `solution`.
 Exploratory branches cannot confirm proposals. Historical checkpoint inspection
@@ -116,7 +132,9 @@ omits the handoff. To retrieve a confirmed proposal later, run
 `leanresearch solution DATABASE RUN` on a trusted local study with LangGraph installed.
 The command reads the latest checkpoint and matching journal without running callbacks.
 It exits with an error if no confirmed proposal is available. The private confirmation
-payload stays out of the handoff. Review the design inputs before sharing it.
+payload stays out of the handoff. Review inputs before sharing it.
+Earlier runs without the mandatory checks remain available as journal
+evidence. To reproduce an older handoff, use its original Git checkout.
 
 ## Connect an agent
 
@@ -138,9 +156,21 @@ result = run_reviewed(
 ```
 
 Supply the problem directly or [reuse a saved problem](projects.md#use-a-saved-problem-in-workflow-b).
-Use nonempty strings for the five fields above. Include direction, minimum
+For empirical work use nonempty strings for the five fields above. Include direction, minimum
 effect, tie policy and eligible population in the rule. Optional `criteria`
 and `metric_bound` keep their usual meaning. The scorer implements the rule in code.
+
+For a mathematical problem use `evidence="proof"` or `evidence="computation"`
+with `objective`, `constraints` and `acceptance`. Omit the metric, baseline
+and metric bound. A computation can have numeric criteria on `value`.
+Register a trusted `verification` tool. On formalization provide text for
+`model`, `assumptions` and `replay` alongside the claim, domain and
+verification arguments. Direct results go from hypothesis to evidence review.
+Both evidence and selection cite `objective.success` and `verification.status`,
+plus `verification.value` for a computation. Only supported predictions
+with all checks passing are eligible. Use `formalize` to repair a direct
+result and verify it again. The empirical design and measurement stages
+are skipped.
 
 Both entry points translate `objective` to the actors' `question` and `acceptance`
 to `success` once. The existing `objective=` input still works, including extra
@@ -197,7 +227,7 @@ The example has no holdout, so a successful audit ends at `unconfirmed`.
 
 ### Policy
 
-Return a `metric_case` in reconnaissance with three short strings explaining
+For empirical studies, return a `metric_case` in reconnaissance with three short strings explaining
 `why` the score fits the objective, a `blind_spot` and an `alternative` that
 exposes it. Setting `objective["metric_bound"]` to a finite ceiling or floor
 requires this case and a numeric measurement `value`. Equality flags saturation.
@@ -414,11 +444,19 @@ of reach of every search callback.
 | Function | Contract |
 | --- | --- |
 | `search(query)` | Optional trusted replacement for the default search. Return a matching `leanresearch.discovery.Search` or its JSON record. A registered adapter still runs offline so it can replay its own archive. The adapter must enforce its own network restrictions. |
-| `verification(**kwargs)` | Optional unless requested. Return the check with `status` and relevant supporting evidence. Only `proved` for a guarantee or `feasible` for `mode="exists"` satisfies a required check. A pilot cannot establish a universal guarantee. |
+| `verification(**kwargs)` | Return the exact `checked` statement and domain alongside `mode` and `status`. Use `prove` and `proved` for guarantees, `compute` and `checked` with a finite numeric or nonempty text `value` for computations. Empirical feasibility checks can use `exists` and `feasible`. |
 | `experiment(**inputs)` | Run the approved design on development data. Return a nonempty result record, ideally with reproducible predictions or an immutable artifact handle. |
 | `measure(view)` | Score `result` against the original objective. Return `baseline`, `metric`, candidate `value`, baseline `reference` and boolean `meets_rule`. Include coverage and material uncertainty. |
 | `diagnostic(view)` | Optional. Inspect `comment` and reuse the development `result` and `measurement` to return a nonempty dictionary of secondary observations. Enforce a small runtime bound in the adapter. |
 | `pilot(view)` | Optional. Use `concern` and `stage` to run a small discriminating check. Return a nonempty record. Bound its cost inside the tool. |
+
+Generate `checked={"claim": ..., "domain": ...}` from the parameters used
+to build the formula or compute the result. Never copy a policy's claim
+onto a solver response. The runner compares both strings exactly and
+blocks mismatches before an experiment. A mismatched response remains
+in the journal. It cannot certify or refute the candidate. The trusted adapter is responsible
+for the correspondence between these strings and the executable check.
+An unverified empirical hypothesis needs the `empirical` explanation instead.
 
 ## Review levels
 
@@ -596,12 +634,44 @@ The view omits the nominee's assessment, proposed verdict and
 `selection_reason`. Each other completed ID in `alternatives`
 maps to its `proposal`, `measurement`, `assessment`, `comments` and `diagnostics`.
 
+Every selection packet includes `requirements`, even when the evaluator
+runs outside the study. It contains the original `objective`, `acceptance`, `constraints`, an
+`implementation` question and each additional condition from the problem's
+optional `requirements` mapping of unique IDs to statements. Put separate
+obligations under separate IDs. Encode measurable rules as numeric criteria
+whenever possible. For example, count individual regressions in `measure`
+and require `{"field":"regressions","op":"==","threshold":0}`.
+
+An approval must include one entry in `checks` for every ID. Return the
+exact `statement`, boolean `passed: true`, a concrete `check` and nonempty
+`refs` for each one. For example, an acceptance check could read
+
+```json
+{"statement": "Reduce mean error.", "passed": true, "check": "Mean error fell from 5 to 3 on the same cases.", "refs": ["measurement.reference", "measurement.value"]}
+```
+
+| Condition | Required evidence |
+| --- | --- |
+| Acceptance | Cite `measurement.value` and `measurement.reference`, or `verification.status` for proof and `verification.value` for computation. |
+| Objective, constraints and named requirements | Cite observations, design, measurements, diagnostics, verification or results that establish the condition. |
+| Implementation | Check that someone can reproduce the method and test it from the handoff. Cite `design.protocol` with inputs, model or idea for an experiment, or `formalization.model` and `formalization.replay` for direct evidence. |
+
+Challenge missing evidence and block a failed requirement. Qualify only
+secondary claims. The runner enforces the structured checks, exact statements,
+references and numeric criteria. Explicitly qualifying a required
+statement, its ID or its canonical path prevents approval. The independent reviewer must judge the
+meaning of prose, including paraphrases, and whether the method, assumptions
+and replay details are sufficient. Reject unfamiliar conditions in fixed
+adapters until an appropriate test is available.
+
 To approve at levels 0–2, name the strongest `rival` from `alternatives`
 and cite a field from its measurement. Use `null` when there is no rival.
 Explain the comparison in `check`, the strongest
 `counterevidence` and the defensible `scope` in nonempty strings. Answer
 each unresolved comment once in `responses` (default `[]`). For
-example, suppose the only open comment has ID 22.
+example, suppose a study has one open comment with ID 22. This excerpt
+shows the comparison and response fields. Include the checks above in
+the same reply.
 
 ```json
 {
@@ -665,8 +735,10 @@ or reviewers end the study with `failed`. Invalid inline reviews also end a
 study by default. [Interactive correction](#correct-a-review) lets the same
 reviewer resubmit at that step. A nomination without an evaluator is
 `unconfirmed`. A separate `confirm(step)` receives only the frozen
-experiment and returns a record with
-boolean `accept`. Rejection, malformed output or an evaluator exception retains
+experiment or verification record and returns a boolean `accept` in a
+record. Check direct results independently, for example by enumeration.
+Before confirmation and export the runner compares the reviewed plan,
+evidence and selection with the saved checkpoint and journal. Rejection, malformed output or an evaluator exception retains
 the incumbent. Confirmation never feeds back into the queue.
 
 Use one writer and a trusted SQLite file. Start new studies with a fresh run ID.
@@ -785,7 +857,7 @@ for key in updated["branch_facts"]:
 ```
 
 `aggregate` reads the saved runs by ID and resumes the parent. Each child
-must have finished successfully with a new, reviewed experiment. The
+must have finished successfully with new reviewed evidence. The
 whole import is rejected if a child is missing, unfinished, unrelated or
 stale. Include late siblings while the same decision is still open. Repeating
 a successful import there preserves its facts and request ID. After a crash,
@@ -800,13 +872,14 @@ Discovery can use an ID as a hypothesis's `observation`. A challenger can
 cite a value such as `facts.branch_2_1.value`. Withdrawing a source also
 withdraws findings and hypotheses that depend on it.
 
-Each exploratory fact identifies the child, fork, proposal, experiment
-and measurement steps. Use neutral branch IDs because reviewers see them.
-The fact includes the idea, protocol, score, baseline, rule outcome and any
+Each exploratory fact identifies the child, fork, proposal and evidence
+steps. A direct finding cites the verification step and carries the checked
+claim, domain, status and any computed value. Use neutral branch IDs because reviewers see them.
+An empirical fact includes the idea, protocol, score, baseline, rule outcome and any
 numeric criteria. Losses are included. Scores and reference values must be
 numbers or nonempty strings, such as exact fractions.
 Raw trials, review verdicts and nominations stay in the child. Shared history
-is counted once. The parent still needs its own experiment and audit to
+is counted once. The parent still needs its own evidence and audit to
 nominate a candidate.
 
 ### Let the policy choose when to branch

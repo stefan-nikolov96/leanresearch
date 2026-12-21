@@ -3,6 +3,7 @@
 from . import challenger, discovery, hypotheses, opportunities, telemetry
 from .dossier import pass_references, pending_diagnostics, summary, visible_comments
 from .protocol import active, pending_diagnostic
+from .requirements import requirements
 
 
 def _index(state):
@@ -115,6 +116,8 @@ def build_view(state, entries):
         # The independent reviewer gets the evidence, not the policy's recommendation.
         view.pop("selection_reason", None)
         view.pop("leads")
+        if state["stage"] == "selection":
+            view["requirements"] = requirements(view["objective"])
     if phase == "diagnostic":
         view["comment"] = pending_diagnostic(state)
     return view
@@ -150,6 +153,10 @@ def describe(result, entries):
     # Preserve the public queue and outcome views for callers of the reviewed runner.
     result.update(_index(result))
     result["audit_summary"] = challenger.audit_summary(entries)
-    result["trials"] = {k: result["dossiers"][k]["experiment_step"] for k in result["completed"]}
+    result["trials"] = {
+        k: result["dossiers"][k]["experiment_step"]
+        for k in result["completed"]
+        if "experiment_step" in result["dossiers"][k]
+    }
     result["work"] = active(result) if result["active"] else {}
     return result

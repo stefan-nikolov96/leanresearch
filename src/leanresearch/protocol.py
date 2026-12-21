@@ -14,10 +14,12 @@ from .dossier import (
     new_dossier,
     repair,
     require as _require,
+    result_digest,
     review_level,
     unresolved,
     validate_pass,
 )
+from .requirements import direct_measurement, matches_claim, validate_selection, verification_error
 
 
 PHASES = (
@@ -175,20 +177,26 @@ def _finish_diagnostic(state, result, error, step):
 def _accept(state, view, response, tools):
     dossier = active(state)
     stage = state["stage"]
+    kind = view["objective"].get("evidence", "empirical")
     if stage == "selection":
         answer_concerns(dossier, view, response.get("responses", []))
+        validate_selection(dict(view, comments=dossier["comments"]), response)
         dossier["selection_review"] = response
         _freeze(state, state["active"], dossier["selection_reason"])
     elif stage == "evidence":
         score = dossier["measurement"]
         checks = evaluate_criteria(view["objective"].get("criteria", []), score)
+        passed = (
+            score["meets_rule"] if kind == "empirical" else response["prediction"] == "supported"
+        )
         dossier["assessment"] = dict(
             valid=True,
             prediction=response["prediction"],
-            eligible=score["meets_rule"] and all(c["passed"] for c in checks),
+            eligible=passed and all(c["passed"] for c in checks),
             criteria=checks,
         )
         dossier["evidence"] = {key: response[key] for key in ("check", "refs")}
+        dossier["evidence_digest"] = result_digest(response)
         if not _schedule_diagnostic(state, stage, tools):
             _close(state, "completed", dossier["measurement"])
     else:
@@ -198,7 +206,11 @@ def _accept(state, view, response, tools):
                 state["reviewed_families"].append(family)
         dossier.pop("pilot", None)
         dossier.pop("concern", None)
-        state.update(phase=_AFTER_PASS[stage], stage=None)
+        if stage == "hypothesis" and kind != "empirical":
+            dossier["measurement"] = direct_measurement(dossier["verification"])
+            _screen(state, "evidence")
+        else:
+            state.update(phase=_AFTER_PASS[stage], stage=None)
 
 
 def _review(state, view, response, step, tools, run_id):
@@ -301,6 +313,10 @@ def _repair(state, view, response, step):
         if route == "discover":
             state.update(phase=route, feedback={"objection": objection["concern"], **response})
     else:
+        _require(
+            route == "formalize" or view["objective"].get("evidence", "empirical") == "empirical",
+            "Repair a proof or computation by formalizing it again",
+        )
         repair(dossier, route, {"objection": objection["concern"], **response})
         if route == "formalize" and dossier.pop("combined_plan", False):
             # A challenged plan splitting into two stages still owes both reviews.
@@ -504,7 +520,7 @@ def _choose(state, view, response, step):
         dossier = state["dossiers"].get(nomination)
         _require(
             dossier and dossier["status"] == "completed" and dossier["assessment"]["eligible"],
-            "Only an eligible experiment meeting all precommitted criteria can be nominated",
+            "Only an eligible experiment or checked result meeting all precommitted criteria can be nominated",
         )
         dossier["steps"].append(step)
         dossier["selection_reason"] = response["reason"]
@@ -540,6 +556,11 @@ def _formalize(state, claim, tools):
     _fields(claim, "domain", "claim")
     if "family" in claim:
         _fields(claim, "family")
+    if state["spec"]["objective"].get("evidence", "empirical") != "empirical":
+        _require("verification" in claim, "A proof or computation requires verification")
+        _fields(claim, "model", "assumptions", "replay")
+    else:
+        _fields(claim, *(key for key in ("model", "assumptions") if key in claim))
     active(state)["formalization"] = claim
     if "verification" in claim:
         _require(
@@ -556,6 +577,8 @@ def _design(state, design):
     _require(isinstance(design, dict), "Supply a design record")
     challenger.validate_submission(design)
     _fields(design, "control", "protocol")
+    if "replay" in design:
+        _fields(design, "replay")
     _require(isinstance(design.get("inputs"), dict), "Supply experiment inputs")
     work = active(state)
     work["design"] = design
@@ -596,16 +619,18 @@ def _advance(state, view, response, step, tools, run_id):
         _formalize(state, response, tools)
     elif phase == "verification":
         _fields(response, "status")
-        work["verification"] = response
-        expected = "feasible" if response.get("mode") == "exists" else "proved"
-        if response["status"] not in (expected, "unknown"):
-            return _block(
-                state,
-                "hypothesis",
-                step,
-                f"Required verification returned {response['status']}",
-                "verification.status",
-            )
+        work.update(verification=response, verification_step=step)
+        kind = view["objective"].get("evidence", "empirical")
+        status = response["status"]
+        if status == "unknown":
+            if kind != "empirical":
+                _close(state, "deferred", "Required verification returned unknown")
+                return
+        elif error := verification_error(work["formalization"], response, kind):
+            if not matches_claim(work["formalization"], response):
+                # The raw response belongs only to its own statement in the journal.
+                work["verification"] = dict(status="mismatch")
+            return _block(state, "hypothesis", step, error, "verification.status")
         _screen(state, "hypothesis")
     elif phase in ("screen", "audit"):
         opportunities.record(state, response, step)
@@ -620,7 +645,7 @@ def _advance(state, view, response, step, tools, run_id):
         _design(state, response)
     elif phase == "experiment":
         _require(response, "Expected experiment evidence")
-        work["experiment_step"] = step
+        work.update(experiment_step=step, result_digest=result_digest(response))
         state["phase"] = "measure"
     elif phase == "measure":
         _fields(response, "metric", "baseline")

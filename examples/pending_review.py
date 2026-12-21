@@ -4,10 +4,26 @@
     python -m examples.pending_review pending
     python -m examples.pending_review submit PACKET_ID < reply.json
 
-Use the ID from the packet you reviewed. One possible reply is
+Review each statement in view.requirements against the packet's evidence.
+Use the packet ID you reviewed. For this four-transition trace a reply could be
+
 {"level":0,"refs":["objective.success","measurement.value","measurement.reference"],
  "check":"Total error fell from 5 to 3.","counterevidence":"The drop from 4 to 3 was worse.",
- "scope":"These four transitions only."}
+ "scope":"These four transitions only.",
+ "checks":{
+   "objective":{"statement":"Does drift help?","passed":true,
+     "check":"Testing drift and repeat on the same transitions isolates drift.",
+     "refs":["result.errors","result.control"]},
+   "acceptance":{"statement":"Lower error","passed":true,
+     "check":"Absolute errors sum to 3 for drift and 5 for repeat.",
+     "refs":["measurement.value","measurement.reference"]},
+   "constraints":{"statement":"One lag","passed":true,
+     "check":"The forecast uses only the last reading and a constant.",
+     "refs":["design.inputs","design.protocol"]},
+   "implementation":{
+     "statement":"Can an implementer reconstruct the method and repeat its acceptance test?",
+     "passed":true,"check":"Adding one to each prior reading reproduces all four errors.",
+     "refs":["design.protocol","design.inputs","result.errors"]}}}
 """
 
 from argparse import ArgumentParser, RawTextHelpFormatter

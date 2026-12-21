@@ -1,23 +1,28 @@
 """Small offline decision traces. Run with python -m benchmarks.protocol."""
 import argparse
 from collections import Counter
+from dataclasses import asdict
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import z3
 
+from leanresearch.requirements import requirements
 from leanresearch.reviewed import run_reviewed
 from leanresearch.verification import check
 
 
+METRIC = "absolute error sum"
 OBJECTIVE = dict(
     question="Which correction predicts the observed response?",
     baseline="zero",
-    metric="absolute error sum",
+    metric=METRIC,
     success="Beat zero and minimize total error on the same inputs.",
     constraints="Certify any claimed bound before execution.",
 )
+SUPPORTED = requirements(OBJECTIVE)
+BOUND = dict(domain="Real x with |x| <= 1", claim="|2x| <= 1")
 SAMPLE = [(-2, -1), (-1, -1), (0, 0), (1, 1), (2, 1)]
 RULES = {
     "double": lambda x: 2 * x,
@@ -31,7 +36,8 @@ CASES = {"reject": ["double"], "choose": ["direct", "quarter"], "happy": ["clip"
 
 def verify():
     x = z3.Real("x", ctx=z3.Context())
-    return check([z3.Abs(x) <= 1], z3.Abs(2 * x) <= 1)
+    result = check([z3.Abs(x) <= 1], z3.Abs(2 * x) <= 1)
+    return dict(asdict(result), checked=BOUND)
 
 
 def experiment(rule):
@@ -41,9 +47,7 @@ def experiment(rule):
 def measure(view):
     pairs = zip(view["result"]["forecasts"], SAMPLE, strict=True)
     error = sum(abs(y - forecast) for forecast, (_, y) in pairs)
-    return dict(
-        metric=OBJECTIVE["metric"], baseline="zero", value=error, reference=4, meets_rule=error < 4
-    )
+    return dict(metric=METRIC, baseline="zero", value=error, reference=4, meets_rule=error < 4)
 
 
 def discover(case, view):
@@ -83,6 +87,8 @@ def discover(case, view):
 
 
 def choose(view):
+    if view.get("rejected"):
+        return dict(next="finish", reason="The proposed comparison failed a required check.")
     pool = view["hypotheses"]
     scores = view["completed"]
     options = [k for k in pool if pool[k]["status"] == "available"]
@@ -104,9 +110,7 @@ def choose(view):
 
 def formalize(rule):
     if rule == "double":
-        return dict(
-            domain="Absolute input at most one", claim="Doubling stays within one", verification={}
-        )
+        return dict(BOUND, verification={})
     return dict(
         domain="Matched development points",
         claim=f"{rule} beats zero",
@@ -136,6 +140,8 @@ def policy(case, phase, view, split):
     if phase == "design":
         return design(view["proposal"]["id"])
     if phase == "argue":
+        if view["comments"][-1]["level"] == 5:
+            return dict(route="reject", impact=view["concern"])
         if view["stage"] == "selection":
             return dict(
                 impact="A better forecast could win.",
@@ -180,6 +186,28 @@ def screen(stage, view):
 
 def audit(stage, view):
     assert stage == "selection" and "selection_reason" not in view
+    rule = view["proposal"]["id"]
+    baseline = sum(abs(y) for _, y in SAMPLE)
+    if (
+        view.get("requirements") != SUPPORTED
+        or rule not in RULES
+        or "empirical" not in view["formalization"]
+        or view["formalization"] != formalize(rule)
+        or view["design"] != design(rule)
+        or view["result"] != experiment(rule)
+        or baseline != view["measurement"]["reference"]
+        or view["measurement"]["value"] >= baseline
+    ):
+        return dict(
+            level=5,
+            refs=[
+                "objective.question",
+                "objective.success",
+                "design.protocol",
+                "measurement.value",
+            ],
+            concern="This test can only compare total error against a zero forecast on five fixed inputs.",
+        )
     errors = [
         abs(pred - y) for pred, (_, y) in zip(view["result"]["forecasts"], SAMPLE, strict=True)
     ]
@@ -203,6 +231,10 @@ def audit(stage, view):
     if rival:
         assert sum(errors) < scores[rival]
         refs.append(f"alternatives.{rival}.measurement.value")
+
+    def finding(key, text, *refs):
+        return dict(statement=SUPPORTED[key], passed=True, check=text, refs=list(refs))
+
     return dict(
         level=0,
         refs=refs,
@@ -210,6 +242,33 @@ def audit(stage, view):
         check=f"Recomputed {sum(errors)} against {scores} and zero.",
         counterevidence="Only five points were observed.",
         scope="Development grid only.",
+        checks=dict(
+            objective=finding(
+                "objective",
+                f"Comparing {rule} with each observed response gives absolute errors {errors}.",
+                "facts.sample",
+                "result.forecasts",
+            ),
+            acceptance=finding(
+                "acceptance",
+                f"Total error {sum(errors)} beats the zero baseline's {baseline} on the five inputs.",
+                "measurement.value",
+                "measurement.reference",
+            ),
+            constraints=finding(
+                "constraints",
+                "The comparison claims a measured gain without any bound to certify.",
+                "formalization.claim",
+                "design.protocol",
+            ),
+            implementation=finding(
+                "implementation",
+                f"Applying {rule} on the five inputs reproduces the forecasts.",
+                "design.protocol",
+                "design.inputs",
+                "result.forecasts",
+            ),
+        ),
     )
 
 

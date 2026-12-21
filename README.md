@@ -12,7 +12,7 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 
 ## Organize local research
 
-Give [workflow B](docs/reviewed.md#connect-an-agent) a problem once. After independent confirmation it returns a [solution proposal](docs/reviewed.md#read-the-solution-proposal) with the model, evidence, limitations and experiment settings for supervised implementation. A run can also end with findings alone.
+Give [workflow B](docs/reviewed.md#connect-an-agent) a problem once. It can test a model on data or [verify a proof or computation](examples/direct_evidence.py). After independent confirmation it returns a [solution proposal](docs/reviewed.md#read-the-solution-proposal) with the method, evidence for each requirement, limitations and replay instructions for supervised implementation. A run can also end with findings alone.
 
 The optional [project catalog](docs/projects.md) connects related investigations and datasets. It lives under `.leanresearch/projects/`. Use `leanresearch project list` to browse it and `leanresearch project check` to verify its references. Existing studies can stay in their original directories.
 
