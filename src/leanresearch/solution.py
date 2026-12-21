@@ -4,11 +4,13 @@ from copy import deepcopy
 from pathlib import PurePosixPath
 import re
 
+from . import framing
 from .dossier import measurement_step, require, result_digest, verification_step
 from .journal import _evidence_json
 from .requirements import (
     OPTIONAL_PROBLEM_FIELDS,
     direct_measurement,
+    objective_for,
     requirements,
     validate_selection,
     verification_error,
@@ -29,12 +31,12 @@ def _check_decisions(dossier, entries):
         event = entries[step]
         kind, data = event["kind"], event["data"]
         result = data.get("result")
-        if kind in ("discover", "prioritize", "formalize", "design"):
+        if kind in ("independent", "discover", "prioritize", "formalize", "design"):
             require(
                 isinstance(result, dict) and data.get("step") == step and not data.get("error"),
                 "Missing or incompatible proposal or plan",
             )
-        if kind == "discover":
+        if kind in ("independent", "discover"):
             for item in result.get("proposals", result.get("hypotheses", [])):
                 if item["id"] == name:
                     proposal = _pick(item, "idea", "prediction", "falsifier", "observation")
@@ -94,9 +96,11 @@ def checked_steps(state, entries):
         and dossier["assessment"]["eligible"] is True,
         "Incompatible nomination or audit",
     )
+    if "prompt" in state["spec"]:
+        framing.check_record(state, entries)
     _check_decisions(dossier, entries)
     source = dict(audit_step=last, confirmation_step=last + 2)
-    objective = state["spec"]["objective"]
+    objective = objective_for(state)
     kind = objective.get("evidence", "empirical")
     view = dict(
         dossier, objective=objective, requirements=requirements(objective), facts=state["facts"]
@@ -182,7 +186,7 @@ def proposal(run_id, state, entries):
         and entries[-1]["data"].get("accept") is True,
         "Missing or incompatible confirmation",
     )
-    objective = state["spec"]["objective"]
+    objective = objective_for(state)
     idea = dossier["proposal"]
     representation = _pick(
         dossier["formalization"], "claim", "domain", "family", "empirical", "model", "assumptions"

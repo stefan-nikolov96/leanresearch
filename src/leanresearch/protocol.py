@@ -2,7 +2,7 @@
 
 from copy import deepcopy
 
-from . import challenger, hypotheses, opportunities
+from . import challenger, framing, hypotheses, opportunities
 from .criteria import evaluate_criteria, finite_number
 from .dossier import (
     _text,
@@ -19,11 +19,20 @@ from .dossier import (
     unresolved,
     validate_pass,
 )
-from .requirements import direct_measurement, matches_claim, validate_selection, verification_error
+from .requirements import (
+    direct_measurement,
+    matches_claim,
+    objective_for,
+    validate_selection,
+    verification_error,
+)
 
 
 PHASES = (
     "reconnaissance",
+    "clarify",
+    "structure",
+    "independent",
     "discover",
     "search",
     "prioritize",
@@ -383,6 +392,14 @@ def _requests(state, searches):
 
 
 def _discover(state, view, response, step):
+    if "brief" in state:
+        _require("hypotheses" in response or "search" in response, "Supply hypotheses or a search")
+        if "search" not in response:
+            if framing.needs_impact(state):
+                _fields(response, "search_impact")
+                state["impact_step"] = step
+                state["search_impact"] = response["search_impact"]
+            state.pop("initial_discovery", None)
     if "hypotheses" in response or "citations" in response or "search" in response:
         _require("proposals" not in response, "Keep discovery separate from direct proposals")
         leads = response.get("leads", [])
@@ -395,11 +412,12 @@ def _discover(state, view, response, step):
         for cite in citations:
             _require(isinstance(cite, dict), "Expected a hypothesis citation")
             _fields(cite, "hypothesis")
-            item = state["hypotheses"].get(cite["hypothesis"])
-            _require(
-                item and item["status"] in ("available", "parked"), "Cite an untested hypothesis"
-            )
-            lead = _resolve_citation(dict(item, citation=cite), view["searches"])
+            name = cite["hypothesis"]
+            item = hypotheses.citation_target(state, view, name)
+            source = state["hypotheses"][name]
+            lead = _resolve_citation(dict(source, citation=cite), view["searches"])
+            if item["id"] != name:
+                lead.update(proposal=item["id"], cited_as=name)
             item["citations"].append(cite)
             state["leads"].append(lead)
         state["leads"].extend(leads)
@@ -491,6 +509,22 @@ def _prioritize(state, view, response, step):
     acknowledge(
         state["dossiers"], view["pending_diagnostics"], response.get("diagnostic_impacts", {})
     )
+    if "brief" in state:
+        if response.get("next") == "clarify":
+            _require(
+                response.keys()
+                <= {"next", "reason", "clarify", "comparison", "diagnostic_impacts"},
+                "Separate clarification from candidate selection",
+            )
+            return framing.ask(state, response.get("clarify"))
+        if "success" not in view["objective"]:
+            _require(
+                "explore" not in response and response.get("next") in ("finish", "discover"),
+                "Discovery alone cannot run or nominate candidates",
+            )
+            if response["next"] == "finish":
+                framing.retain(state, response, step)
+                return _freeze(state, None, response["reason"])
     if "explore" in response:
         return _explore(state, view, response, step)
     _choose(state, view, response, step)
@@ -556,7 +590,7 @@ def _formalize(state, claim, tools):
     _fields(claim, "domain", "claim")
     if "family" in claim:
         _fields(claim, "family")
-    if state["spec"]["objective"].get("evidence", "empirical") != "empirical":
+    if objective_for(state).get("evidence", "empirical") != "empirical":
         _require("verification" in claim, "A proof or computation requires verification")
         _fields(claim, "model", "assumptions", "replay")
     else:
@@ -585,13 +619,61 @@ def _design(state, design):
     _screen(state, "plan" if work.get("combined_plan") else "experiment")
 
 
+def _metric_case(state, response, objective):
+    if "metric_case" in response or "metric_bound" in objective:
+        case = response.get("metric_case")
+        _require(isinstance(case, dict), "Explain the objective in metric_case")
+        _fields(case, "why", "blind_spot", "alternative")
+        state["metric_case"] = case
+
+
 def _advance(state, view, response, step, tools, run_id):
     phase = state["phase"]
     work = active(state) if state["active"] else None
     _require(isinstance(response, dict), f"{phase} must return a record")
-    if phase in ("reconnaissance", "discover", "measure", "argue"):
+    if phase in ("reconnaissance", "independent", "discover", "measure", "argue"):
         challenger.validate_submission(response)
-    if phase == "reconnaissance":
+    if phase == "reconnaissance" and "prompt" in state["spec"]:
+        framing.observe(state, response)
+        if "search" in response:
+            state.update(
+                phase="search", searches=_requests(state, response["search"]), after_search=phase
+            )
+        elif "clarify" in response:
+            framing.ask(state, response["clarify"])
+        else:
+            framing.resolve(state, response, step)
+            _metric_case(state, response, state["objective"])
+    elif phase == "clarify":
+        framing.answer(state, response, step)
+    elif phase == "structure":
+        if response.keys() == {"clarify"}:
+            framing.ask(state, response["clarify"])
+        elif response.keys() == {"search"}:
+            state.update(
+                phase="search",
+                searches=_requests(state, response["search"]),
+                after_search="independent",
+            )
+        else:
+            _require(response.keys() == {"skip_search"}, "Request a search or explain skip_search")
+            _fields(response, "skip_search")
+            state["phase"] = "independent"
+    elif phase == "independent":
+        if response.keys() == {"abstain"}:
+            _fields(response, "abstain")
+            return _freeze(state, None, response["abstain"])
+        _require(
+            response.keys() == {"hypotheses"} and response["hypotheses"],
+            "Supply independent hypotheses or explain why you abstain",
+        )
+        hypotheses.add(state, response["hypotheses"], step)
+        _require(
+            all(h["observation"] in view["facts"] for h in state["hypotheses"].values()),
+            "Cite an observation from the independent view",
+        )
+        state.update(phase="discover", initial_discovery=True)
+    elif phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")
         _require(
             isinstance(facts, dict)
@@ -603,11 +685,7 @@ def _advance(state, view, response, step, tools, run_id):
         _require(
             isinstance(priors, list) and all(map(_text, priors)), "List interpretations separately"
         )
-        if "metric_case" in response or "metric_bound" in view["objective"]:
-            case = response.get("metric_case")
-            _require(isinstance(case, dict), "Explain the objective in metric_case")
-            _fields(case, "why", "blind_spot", "alternative")
-            state["metric_case"] = case
+        _metric_case(state, response, view["objective"])
         state.update(facts=facts, interpretations=priors)
         opportunities.record(state, response, step)
         state["phase"] = "discover"
@@ -706,7 +784,7 @@ def apply_response(state, view, data, run_id):
         state["searches"].pop(0)
         if not state["searches"]:
             state.pop("searches")
-            state["phase"] = "discover"
+            state["phase"] = state.pop("after_search", "discover")
     elif phase == "diagnostic":
         _finish_diagnostic(state, data["result"], data["error"], step)
     elif data["error"]:

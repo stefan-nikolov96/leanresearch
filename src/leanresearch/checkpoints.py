@@ -6,6 +6,7 @@ import sqlite3
 
 from . import context, findings, graph, journal, protocol
 from .dossier import _text, require
+from .requirements import objective_for
 from .solution import proposal
 
 _DECISIONS = {"discover", "prioritize", "formalize", "design", "argue", "screen", "audit"}
@@ -258,7 +259,7 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
                 and origin["checkpoint_id"] in forks
                 and origin["callbacks"] == point["callbacks"]
                 and not child["spec"]["confirm"]
-                and child["spec"]["objective"] == spec["objective"],
+                and objective_for(child) == objective_for(state),
                 "Expected a child of this decision",
             )
             require(

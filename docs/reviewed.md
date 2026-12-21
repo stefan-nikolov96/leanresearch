@@ -7,6 +7,9 @@ recover interrupted runs. Each review before nomination starts with a
 screen and may need an independent audit. Every nomination goes directly
 to the auditor.
 
+This diagram starts with a structured problem. [Starting with a prompt](#start-from-a-prompt)
+changes the steps before the first priority decision.
+
 ```mermaid
 flowchart TD
     O[Read problem and inspect data] -->|Observations| D[Independent discovery]
@@ -182,6 +185,113 @@ serializable as [journal evidence](../src/leanresearch/journal.py). Return a
 dictionary for each phase. The [research skill](../skills/leanresearch/SKILL.md)
 covers the scientific judgment behind these fields.
 
+### Start from a prompt
+
+Pass `prompt=` to `Study` or `run_reviewed` to investigate an open question.
+Existing `problem=` and `objective=` studies keep their usual
+[policy](#policy).
+
+```mermaid
+flowchart TD
+    I[Inspect inputs and interpret the request] <-->|Optional early search| L[Lean Finder]
+    I -->|Consequential ambiguity| U[Ask the user]
+    U -->|Answer| I
+    I -->|Sourced brief| S[Choose a mathematical question]
+    S -->|Purpose would change the work| U
+    S -->|Search or explain a skip| A[Independent ideas from original observations]
+    A -->|Keep ideas hidden| D[Generate alternatives using search evidence]
+    D <-->|Refine| L
+    D --> Q[Compare both sets against the brief]
+    Q -->|New user decision| U
+    I -->|Only preferences changed| Q
+    Q -->|Discovery alone| F[Return shortlist and reasons]
+    Q -->|Evaluation defined| T[Continue with formalization and review]
+```
+
+This offline example hands decisions to external actors.
+
+```python
+from leanresearch.reviewed import Study
+
+study = Study(database, run_id, tools={}, search_online=False,
+              prompt="Why do errors rise with load? Could rounding explain it?")
+packet = study.start()["pending"]
+```
+
+In `reconnaissance`, inspect inexpensive evidence. Supply at least one sourced
+observation in `facts` on the first turn. Add observations under fresh IDs
+without dots or the reserved `result_` prefix. Choose exactly one action.
+
+- Use a [search request](#search-before-choosing-a-proposal) if mathematics
+  could clarify the question. Inspect the results back in reconnaissance.
+- Use `clarify` only when the evidence leaves a consequential choice to the
+  user. Show how the interpretations change the investigation.
+- Return a `brief` as soon as the objective and constraints are clear.
+  Record minor assumptions and continue.
+
+```json
+{"facts":{"pairs":"The log contains two readings and a reference at each load."},
+ "clarify":{"subject":"error","observation":"pairs","impact":"high",
+   "resolution_source":"user","question":"Which error should we explain?",
+   "alternatives":[
+     {"interpretation":"Accuracy","consequence":"Compare each reading with the reference."},
+     {"interpretation":"Repeatability","consequence":"Compare the two readings at each load."}]}}
+```
+
+Submit the response with [`study.submit(packet["id"], reply)`](#hand-off-a-decision).
+For the resulting `user` request, submit `{"answer":"Explain the gap between paired readings."}`.
+Even with `run_reviewed`, the user answers externally. Reopen `Study` with
+the same settings to recover the request. Reconnaissance sees the answer
+in `view["answers"]`. Cite its journal step, here 2, in the next response.
+
+```json
+{"brief":{"objective":"Explain why paired readings diverge as load increases.",
+          "constraints":"Each load has only two readings.",
+          "suggestions":["Check rounding."],
+          "sources":{"objective":"answer.2","constraints":"facts.pairs","suggestions":"prompt"}}}
+```
+
+Give each populated brief field a source. Optional `purpose` is text.
+`preferences`, `suggestions`, `deliverables` and `assumptions` are lists of
+strings. Use `assumption` for an explicit assumption. Only the prompt or a
+user answer can supply a purpose. If it is unknown and the brief introduces
+assumptions, explain in `proceed_because` alongside `brief` why another
+plausible use would leave the decision unchanged. If it changes the choice,
+ask for the purpose. To evaluate proposals,
+include `evaluation` alongside `brief` with `acceptance` and the usual
+[empirical or direct evidence fields](#connect-an-agent). Register the
+corresponding tools at startup.
+
+1. In `structure`, check whether two plausible uses of the result would
+   change the observable or deliverable. Use `clarify` for a consequential
+   user choice. Otherwise request a search or give a reason in `skip_search`.
+   Send only public mathematics.
+2. Use a separate `independent(phase, view)` callback or hand the request
+   to an external agent. Start in a fresh context. The agent returns
+   [hypotheses](#hypothesis-pool-and-shortlist) from the objective, constraints
+   and observations from the first intake response. If none are defensible,
+   stop with `{"abstain":"reason"}`. The host must check the wording for hidden
+   priors and isolate the two researchers.
+   Give them distinct ID prefixes to avoid collisions.
+3. Initial `discover` sees the searches and can refine them. It receives
+   no independent ideas. Return hypotheses and, after a search, explain
+   its effect in `search_impact`, even for a miss or failure.
+   [Cite](#search-before-choosing-a-proposal) any hits used.
+4. In `prioritize`, compare both sets of ideas with the full brief. Without
+   `evaluation`, return `{"next":"finish","shortlist":["id"],"reason":"…"}`
+   using at least one actual hypothesis ID. Discovery alone yields no solution proposal.
+   With an evaluation, continue through the usual reviews.
+
+Repair a failed check locally or rerank the existing pool when priorities
+change. If new evidence requires another human decision, return
+`next="clarify"`, a `reason` and a `clarify` request at prioritization. Resubmit
+the updated brief and any evaluation after the answer. Preferences can
+change in place. A fresh search returns to discovery to assess its effect.
+Before a candidate is committed, changing the question or constraints
+reopens structure and leaves the old pool in the journal. Once a dossier or
+branch result exists, changing the objective, constraints or evaluation
+requires a fresh run.
+
 ### Hand off a decision
 
 Use `Study` when a person or agent might reply in a later session. Omit
@@ -246,8 +356,8 @@ Each `field` is a dotted path through dictionaries returned by the trusted
 The runner rejects malformed criteria. Missing or nonnumeric observations
 fail the comparison, including booleans and numeric strings.
 
-Implement `policy(phase, view)`. The view always includes `objective`, `facts`
-and `callbacks`, the number of completed workflow callbacks.
+Implement `policy(phase, view)`. For structured problems the view includes
+`objective`, `facts` and `callbacks`, the number of completed workflow callbacks.
 
 | Phase | Return |
 | --- | --- |
@@ -273,8 +383,8 @@ check `view["dossiers"][proposal_id]["assessment"]["eligible"]`.
 Other research stages see the active dossier flattened into the view, with
 visible `comments` and `diagnostics`. Raw trial output is loaded by its journal
 step. Each reviewed measurement becomes a fact named `result_<id>`.
-Use IDs without dots and avoid the
-reserved proposal names `discover` and `finish`. A revised proposal gets a
+Use IDs without dots and avoid the reserved proposal names `discover`,
+`finish` and, for prompt studies, `clarify`. A revised proposal gets a
 fresh identity. A repaired design can keep the same proposal.
 
 #### Hypothesis pool and shortlist
@@ -324,17 +434,17 @@ Including a parked ID reactivates it. The policy judges significance. The
 runner permits a new order after new evidence or when the list is empty.
 There is no separate reranking callback.
 
-A policy with already specified experiments can instead return `proposals`
+A structured problem with already specified experiments can use `proposals`
 containing `id`, `idea`, `observation`, `prediction` and `falsifier` in discovery.
 This creates queued dossiers immediately. Once a pool exists, add new ideas
 as hypotheses.
 
 #### Opportunities
 
-Attach an optional `opportunities` list to reconnaissance, a discovery response
-with hypotheses, a screen, audit, measurement or diagnostic. An observation can
-motivate several distinct questions. Preserve the contrast while its cause
-remains uncertain.
+Attach an optional `opportunities` list to a discovery response with hypotheses,
+a screen, audit, measurement or diagnostic. Structured problems also accept
+opportunities in reconnaissance. An observation can motivate several distinct
+questions. Preserve the contrast while its cause remains uncertain.
 
 ```json
 {"opportunities": [{

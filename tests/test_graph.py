@@ -18,7 +18,10 @@ from tests.correction_cases import CorrectionTests as CorrectionTests
 from tests.diagnostic_cases import DiagnosticTests as DiagnosticTests
 from tests.direction_cases import DirectionTests as DirectionTests
 from tests.direct_cases import DirectEvidenceTests as DirectEvidenceTests
+from tests.duplicate_citation_cases import DuplicateCitationTests as DuplicateCitationTests
 from tests.exploration_cases import ExplorationTests as ExplorationTests
+from tests.framing_cases import FramingTests as FramingTests
+from tests.prompt_execution_cases import PromptExecutionTests as PromptExecutionTests
 from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.metric_cases import MetricTests as MetricTests
 from tests.metric_cases import ReviewContractTests as ReviewContractTests

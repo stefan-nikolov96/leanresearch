@@ -1,6 +1,6 @@
 # Evidence for a research decision
 
-Use the [research skill](../skills/leanresearch/SKILL.md) directly or with the [optional reviewed runner](reviewed.md). Fix the decision before ranking candidates. Record the baseline, eligible observations, primary metric, acceptance threshold, tie rule, constraints and budget. Keep the final evaluation data outside the search process.
+Use the [research skill](../skills/leanresearch/SKILL.md) directly or with the [optional reviewed runner](reviewed.md). Record the objective, constraints and budget. [Open questions](reviewed.md#start-from-a-prompt) can end with a shortlist. For empirical comparisons, fix the baseline, eligible observations, primary metric, acceptance threshold and tie rule before ranking candidates. Keep the final evaluation data outside the search process.
 
 ## What belongs in the brief
 

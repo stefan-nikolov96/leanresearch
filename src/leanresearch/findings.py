@@ -1,7 +1,7 @@
 """Exploratory observations from completed branches, separate from parent trials."""
 
 from .criteria import finite_number
-from .requirements import matches_claim, direct_measurement
+from .requirements import matches_claim, direct_measurement, objective_for
 from .dossier import _text, measurement_step, require, unresolved, verification_step
 
 
@@ -51,7 +51,7 @@ def outcome(child, key, run_id):
 def collect(parent, name, child, rows):
     """Keep the reviewed evidence of each new result, including losses."""
     origin = child["spec"]["origin"]
-    kind = child["spec"]["objective"].get("evidence", "empirical")
+    kind = objective_for(child).get("evidence", "empirical")
     observations = []
     for proposal, dossier in child["dossiers"].items():
         if dossier["status"] != "completed" or not dossier["assessment"]["valid"]:

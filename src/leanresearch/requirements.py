@@ -70,6 +70,17 @@ def validate_problem(row, *, runnable=False):
     return row
 
 
+def objective_for(state):
+    """The resolved question can differ from the immutable request."""
+    return state["objective"] if "prompt" in state["spec"] else state["spec"]["objective"]
+
+
+def required_tools(objective):
+    if objective.get("evidence", "empirical") == "empirical":
+        return {"experiment", "measure"}
+    return {"verification"}
+
+
 def study_objective(problem, objective):
     """Keep the original objective as the only actor and checkpoint representation."""
     require((problem is None) != (objective is None), "Supply either problem or objective")
