@@ -206,6 +206,9 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
                     attempt["elapsed_ms"] = data["elapsed_ms"]
                 attempts = [*snapshot.get("review_attempts", []), attempt]
                 return {**snapshot, "review_attempts": attempts}
+            if phase == "discover":
+                # Do not publish a partial batch of ideas or citations from a failed reply.
+                state = dict(snapshot, callbacks=step)
             state.update(phase="freeze", status="failed", reason=f"{phase}: {exc}")
         if saved:
             _require(data["next"] == state["phase"], "Saved route disagrees with review")

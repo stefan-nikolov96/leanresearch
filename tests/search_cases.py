@@ -178,6 +178,12 @@ class SearchTests(unittest.TestCase):
         self.assertEqual(self.entries[5]["data"]["shared_step"], 3)
         self.assertEqual(len(self.entries[4]["data"]["retries"]), 1)
 
+    def test_direct_proposals_cannot_bypass_validation_with_pool_citations(self):
+        result = self.study({"proposals": [dict(IDEA, citations=[CITATION])]})
+        self.assertEqual(result["status"], "failed")
+        self.assertIn("citation", result["reason"])
+        self.assertFalse(result["dossiers"])
+
     def test_refine_after_empty_result_and_link_actual_hit(self):
         self.get.side_effect = [response(), response(HIT)]
         result = self.study(

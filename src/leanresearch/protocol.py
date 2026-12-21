@@ -353,16 +353,31 @@ def _resolve_citation(item, searches):
     _require(target is None or target == item["id"], "Search was for another hypothesis")
     result = attempt["result"]
     _require(1 <= rank <= len(result["hits"]), "Missing Lean Finder hit")
+    return _lead(item["id"], cite, result)
+
+
+def _lead(name, cite, result):
     return dict(
-        proposal=item["id"],
-        step=step,
+        proposal=name,
+        step=cite["step"],
         source_query=result["query"],
         version=result["version"],
-        hit=result["hits"][rank - 1],
+        hit=result["hits"][cite["rank"] - 1],
         assumptions=cite["assumptions"],
         impact=cite["impact"],
         reason=cite["reason"],
     )
+
+
+def proposal_leads(state, proposal, entries):
+    """Rebuild the selected leads from their sources, never from free-form notes."""
+    leads = []
+    for cite in hypotheses.citations(state, proposal):
+        lead = _lead(proposal["id"], cite, entries[cite["step"]]["data"]["result"])
+        if "citation" not in proposal and cite["hypothesis"] != proposal["id"]:
+            lead["cited_as"] = cite["hypothesis"]
+        leads.append(lead)
+    return leads
 
 
 def _requests(state, searches):
@@ -379,11 +394,9 @@ def _requests(state, searches):
         _require(request["observation"] in state["facts"], "Search needs a known observation")
         if "hypothesis" in request:
             _fields(request, "hypothesis")
-            item = state["hypotheses"].get(request["hypothesis"])
+            item = hypotheses.search_target(state, request["hypothesis"])
             _require(
-                item
-                and item["status"] in ("available", "parked")
-                and item["observation"] == request["observation"],
+                item and item["observation"] == request["observation"],
                 "Search needs a matching untested hypothesis",
             )
         if request not in unique:
@@ -394,12 +407,6 @@ def _requests(state, searches):
 def _discover(state, view, response, step):
     if "brief" in state:
         _require("hypotheses" in response or "search" in response, "Supply hypotheses or a search")
-        if "search" not in response:
-            if framing.needs_impact(state):
-                _fields(response, "search_impact")
-                state["impact_step"] = step
-                state["search_impact"] = response["search_impact"]
-            state.pop("initial_discovery", None)
     if "hypotheses" in response or "citations" in response or "search" in response:
         _require("proposals" not in response, "Keep discovery separate from direct proposals")
         leads = response.get("leads", [])
@@ -413,7 +420,8 @@ def _discover(state, view, response, step):
             _require(isinstance(cite, dict), "Expected a hypothesis citation")
             _fields(cite, "hypothesis")
             name = cite["hypothesis"]
-            item = hypotheses.citation_target(state, view, name)
+            item = hypotheses.search_target(state, name, attach=True)
+            _require(item, "Cite an untested hypothesis")
             source = state["hypotheses"][name]
             lead = _resolve_citation(dict(source, citation=cite), view["searches"])
             if item["id"] != name:
@@ -424,6 +432,9 @@ def _discover(state, view, response, step):
         if "search" in response:
             state.update(phase="search", searches=_requests(state, response["search"]))
         else:
+            if "brief" in state:
+                framing.record_impact(state, response, step)
+                state.pop("initial_discovery", None)
             state.pop("feedback", None)
             state["phase"] = "prioritize"
         return
@@ -438,6 +449,7 @@ def _discover(state, view, response, step):
     citations = []
     for item in proposals:
         _require(isinstance(item, dict), "Invalid proposal")
+        _require("citations" not in item, "Use a single citation on a direct proposal")
         _fields(item, "id", "idea", "observation", "prediction", "falsifier")
         name = item["id"]
         _require(

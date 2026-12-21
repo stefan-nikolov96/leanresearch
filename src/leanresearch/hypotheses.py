@@ -68,21 +68,33 @@ def add(state, rows, step):
         state["opportunities"][key].update(status="promoted", hypotheses=names)
 
 
-def citation_target(state, view, name):
-    """Merge a guided citation only when its hidden counterpart is identical."""
+def search_target(state, name, *, attach=False):
+    """Resolve guided searches and citations through the same visibility boundary."""
     pool = state["hypotheses"]
     item = pool.get(name)
     blind_step = state.get("independent_step")
-    if item and blind_step is not None and "hypotheses" not in view:
-        require(item["step"] > blind_step, "Cite an untested hypothesis")
+    if item and state.get("initial_discovery") and blind_step is not None:
+        if item["step"] <= blind_step:
+            return None
         if item["status"] == "duplicate":
             original = pool[item["duplicate_of"]]
-            if original["step"] == blind_step and all(
-                item[k] == original[k] for k in ("observation", "mechanism", "prediction")
-            ):
+            # Search the researcher's own wording. Transfer evidence to another
+            # proposal only on exact agreement, since case can change the claim.
+            if original["step"] == blind_step:
+                if attach and any(
+                    item[k] != original[k] for k in ("observation", "mechanism", "prediction")
+                ):
+                    return None
                 item = original
-    require(item and item["status"] in ("available", "parked"), "Cite an untested hypothesis")
-    return item
+    if item and item["status"] in ("available", "parked"):
+        return item
+
+
+def citations(state, proposal):
+    """Only direct citations and citations attached to a pool entry were validated."""
+    if "citation" in proposal:
+        return [proposal["citation"]]
+    return state["hypotheses"].get(proposal["id"], {}).get("citations", [])
 
 
 def withdraw(state, fact):

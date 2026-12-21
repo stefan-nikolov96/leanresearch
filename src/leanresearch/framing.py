@@ -123,6 +123,10 @@ def _objective(response):
     )
 
 
+def committed(state):
+    return bool(state["dossiers"] or state.get("branch_facts") or state.get("explored"))
+
+
 def resolve(state, response, step):
     brief = response["brief"]
     _sources(state, brief)
@@ -132,7 +136,7 @@ def resolve(state, response, step):
             required_tools(objective).issubset(state["spec"]["tools"]),
             "Register the tools required by this evaluation before starting",
         )
-    if state["dossiers"] or state.get("branch_facts") or state.get("explored"):
+    if committed(state):
         require(
             _evidence_json(objective) == _evidence_json(state["objective"]),
             "Start a new study to change a committed objective or evaluation",
@@ -207,6 +211,25 @@ def structure(state, response):
 
 def needs_impact(state):
     return state["search_steps"] and state["search_steps"][-1] > state.get("impact_step", 0)
+
+
+def record_impact(state, response, step):
+    """A cited reason already explains that lookup. Still account for misses."""
+    if not needs_impact(state):
+        return
+    if "search_impact" in response:
+        fields(response, "search_impact")
+        state["search_impact"] = response["search_impact"]
+    else:
+        cited = {
+            cite["step"]
+            for item in state["hypotheses"].values()
+            for cite in item["citations"]
+        }
+        pending = {i for i in state["search_steps"] if i > state.get("impact_step", 0)}
+        require(pending <= cited, "Explain uncited searches in search_impact")
+        state.pop("search_impact", None)
+    state["impact_step"] = step
 
 
 def check_record(state, entries):
