@@ -3,6 +3,7 @@ import argparse
 from dataclasses import asdict
 import json
 from pathlib import Path
+import sqlite3
 
 from .discovery import DEFAULT_CACHE, DEFAULT_LIMIT, VERSION, DiscoveryError, match, search
 from .journal import Journal
@@ -26,6 +27,8 @@ def _project_commands(commands):
     problem.add_argument("id")
     for field in ("objective", "constraints", "acceptance"):
         problem.add_argument("--" + field, required=True)
+    for field in ("metric", "baseline"):
+        problem.add_argument("--" + field, default=argparse.SUPPRESS)
     study = actions.add_parser("investigate", help="start or link an investigation")
     study.add_argument("project")
     study.add_argument("id")
@@ -33,16 +36,6 @@ def _project_commands(commands):
     study.add_argument("--problem", dest="problem_id", help="problem ID in this project")
     study.add_argument("--dataset", action="append", default=[], help="dataset ID, repeatable")
     study.add_argument("--link", type=Path, help="existing work directory to register in place")
-    for name, description in (
-        ("propose", "register a solution proposal from a JSON document"),
-        ("handoff", "export one checked proposal for supervised implementation"),
-    ):
-        action = actions.add_parser(name, help=description)
-        action.add_argument("project")
-        action.add_argument("investigation")
-        action.add_argument("id")
-        if name == "propose":
-            action.add_argument("file", type=Path)
     show = actions.add_parser("show", help="inspect a project or one investigation")
     show.add_argument("project")
     show.add_argument("investigation", nargs="?")
@@ -51,18 +44,14 @@ def _project_commands(commands):
 
 
 def _project(root, command, project=None, **args):
-    from .projects import Project, catalog, _read
+    from .projects import Project, catalog
 
     if command in ("list", "check"):
         return catalog(root, project, check=command == "check")
     target = Project(root, project)
     if command == "show":
         return target.describe(args["investigation"])
-    if command == "handoff":
-        return target.handoff(args["investigation"], args["id"])
-    if command == "propose":
-        path = target.propose(args["investigation"], args["id"], _read(args["file"]))
-    elif command == "problem":
+    if command == "problem":
         path = target.problem(args.pop("id"), **args)
     elif command == "init":
         path = target.create(args["title"])
@@ -116,9 +105,13 @@ def main():
             )
             cmd.set_defaults(online=True)
             cmd.add_argument("--refresh", action="store_true", help="replace a cached response")
-    show = commands.add_parser("evidence", help="export the ordered events for one run")
-    show.add_argument("database", type=Path)
-    show.add_argument("run")
+    for name, description in (
+        ("evidence", "export the ordered events for one run"),
+        ("solution", "export the confirmed solution from a reviewed run"),
+    ):
+        show = commands.add_parser(name, help=description)
+        show.add_argument("database", type=Path)
+        show.add_argument("run")
     args = vars(parser.parse_args())
     action = args.pop("action")
     try:
@@ -128,11 +121,17 @@ def main():
             result = [asdict(m) for m in match(**args)]
         elif action == "project":
             result = _project(**args)
+        elif action == "solution":
+            from .checkpoints import solution
+
+            result = solution(args["database"], args["run"])
+            if result is None:
+                parser.error("No confirmed solution for this run")
         else:
             if not args["database"].is_file():
                 parser.error("Evidence database does not exist")
             result = Journal(args["database"]).entries(args["run"])
-    except (DiscoveryError, ValueError, OSError) as exc:
+    except (DiscoveryError, ImportError, ValueError, OSError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, ensure_ascii=False))
 

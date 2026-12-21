@@ -80,6 +80,7 @@ class RecoveryTests(unittest.TestCase):
                 self.confirm.return_value = {"accept": "no"}
                 first = self.investigate(run)
                 self.assertEqual(first["status"], "retained")
+                self.assertIsNone(first["solution"])
                 self.assertIn("error", first["confirmation"])
                 self.confirm.side_effect = None
                 self.confirm.return_value = {"accept": True}

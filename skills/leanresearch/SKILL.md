@@ -11,9 +11,9 @@ Use available tools within the task's permissions and output format. A screen ca
 
 ## Organize lasting work
 
-When hosting a study, follow the [project guide](../../docs/projects.md). Define the problem, constraints and acceptance rule. Register input snapshots and the investigation, keep participant runs separate, then link saved experiments, artifacts and findings. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
+For [workflow B](../../docs/reviewed.md#connect-an-agent), supply the problem once. Include the objective, constraints, acceptance rule, metric and baseline. Specify the implementation through the tested design and its inputs. Keep private evaluation details out of the design. Use `result["solution"]` for supervised implementation or recover it with `leanresearch solution DATABASE RUN`. If it is absent, report the findings and outstanding checks. Never promote a nomination yourself.
 
-If the evidence supports a solution proposal, explain the representation, assumptions, checks and limits. Cite the evidence and give the developer implementation guidance and acceptance tests. Link a proof of concept when useful. Check the project and use `project handoff` for supervised development. Leave inconclusive or negative results as findings.
+Use the [project catalog](../../docs/projects.md) to group lasting work and preserve dataset references. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
 
 ## Reconnaissance
 

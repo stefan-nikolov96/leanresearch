@@ -3,6 +3,7 @@
 from importlib.util import find_spec
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
-from tests.reviewed_cases import OBJECTIVE, approve, audit, measure, policy
+from leanresearch.checkpoints import solution
+from tests.reviewed_cases import OBJECTIVE, PROBLEM, approve, audit, measure, policy
 
 
 @unittest.skipUnless(
@@ -129,6 +131,59 @@ class StudyTests(unittest.TestCase):
             first.submit(request["id"], reply)
         self.assertEqual(first.pending(), current)
         self.experiment.assert_not_called()
+
+    def test_problem_and_objective_can_reopen_the_same_run_without_repeating_work(self):
+        from leanresearch.reviewed import Study
+
+        def reopen(problem):
+            return Study(
+                self.db,
+                "trial",
+                problem=problem,
+                tools=dict(experiment=self.experiment, measure=self.measure),
+                policy=policy,
+                screen=approve,
+                audit=audit,
+                confirm=self.confirm,
+                search_online=False,
+            )
+
+        paused = self.study(policy=policy, screen=approve, audit=audit, pause=True).start()
+        self.assertIsNone(paused["solution"])
+        self.assertIsNone(solution(self.db, "trial"))
+        with self.assertRaisesRegex(ValueError, "incompatible"):
+            reopen(dict(PROBLEM, acceptance="Relax the rule")).resume()
+        result = reopen(PROBLEM).resume()
+        self.assertEqual(result["solution"]["problem"], PROBLEM)
+        self.assertEqual(result["solution"], solution(self.db, "trial"))
+        self.experiment.assert_called_once()
+        self.confirm.assert_called_once()
+
+    def test_reopened_checkpoint_needs_matching_evidence_to_export(self):
+        confirmed = self.study(policy=policy, screen=approve, audit=audit).start()
+        self.assertTrue(confirmed["solution"])
+        with sqlite3.connect(self.db) as db:
+            for kind, field, changed in [
+                ("audit", "proposal", "other"),
+                ("selection", "nomination", "other"),
+                ("confirmation", "accept", "yes"),
+                ("experiment", "inputs", {"lag": 99}),
+                ("measure", "result", {"value": 0}),
+            ]:
+                rowid, data = db.execute(
+                    "SELECT id,data FROM evidence WHERE run=? AND kind=? ORDER BY id DESC LIMIT 1",
+                    ("trial", kind),
+                ).fetchone()
+                with self.subTest(kind=kind):
+                    db.execute(
+                        "UPDATE evidence SET data=? WHERE id=?",
+                        (json.dumps({**json.loads(data), field: changed}), rowid),
+                    )
+                    db.commit()
+                    with self.assertRaises(ValueError):
+                        solution(self.db, "trial")
+                    db.execute("UPDATE evidence SET data=? WHERE id=?", (data, rowid))
+                    db.commit()
 
     def test_external_corrections_keep_the_step_and_replace_the_id(self):
         study = self.study(screen=approve, audit_rate=0)

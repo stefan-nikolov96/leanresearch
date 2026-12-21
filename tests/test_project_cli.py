@@ -10,6 +10,25 @@ from leanresearch.__main__ import main
 
 
 class ProjectCLI(unittest.TestCase):
+    def test_solution_failure_has_no_export(self):
+        command = ["leanresearch", "solution", "study.db", "practice"]
+        for outcome, message in [
+            (None, "No confirmed solution"),
+            (ImportError("Install LangGraph"), "Install LangGraph"),
+        ]:
+            with (
+                self.subTest(message=message),
+                patch("sys.argv", command),
+                patch("leanresearch.checkpoints.solution", side_effect=[outcome]),
+                redirect_stdout(io.StringIO()) as out,
+                redirect_stderr(io.StringIO()) as err,
+            ):
+                with self.assertRaises(SystemExit) as exc:
+                    main()
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn(message, err.getvalue())
+                self.assertFalse(out.getvalue())
+
     def test_register_and_check_an_existing_investigation(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "projects"
@@ -37,6 +56,10 @@ class ProjectCLI(unittest.TestCase):
                 "Use past data only",
                 "--acceptance",
                 "Lower forecast error",
+                "--metric",
+                "MAE",
+                "--baseline",
+                "persistence",
             )
             invoke(
                 "investigate",
@@ -54,32 +77,10 @@ class ProjectCLI(unittest.TestCase):
             self.assertIn("flow", invoke("list"))
             details = invoke("show", "flow", "trend")
             self.assertEqual(details["investigations"]["trend"]["datasets"], ["daily"])
-            self.assertIn("flow", invoke("check", "flow"))
-            record = root / "flow/investigations/trend/investigation.json"
-            row = json.loads(record.read_text())
-            row["artifacts"]["analysis"] = "bound.txt"
-            (work / "bound.txt").write_text("The correction vanishes on a constant series.")
-            record.write_text(json.dumps(row))
-            brief = Path(tmp) / "brief.json"
-            brief.write_text(
-                json.dumps(
-                    dict(
-                        approach="Test a trend correction.",
-                        representation="Add half the most recent change.",
-                        assumptions="Even spacing.",
-                        validation="Recovers persistence for constant series.",
-                        limitations="No accuracy estimate yet.",
-                        implementation="Compute the change from the last two observations.",
-                        acceptance_tests="Test against persistence on matched origins.",
-                        evidence=["analysis"],
-                    )
-                )
-            )
-            invoke("propose", "flow", "trend", "linear", str(brief))
-            packet = invoke("handoff", "flow", "trend", "linear")
-            self.assertEqual(packet["problem_id"], "forecast")
-            self.assertEqual(packet["solution"], json.loads(brief.read_text()))
-            self.assertEqual(packet["basis"], "host")
+            self.assertEqual(details["investigations"]["trend"]["problem"], "forecast")
+            self.assertEqual(details["problems"]["forecast"]["metric"], "MAE")
+            self.assertEqual(details["problems"]["forecast"]["baseline"], "persistence")
+            self.assertEqual(invoke("check", "flow")["flow"]["problems"], ["forecast"])
             sample.write_text("value\n9\n")
             with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exc:
                 invoke("check")

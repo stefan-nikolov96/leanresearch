@@ -80,6 +80,41 @@ class ProjectTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "trial.py"):
             catalog(self.root, check=True)
 
+    def test_problem_is_optional_and_reusable_across_investigations(self):
+        question = dict(
+            objective="Forecast changes", constraints="Past only", acceptance="Lower MAE"
+        )
+        self.project.investigate("legacy", "Historical comparison")
+        self.assertEqual(self.project.describe()["problems"], {})
+        self.project.problem("goal", **question)
+        problem = dict(question, metric="MAE", baseline="persistence")
+        self.project.problem("forecast", **problem)
+        with self.assertRaises(FileExistsError):
+            self.project.problem("forecast", **question)
+        for name in ("river", "lake"):
+            self.project.investigate(name, "What changes?", problem="forecast")
+        data = self.project.describe(check=True)
+        self.assertEqual(data["problems"], {"goal": question, "forecast": problem})
+        self.assertNotIn("problem", data["investigations"]["legacy"])
+        for name in ("river", "lake"):
+            self.assertEqual(data["investigations"][name]["problem"], "forecast")
+
+    def test_invalid_problem_data_and_missing_links_are_rejected(self):
+        goal = dict(objective="Forecast", constraints="Past only", acceptance="Lower MAE")
+        for invalid in [dict(metric="MAE"), dict(baseline="repeat"), dict(acceptance="")]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.project.problem("bad", **(goal | invalid))
+        with self.assertRaises(ValueError):
+            self.project.problem("../parent", **goal)
+        with self.assertRaisesRegex(ValueError, "Unknown problem"):
+            self.project.investigate("a", "Ready?", problem="missing")
+        folder = self.project.investigate("a", "Ready?")
+        manifest = folder / "investigation.json"
+        row = json.loads(manifest.read_text())
+        manifest.write_text(json.dumps(dict(row, problem="missing")))
+        with self.assertRaisesRegex(ValueError, "Unknown problem"):
+            catalog(self.root)
+
     def test_bad_links_and_unknown_evidence(self):
         (self.work / "record").touch()
         Journal(self.work / "a.db").record("a", "research", "init", {})

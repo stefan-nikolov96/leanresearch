@@ -6,6 +6,7 @@ import sqlite3
 
 from . import context, findings, graph, journal, protocol
 from .dossier import _text, require
+from .solution import proposal
 
 _DECISIONS = {"discover", "prioritize", "formalize", "design", "argue", "screen", "audit"}
 
@@ -15,16 +16,8 @@ def _inactive(*args):
 
 
 @contextmanager
-def _open(database, spec, *, writing=False):
+def _open(database, spec=None, *, run_id=None, writing=False):
     require(Path(database).is_file(), "Missing saved investigation")
-    builder, saver = graph.build(spec, [], _inactive, _inactive, protocol.PHASES, None)
-
-    class SnapshotSaver(saver):
-        # The default saver commits on each cursor close, even inside BEGIN.
-        # Let the outer connection commit the seed and evidence together.
-        def cursor(self, transaction=True):
-            return super().cursor(transaction=False)
-
     mode = "rw" if writing else "ro"
     uri = f"{Path(database).resolve().as_uri()}?mode={mode}"
     with closing(sqlite3.connect(uri, uri=True, check_same_thread=False)) as db:
@@ -35,6 +28,19 @@ def _open(database, spec, *, writing=False):
             ).fetchone(),
             "Missing saved investigation",
         )
+        if spec is None:
+            header = journal.read_entries(db, run_id, 1)
+            require(header and header[0]["kind"] == "research", "Missing saved investigation")
+            spec = header[0]["data"]
+            require(isinstance(spec, dict) and "tools" in spec, "Missing study settings")
+        builder, saver = graph.build(spec, [], _inactive, _inactive, protocol.PHASES, None)
+
+        class SnapshotSaver(saver):
+            # The default saver commits on each cursor close, even inside BEGIN.
+            # Let the outer connection commit the seed and evidence together.
+            def cursor(self, transaction=True):
+                return super().cursor(transaction=False)
+
         store = SnapshotSaver(db)
         store.setup()
         with db:
@@ -77,6 +83,16 @@ def _point(snapshot):
         status=state["status"],
         forkable=node in _DECISIONS and node == state["phase"] and "review_attempts" not in state,
     )
+
+
+def solution(database, run_id):
+    """Read the latest confirmed proposal without callbacks or journal writes."""
+    with _open(database, run_id=run_id) as (app, db):
+        saved = app.get_state(_config(run_id))
+        require(saved.values, "Missing saved investigation")
+        if saved.next or saved.tasks or saved.values["status"] != "recommended":
+            return None
+        return proposal(run_id, saved.values, journal.read_entries(db, run_id))
 
 
 def history(database, run_id, spec):

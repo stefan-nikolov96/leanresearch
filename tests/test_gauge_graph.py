@@ -3,6 +3,8 @@ from fractions import Fraction
 from importlib.util import find_spec
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -13,6 +15,7 @@ from benchmarks.gauge.oracle import bound10, leaderboard, mae, read_traces
 from benchmarks.gauge.prepare import stage
 from benchmarks.gauge.score import reviewed_choice
 from leanresearch.journal import Journal
+from leanresearch.solution import proposal
 from leanresearch.verification import Check, replay
 from tests.test_gauge_staging import invoke
 
@@ -35,6 +38,7 @@ class ReviewedGaugeTests(unittest.TestCase):
             ):
                 paused = gauge.run(db, "practice", pause=True)
                 self.assertEqual(paused["status"], "paused")
+                self.assertIsNone(paused["solution"])
                 confirm.assert_not_called()
                 concerns = [view for (phase, view), _ in policy.call_args_list if phase == "argue"]
                 self.assertEqual([v["stage"] for v in concerns], ["hypothesis"])
@@ -77,6 +81,39 @@ class ReviewedGaugeTests(unittest.TestCase):
                     choices[-1]["diagnostic_impacts"], {str(comment["id"]): comment["impact"]}
                 )
                 final = gauge.run(db, "practice", resume=True)
+                solution = final["solution"]
+                self.assertEqual(solution["candidate"], "two")
+                self.assertEqual(solution["problem"], gauge.PROBLEM)
+                self.assertEqual(solution["approach"], dossier["proposal"]["idea"])
+                self.assertEqual(
+                    solution["representation"]["claim"], dossier["formalization"]["claim"]
+                )
+                self.assertEqual(solution["verification"]["status"], "proved")
+                self.assertEqual(solution["implementation"]["inputs"], {"p": 2, "q": 2})
+                self.assertEqual(solution["validation"]["value"], dossier["measurement"]["value"])
+                self.assertTrue(solution["validation"]["criteria"][0]["passed"])
+                self.assertIn("g01, g04", solution["limitations"]["counterevidence"])
+                self.assertEqual(
+                    solution["limitations"]["qualifications"][0]["reason"],
+                    comment["answer"]["reason"],
+                )
+                source = solution["source"]
+                self.assertEqual(source["run_id"], "practice")
+                for kind in ("experiment", "measure", "verification", "audit"):
+                    self.assertEqual(log[source[kind + "_step"]]["kind"], kind)
+                    self.assertEqual(log[source[kind + "_step"]]["data"]["proposal"], "two")
+                self.assertEqual(final["callbacks"], 29)
+                before = Journal(db).entries("practice")
+                exported = subprocess.check_output(
+                    [sys.executable, "-m", "leanresearch", "solution", str(db), "practice"]
+                )
+                self.assertEqual(json.loads(exported), solution)
+                self.assertEqual(before, Journal(db).entries("practice"))
+                for field, value in [("inputs", {"p": 9, "q": 9}), ("error", "failed")]:
+                    tampered = deepcopy(before)
+                    tampered[source["verification_step"]]["data"][field] = value
+                    with self.assertRaisesRegex(ValueError, "verification"):
+                        proposal("practice", final, tampered)
                 confirm.assert_called_once()
                 self.assertEqual(compare.call_count, 3)
                 self.assertEqual(
@@ -114,56 +151,6 @@ class ReviewedGaugeTests(unittest.TestCase):
         rows = read_traces("holdout")
         self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
         self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
-
-    def test_handoff_waits_for_the_frozen_gauge_confirmation(self):
-        from examples import gauge_reviewed as gauge
-        from leanresearch.projects import Project
-
-        with tempfile.TemporaryDirectory() as root:
-            project = Project(Path(root), "gauges")
-            project.create("Gauges")
-            project.problem(
-                "errors",
-                objective="Lower MAE",
-                constraints="Bound sensitivity",
-                acceptance="Improve pooled MAE with sensitivity at most 1.4",
-            )
-            work = Path(root) / "study"
-            work.mkdir()
-            journal = work / "study.db"
-            paused = gauge.run(journal, "practice", pause=True)
-            (work / "measurement.json").write_text(json.dumps(paused["completed"]["two"]))
-            project.investigate(
-                "pooled",
-                "Will equal weights help?",
-                problem="errors",
-                work=work,
-                runs={"B": dict(record="study.db", journal="study.db", run_id="practice")},
-                artifacts={"measurement": "measurement.json"},
-            )
-            project.propose(
-                "pooled",
-                "equal",
-                dict(
-                    run="B",
-                    candidate="two",
-                    approach="Use the two-step change.",
-                    representation="x(t) + (x(t) - x(t-2)) / 5",
-                    assumptions="Unit error bounds",
-                    validation="Development MAE beats persistence.",
-                    evidence=["measurement"],
-                    limitations="Two gauges regress.",
-                    implementation="Use the latest three observations.",
-                    acceptance_tests="Replay matched origins and verify the sensitivity bound.",
-                ),
-            )
-            with self.assertRaisesRegex(ValueError, "confirmation"):
-                project.handoff("pooled", "equal")
-            final = gauge.run(journal, "practice", resume=True)
-            self.assertEqual(final["status"], "recommended")
-            before = Journal(journal).entries("practice")
-            self.assertEqual(project.handoff("pooled", "equal")["basis"], "confirmed")
-            self.assertEqual(Journal(journal).entries("practice"), before)
 
     def test_weaker_nomination_is_challenged_before_freezing(self):
         from examples import gauge_reviewed as gauge

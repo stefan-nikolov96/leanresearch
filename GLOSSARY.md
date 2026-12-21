@@ -8,7 +8,7 @@ An ongoing body of research that groups related **problems**, **investigations**
 
 ## Problem
 
-The outcome a researcher wants, the constraints a solution must respect and the rule for accepting it. Several **investigations** can study different aspects of the same problem.
+The outcome a researcher wants, the constraints a solution must respect and the rule for accepting it. A measurable problem also names the metric and baseline. Several **investigations** can study the same problem.
 
 ## Dataset snapshot
 
@@ -20,7 +20,7 @@ One question under stated evaluation conditions. An investigation can compare mu
 
 ## Solution proposal
 
-An evidence-backed approach to a **problem**, prepared by the host from one **investigation**. It explains the representation, assumptions, validation and limits. It gives a developer implementation guidance and acceptance tests. It can link to a small proof of concept.
+The approach a reviewed **run** recommends for supervised implementation after independent confirmation. It connects the **problem** to a representation, the conditions under which it was tested, the supporting **experiment** and the limits of the claim.
 
 ## Run
 
