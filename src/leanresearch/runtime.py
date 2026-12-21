@@ -67,6 +67,8 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
     def call(phase, view):
         if phase in ("screen", "audit"):
             return actors[phase](view["stage"], view)
+        if phase == "independent":
+            return actors[phase](phase, view)
         if phase == "verification":
             return tools[phase](**view["formalization"]["verification"])
         if phase == "experiment":
@@ -100,7 +102,7 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
 
     def advance(phase, snapshot):
         if not entries:
-            append("research", spec["objective"]["question"], spec)
+            append("research", spec.get("prompt") or spec["objective"]["question"], spec)
         state = deepcopy(snapshot)
         if phase != "search":
             return advance_one(phase, state, snapshot)
@@ -151,8 +153,12 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             request["inputs"] = view["formalization"]["verification"]
         elif phase == "audit":
             request.update(triggers=state["triggers"], screen_step=state.get("blind_step"))
-        role = phase if phase in ("screen", "audit") else "policy"
-        external = phase != "search" and phase not in tools and actors[role] is None
+        role = phase if phase in ("screen", "audit", "independent") else "policy"
+        if phase == "clarify":
+            role = "user"
+        external = role == "user" or (
+            phase != "search" and phase not in tools and actors[role] is None
+        )
         # The checkpoint already fixes the phase and its inputs. Recover a committed
         # response if the process stopped between the journal write and the next node.
         saved = len(entries) > step

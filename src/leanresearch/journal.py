@@ -69,7 +69,12 @@ def copy_prefix(db, source, target, spec, callbacks):
         raise ValueError("Run ID already exists")
     db.execute(
         "INSERT INTO evidence(run,kind,label,data) VALUES(?,?,?,?)",
-        (target, "research", spec["objective"]["question"], _evidence_json(spec)),
+        (
+            target,
+            "research",
+            spec.get("prompt") or spec["objective"]["question"],
+            _evidence_json(spec),
+        ),
     )
     copied = db.execute(
         """INSERT INTO evidence(created,run,kind,label,data)

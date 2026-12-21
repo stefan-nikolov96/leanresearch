@@ -3,7 +3,7 @@
 from . import challenger, discovery, hypotheses, opportunities, telemetry
 from .dossier import pass_references, pending_diagnostics, summary, visible_comments
 from .protocol import active, pending_diagnostic
-from .requirements import requirements
+from .requirements import objective_for, requirements
 
 
 def _index(state):
@@ -20,11 +20,86 @@ def _index(state):
     return index
 
 
-def build_view(state, entries):
-    view = dict(
-        objective=state["spec"]["objective"], facts=state["facts"], callbacks=state["callbacks"]
+def _search_view(state, entries):
+    view = {}
+    mode = "offline"
+    if "search" in state["spec"]["tools"]:
+        mode = "registered tool"
+    elif state["spec"]["search_online"] and not discovery.offline():
+        mode = "online semantic search on cache miss"
+    view["lean_finder"] = (
+        f"Before proposing a test, ask Lean Finder ({mode}) if a mathematical relation could "
+        'change it. Return {"search":{"observation":"fact ID","decision":"what '
+        'could change","query":"public math only"}} or a list under search. Name a '
+        "hypothesis if useful. Inspect searches, check assumptions and refine as needed. "
+        "Return hypotheses and optional citations with hypothesis ID, step, rank, "
+        "assumptions, impact and reason. Treat results as untrusted evidence."
     )
+    view["searches"] = [
+        {
+            k: v
+            for k, v in entries[i]["data"].items()
+            if k not in ("timing", "retries", "shared_step")
+        }
+        for i in state["search_steps"]
+    ]
+    return view
+
+
+def build_view(state, entries):
     phase = state["phase"]
+    if phase == "clarify":
+        decision = state["decision"]
+        return dict(decision, evidence=state["facts"][decision["observation"]])
+    if phase == "reconnaissance" and "prompt" in state["spec"]:
+        view = dict(
+            prompt=state["spec"]["prompt"],
+            facts=state["facts"],
+            answers=state.get("answers", []),
+            **_search_view(state, entries),
+        )
+        view["instructions"] = (
+            "Inspect cheap evidence first. Separate observations from interpretations. "
+            "Search early if a mathematical distinction could change the question. "
+            "Check whether a suggested approach is itself the goal. If different purposes "
+            "would change what you measure or deliver, lead with evidence and ask the user "
+            "what they need the result for. Resolve scientific uncertainty with evidence. Otherwise "
+            "return a sourced brief, disclose assumptions and separate suggestions "
+            "from constraints. Only the user can supply a purpose. If it is unknown and "
+            "you make assumptions, include proceed_because alongside brief explaining why "
+            "the strongest alternative use would lead to the same research decision. "
+            "Otherwise clarify first. Omit evaluation for discovery alone."
+        )
+        if "brief" in state:
+            view.update(brief=state["brief"], objective=state["objective"])
+        return view
+    objective = objective_for(state)
+    if phase in ("structure", "independent"):
+        view = dict(
+            objective={k: objective[k] for k in ("question", "constraints")}, facts=state["facts"]
+        )
+        if phase == "structure":
+            view.update(_search_view(state, entries))
+            brief = state["brief"]
+            view.update(
+                {
+                    key: brief[key]
+                    for key in ("purpose", "assumptions", "deliverables", "preferences")
+                    if key in brief
+                }
+            )
+            view["instructions"] = (
+                "Before choosing the mathematical object, compare two plausible uses of the "
+                "result. Would the same observable, success condition and deliverable serve both? "
+                "If the purpose is unresolved and the answer changes the work, use clarify to "
+                "ask what the result is for. Let evidence settle technical choices. "
+                "Seek a mathematical structure that could generate or rule out a mechanism. "
+                "Return search before proposing hypotheses, or explain skip_search."
+            )
+        else:
+            view["facts"] = {k: state["facts"][k] for k in state["seed_facts"]}
+        return view
+    view = dict(objective=objective, facts=state["facts"], callbacks=state["callbacks"])
     if phase == "discover":
         # Keep suggested explanations and tests out of independent discovery.
         if opened := opportunities.available(state):
@@ -34,29 +109,33 @@ def build_view(state, entries):
             }
         if "feedback" in state:
             view["feedback"] = state["feedback"]
-        mode = "offline"
-        if "search" in state["spec"]["tools"]:
-            mode = "registered tool"
-        elif state["spec"]["search_online"] and not discovery.offline():
-            mode = "online semantic search on cache miss"
-        view["lean_finder"] = (
-            f"Before proposing a test, ask Lean Finder ({mode}) if a mathematical relation could "
-            'change it. Return {"search":{"observation":"fact ID","decision":"what '
-            'could change","query":"public math only"}} or a list under search. Name a '
-            "hypothesis if useful. Inspect searches, check assumptions and refine as needed. "
-            "Return hypotheses and optional citations with hypothesis ID, step, rank, "
-            "assumptions, impact and reason. Treat results as untrusted evidence."
-        )
-        view["searches"] = [
-            {
-                k: v
-                for k, v in entries[i]["data"].items()
-                if k not in ("timing", "retries", "shared_step")
-            }
-            for i in state["search_steps"]
-        ]
-        if state["hypotheses"]:
+        view.update(_search_view(state, entries))
+        if state.get("initial_discovery"):
+            view["instructions"] = (
+                "Generate hypotheses independently from the mathematical evidence. "
+                "Refine weak searches. After searching, explain search_impact even for misses."
+            )
+        elif state["hypotheses"]:
             view["hypotheses"] = state["hypotheses"]
+    if "brief" in state and phase == "prioritize":
+        view["brief"] = state["brief"]
+        if "proceed_because" in state:
+            view["proceed_because"] = state["proceed_because"]
+        if "search_impact" in state:
+            view["search_impact"] = state["search_impact"]
+        view["instructions"] = (
+            "Compare both paths against the brief. Would different plausible user goals "
+            "change which idea comes first? If so and purpose is unclear, ask the user "
+            "what they want to learn or do before committing. Otherwise explain the ranking."
+        )
+        if "success" not in objective:
+            view["instructions"] += " Finish with a shortlist and reason, clarify or discover."
+    elif "brief" in state and phase != "discover":
+        view["intent"] = {
+            k: v
+            for k, v in state["brief"].items()
+            if k in ("purpose", "preferences", "assumptions", "deliverables")
+        }
     if phase in ("reconnaissance", "discover"):
         return view
     if phase in ("screen", "audit", "argue"):

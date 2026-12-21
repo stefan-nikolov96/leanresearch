@@ -11,7 +11,7 @@ from typing import Callable, Iterable, Literal, Mapping
 from . import checkpoints, runtime
 from .dossier import _text, require as _require
 from .journal import _evidence_json
-from .requirements import study_objective
+from .requirements import required_tools, study_objective
 
 
 _INHERIT = object()
@@ -21,6 +21,8 @@ def run_reviewed(
     database: str | Path,
     run_id: str,
     *,
+    prompt: str | None = None,
+    independent: Callable[[str, dict], dict] | None = None,
     problem: dict | None = None,
     objective: dict | None = None,
     policy: Callable[[str, dict], dict],
@@ -39,7 +41,8 @@ def run_reviewed(
 ) -> dict:
     """Run a reviewed study until the policy finishes or a callback fails.
 
-    Supply a problem or an existing workflow objective. Only a confirmed
+    Supply a raw prompt, a problem or an existing workflow objective. A prompt
+    may pause for a user answer. Dispatch independent ideas to a fresh actor. Only a confirmed
     recommendation yields a solution in the host result.
 
     The policy handles reconnaissance, discovery, prioritization, formalization, design
@@ -63,6 +66,8 @@ def run_reviewed(
     study = Study(
         database,
         run_id,
+        prompt=prompt,
+        independent=independent,
         problem=problem,
         objective=objective,
         policy=policy,
@@ -89,6 +94,8 @@ class Study:
         database: str | Path,
         run_id: str,
         *,
+        prompt: str | None = None,
+        independent: Callable | None = None,
         problem: dict | None = None,
         objective: dict | None = None,
         tools: Mapping[str, Callable],
@@ -107,7 +114,18 @@ class Study:
         _require(
             _text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path"
         )
-        objective = study_objective(problem, objective)
+        if prompt is None:
+            _require(independent is None, "Independent discovery requires a prompt")
+            objective = study_objective(problem, objective)
+        else:
+            _require(
+                _text(prompt) and problem is None and objective is None,
+                "Supply a nonempty prompt alone",
+            )
+            _require(
+                independent is None or independent not in (policy, screen, audit),
+                "Supply a separate independent discovery callback",
+            )
         _require(type(interactive) is bool, "Expected a boolean interactive")
         _require(type(search_online) is bool, "Expected a boolean search_online")
         _require(
@@ -115,18 +133,14 @@ class Study:
             "Expected a positive integer search_attempts",
         )
         tools = dict(tools)
-        required = (
-            {"experiment", "measure"}
-            if objective.get("evidence", "empirical") == "empirical"
-            else {"verification"}
-        )
+        required = required_tools(objective) if prompt is None else set()
         allowed = {"search", "verification", "pilot", "experiment", "measure", "diagnostic"}
         _require(
             required <= tools.keys() <= allowed,
             f"Expected registered tools including {sorted(required)}",
         )
         _require(
-            all(f is None or callable(f) for f in (policy, screen, audit, confirm))
+            all(f is None or callable(f) for f in (policy, screen, audit, confirm, independent))
             and all(callable(f) for f in tools.values()),
             "Invalid callback",
         )
@@ -135,7 +149,6 @@ class Study:
         )
         _require(type(audit_rate) in (float, int) and 0 <= audit_rate <= 1, "Invalid audit rate")
         spec = dict(
-            objective=json.loads(_evidence_json(objective)),
             tools=sorted(tools),
             search_online=search_online,
             dossiers=True,
@@ -160,6 +173,11 @@ class Study:
             )
             spec["exploration_concurrency"] = exploration_concurrency
         self._actors = dict(policy=policy, screen=screen, audit=audit)
+        if prompt is None:
+            spec["objective"] = json.loads(_evidence_json(objective))
+        else:
+            spec["prompt"] = prompt
+            self._actors["independent"] = independent
         external = [role for role, callback in self._actors.items() if callback is None]
         if external:
             spec["external"] = external
@@ -246,7 +264,9 @@ class Study:
         return Study(
             self._database,
             run_id,
-            objective=spec["objective"],
+            prompt=spec.get("prompt"),
+            objective=spec.get("objective"),
+            independent=self._actors.get("independent"),
             tools=self._tools,
             policy=self._actors["policy"] if policy is _INHERIT else policy,
             screen=self._actors["screen"],

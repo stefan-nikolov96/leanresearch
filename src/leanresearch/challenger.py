@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 
 from .dossier import require, visible_comments
+from .requirements import objective_for
 
 
 _TRIGGERS = {
@@ -86,7 +87,7 @@ def focus(state):
     family = work["formalization"].get("family")
     same = [k for k, d in previous.items() if family and d["formalization"].get("family") == family]
     metric, direction, ties = [], [], []
-    empirical = state["spec"]["objective"].get("evidence", "empirical") == "empirical"
+    empirical = objective_for(state).get("evidence", "empirical") == "empirical"
     if stage in ("hypothesis", "plan") and not previous:
         metric.append("initial")
     if stage == "selection":
@@ -94,7 +95,7 @@ def focus(state):
         direction.append("stopping")
     if empirical and stage in ("evidence", "selection"):
         value = work["measurement"]["value"]
-        bound = state["spec"]["objective"].get("metric_bound")
+        bound = objective_for(state).get("metric_bound")
         if bound is not None and value == bound:
             metric.append("saturated")
         ties = [k for k, d in previous.items() if d["measurement"]["value"] == value]

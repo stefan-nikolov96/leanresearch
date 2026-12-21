@@ -5,19 +5,21 @@ description: Turn observations into hypotheses with Lean Finder semantic search,
 
 # leanresearch
 
-Fix the decision, acceptance rule, constraints and budget. For empirical questions set a baseline and primary metric before looking at scores. Identify a way the model's training objective could improve while the original outcome gets worse. Reserve independent data for confirmation where available.
+Identify the requested outcome, constraints and budget. For empirical comparisons, fix the acceptance rule, baseline and primary metric before looking at scores. Identify a way the model's training objective could improve while the original outcome gets worse. Reserve independent data for confirmation where available.
 
 Use available tools within the task's permissions and output format. A screen can be a short check during an existing step.
 
 ## Organize lasting work
 
-For [workflow B](../../docs/reviewed.md#connect-an-agent), supply the problem once. Include the objective, constraints and acceptance rule. Use named `requirements` for separate mandatory conditions and numeric `criteria` for measurable ones. Give an empirical problem a metric and baseline, or use `evidence="proof"` or `evidence="computation"` with a trusted verifier. State the method, assumptions and how to repeat the test. The verifier derives the checked claim and domain from its actual arguments. At selection, test each requirement against cited evidence, including whether another implementer could reproduce the method. Block unsupported conditions. Qualify only secondary claims. Keep private evaluation details out of the design. Use `result["solution"]` for supervised implementation or recover it with `leanresearch solution DATABASE RUN`. If it is absent, report the findings and outstanding checks. Never promote a nomination yourself.
+For a [structured problem in workflow B](../../docs/reviewed.md#connect-an-agent), supply the objective, constraints and acceptance rule. Use named `requirements` for separate mandatory conditions and numeric `criteria` for measurable ones. Give an empirical problem a metric and baseline, or use `evidence="proof"` or `evidence="computation"` with a trusted verifier. State the method, assumptions and how to repeat the test. The verifier derives the checked claim and domain from its actual arguments. At selection, test each requirement against cited evidence, including whether another implementer could reproduce the method. Block unsupported conditions. Qualify only secondary claims. Keep private evaluation details out of the design. Use `result["solution"]` for supervised implementation or recover it with `leanresearch solution DATABASE RUN`. If it is absent, report the findings and outstanding checks. Never promote a nomination yourself.
 
 Use the [project catalog](../../docs/projects.md) to group lasting work and preserve dataset references. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
 
 ## Reconnaissance
 
-Justify the metric against the objective. Name a failure it hides and a way to expose it. Record any scoring limit and how to interpret ties before experimenting.
+When [starting from a prompt](../../docs/reviewed.md#start-from-a-prompt), separate the objective and hard constraints from purpose, preferences, suggested mechanisms and deliverables. Cite where each came from. Check the inputs first. Ask the user only when plausible interpretations change the work and evidence cannot settle the choice. Show the observation and what each answer would change. When the purpose is unstated, check whether another plausible use changes the leading idea or deliverable. Ask about purpose if it does. Otherwise explain why the same choice works and continue.
+
+For discovery alone, report a ranked shortlist and why the ideas deserve a test. Leave the metric open. For a comparison, justify the metric against the objective. Name a failure it hides and a way to expose it. Record any scoring limit and how to interpret ties before experimenting.
 
 Collect sourced observations about the domain, data availability, established methods and baseline errors. Preserve contrasts that could generate different hypotheses. If a relationship reverses across groups, keep the groups, directions, sample counts and source together. A pooled summary can erase the lead. Keep possible causes and preferred solutions separate. Give discovery just the objective, observations and open questions first. If working alone, write down an alternative before consulting proposed explanations.
 
@@ -43,7 +45,9 @@ Rank only when choosing what to do next. Reuse the remaining order if the eviden
 
 ## Discovery with Lean Finder
 
-Use Lean Finder **before ranking proposals** when a mathematical result could change the model, distinguish explanations, expose an assumption or give a sharper test. Reopen discovery after a surprising measurement, a failed guarantee or an unexplained residual. Give a promising observation that the current model leaves unexplained the same consideration as a refinement of the leader.
+Use Lean Finder **before generating hypotheses** when a mathematical result could change the model, distinguish explanations, expose an assumption or give a sharper test. Search during reconnaissance if it could clarify the question. In B's prompt workflow, give the independent researcher only the objective, constraints and observations in fresh context. Let a second researcher use the search results without seeing the first ideas. Compare both sets of hypotheses during prioritization.
+
+After a surprise, repair a faulty check locally or reconsider the existing pool. Reopen discovery if its explanations miss the observation. Revisit the user's intent only if the new evidence changes a consequential choice. Keep the original evaluation fixed.
 
 1. Choose a specific observation. State the decision a result could change and what you would try without it.
 2. Translate the observation into a mathematical object, relation and assumptions. For example, sparse calibration points and a sensitivity constraint suggest extending a function while preserving a Lipschitz bound. Search the relation even when you do not know a theorem name. If your query merely restates a proof you already have, ask which construction, decomposition or counterexample might change the model instead.

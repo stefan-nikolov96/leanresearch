@@ -15,6 +15,8 @@ def add(state, rows, step):
     require(isinstance(rows, list), "Expected a hypothesis list")
     pool = state["hypotheses"]
     used = set(pool) | set(state["dossiers"]) | {"discover", "finish"}
+    if "prompt" in state["spec"]:
+        used.add("clarify")
     signatures = {
         _signature(h): k for k, h in pool.items() if h["status"] not in ("duplicate", "withdrawn")
     }
@@ -60,8 +62,27 @@ def add(state, rows, step):
             "Describe relationships to other known hypotheses",
         )
     pool.update(additions)
+    if state["phase"] == "independent":
+        state["independent_step"] = step
     for key, names in links.items():
         state["opportunities"][key].update(status="promoted", hypotheses=names)
+
+
+def citation_target(state, view, name):
+    """Merge a guided citation only when its hidden counterpart is identical."""
+    pool = state["hypotheses"]
+    item = pool.get(name)
+    blind_step = state.get("independent_step")
+    if item and blind_step is not None and "hypotheses" not in view:
+        require(item["step"] > blind_step, "Cite an untested hypothesis")
+        if item["status"] == "duplicate":
+            original = pool[item["duplicate_of"]]
+            if original["step"] == blind_step and all(
+                item[k] == original[k] for k in ("observation", "mechanism", "prediction")
+            ):
+                item = original
+    require(item and item["status"] in ("available", "parked"), "Cite an untested hypothesis")
+    return item
 
 
 def withdraw(state, fact):
@@ -92,6 +113,8 @@ def changes(state, entries):
             continue
         if kind not in (
             "discover",
+            "independent",
+            "clarify",
             "screen",
             "audit",
             "measure",
