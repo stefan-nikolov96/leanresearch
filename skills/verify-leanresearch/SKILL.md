@@ -23,4 +23,4 @@ Require exit zero and the printed evidence directory. Inspect each relevant comm
 
 ## Cleanup
 
-The harness creates a new temporary database per run and removes it on exit. Each run keeps its own `.leanresearch/verify.*/` directory. Confirm the export remains readable after the process ends. Leave other runs alone. Review logs for local paths and sensitive inputs before sharing.
+The harness creates a new temporary database per run and removes it on exit. Each run keeps its own `.leanresearch/scratch/verify.*/` directory. Confirm the export remains readable after the process ends. Leave other runs alone. Review logs for local paths and sensitive inputs before sharing.

@@ -9,6 +9,10 @@ Before looking at candidate scores, fix the decision, baseline, primary metric, 
 
 Use available tools within the task's permissions and output format. A screen can be a short check during an existing step.
 
+## Organize lasting work
+
+When hosting a study, follow the [project guide](../../docs/projects.md). Register input snapshots and the investigation, keep participant runs separate, then link saved experiments, artifacts and findings. Check the project before handoff. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
+
 ## Reconnaissance
 
 Justify the metric against the objective. Name a failure it hides and a way to expose it. Record any scoring limit and how to interpret ties before experimenting.
