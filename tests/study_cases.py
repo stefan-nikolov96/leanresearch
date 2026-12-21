@@ -162,10 +162,14 @@ class StudyTests(unittest.TestCase):
     def test_reopened_checkpoint_needs_matching_evidence_to_export(self):
         confirmed = self.study(policy=policy, screen=approve, audit=audit).start()
         self.assertTrue(confirmed["solution"])
+        assessment = confirmed["dossiers"]["reverse"]["assessment"]
         with sqlite3.connect(self.db) as db:
             for kind, field, changed in [
                 ("audit", "proposal", "other"),
+                ("audit", "assessment", dict(assessment, valid=False, eligible=False)),
+                ("audit", "assessment", dict(assessment, eligible=1)),
                 ("selection", "nomination", "other"),
+                ("selection", "reason", "No candidate qualified"),
                 ("confirmation", "accept", "yes"),
                 ("experiment", "inputs", {"lag": 99}),
                 ("measure", "result", {"value": 0}),
@@ -174,7 +178,7 @@ class StudyTests(unittest.TestCase):
                     "SELECT id,data FROM evidence WHERE run=? AND kind=? ORDER BY id DESC LIMIT 1",
                     ("trial", kind),
                 ).fetchone()
-                with self.subTest(kind=kind):
+                with self.subTest(kind=kind, field=field, changed=changed):
                     db.execute(
                         "UPDATE evidence SET data=? WHERE id=?",
                         (json.dumps({**json.loads(data), field: changed}), rowid),

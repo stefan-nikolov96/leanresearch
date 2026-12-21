@@ -4,6 +4,7 @@ from copy import deepcopy
 
 from .criteria import finite_number, validate_criteria
 from .dossier import fields, measurement_step, require
+from .journal import _evidence_json
 
 
 _RULES = ("metric", "baseline", "criteria", "metric_bound")
@@ -69,9 +70,9 @@ def _source(run_id, state, entries):
         and audit.get("proposal") == name
         and audit.get("next") == "freeze"
         and audit.get("error") is None
-        and audit.get("result") == review
-        and selection.get("nomination") == name
-        and selection.get("status") == "unconfirmed"
+        and _evidence_json(audit.get("result")) == _evidence_json(review)
+        and _evidence_json(audit.get("assessment")) == _evidence_json(dossier["assessment"])
+        and selection == dict(nomination=name, reason=state["reason"], status="unconfirmed")
         and confirmation.get("accept") is True,
         "Incompatible nomination or confirmation",
     )
@@ -114,8 +115,8 @@ def proposal(run_id, state, entries):
     qualified = [
         dict(
             step=c["id"],
-            claim=c["claim"],
             concern=c["concern"],
+            **_pick(c, "claim"),
             **_pick(c.get("answer", {}), "reason"),
         )
         for c in dossier["comments"]
