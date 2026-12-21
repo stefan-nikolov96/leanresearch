@@ -1,7 +1,7 @@
 """Exploratory observations from completed branches, separate from parent trials."""
 
 from .criteria import finite_number
-from .dossier import _text, require, unresolved
+from .dossier import _text, measurement_step, require, unresolved
 
 
 def _observation(parent, child, dossier):
@@ -50,25 +50,8 @@ def collect(parent, name, child, rows):
         trial = dossier["experiment_step"]
         if trial <= origin["callbacks"]:
             continue
-        step = next((i for i in reversed(dossier["steps"]) if rows[i]["kind"] == "measure"), None)
-        test = rows[trial]["data"]
-        measured = rows[step]["data"].get("result") if step else None
+        step = measurement_step(dossier, rows)
         score = dossier["measurement"]
-        require(
-            step
-            and step > trial
-            and rows[trial]["kind"] == "experiment"
-            and test.get("inputs") == dossier["design"]["inputs"]
-            and isinstance(test.get("result"), dict)
-            and test["result"]
-            and all(
-                rows[i]["data"].get("proposal") == proposal and not rows[i]["data"].get("error")
-                for i in (trial, step)
-            )
-            and isinstance(measured, dict)
-            and score == {k: v for k, v in measured.items() if k != "opportunities"},
-            "Missing or incompatible branch measurement",
-        )
         require(_scalar_score(score), "Branch measurements need scalar values")
         observations.append(
             dict(

@@ -9,7 +9,7 @@ to the auditor.
 
 ```mermaid
 flowchart TD
-    O[Fix objective and inspect data] -->|Observations| D[Independent discovery]
+    O[Read problem and inspect data] -->|Observations| D[Independent discovery]
     D -->|Mathematical question| L[Lean Finder]
     L -->|Hits, miss or failure| D
     O -->|Interpretations| Q[Choose next action]
@@ -37,6 +37,8 @@ flowchart TD
     A -->|Reconsider a valid nomination| Q
     Q -->|No nomination| K[Retain incumbent]
     S --> C[Independent confirmation]
+    C -->|Accepted| Z[Return solution proposal]
+    C -->|Declined| K
 ```
 
 ## Try it offline
@@ -51,6 +53,7 @@ make setup
 .venv/bin/python -m examples.gauge_reviewed --run-id practice --pause
 .venv/bin/leanresearch evidence .leanresearch/gauge-reviewed.db practice
 .venv/bin/python -m examples.gauge_reviewed --run-id practice --resume
+.venv/bin/leanresearch solution .leanresearch/gauge-reviewed.db practice
 ```
 
 The example fits the relation between successive changes on 246 development
@@ -93,24 +96,56 @@ exposes `queue`, `completed`, `rejected`, `deferred`, `work` and `trials`.
 In a pool study discovery adds hypotheses. Prioritization creates one dossier
 when it selects an idea. Untested alternatives remain in the pool.
 
+## Read the solution proposal
+
+`result["solution"]` is the handoff for supervised development. Workflow B builds it
+from the confirmed dossier and its journal. The gauge example recommends adding
+one fifth of the two-step change to the latest reading. Its proof covers sensitivity
+to input errors. The evidence for accuracy is empirical and two gauges regressed.
+
+The handoff includes the problem, tested approach, claim and domain, verification
+status when available, experiment protocol and inputs, prediction and falsifier,
+development score, numeric checks, rival comparison and review qualifications.
+`source` points to the run and its journal steps, including the latest measurement
+after a repair. Keep enough detail in the existing design to reproduce the experiment.
+Use references for large or private inputs.
+
+Paused, unconfirmed, retained and failed runs return `None` for `solution`.
+Exploratory branches cannot confirm proposals. Historical checkpoint inspection
+omits the handoff. To retrieve a confirmed proposal later, run
+`leanresearch solution DATABASE RUN` on a trusted local study with LangGraph installed.
+The command reads the latest checkpoint and matching journal without running callbacks.
+It exits with an error if no confirmed proposal is available. The private confirmation
+payload stays out of the handoff. Review the design inputs before sharing it.
+
 ## Connect an agent
 
 ```python
 from leanresearch.reviewed import run_reviewed
 
+problem = dict(
+    objective="Can extrapolation improve one-step forecasts?",
+    constraints="Unit input errors may change a forecast by at most 1.4.",
+    acceptance="Strictly lower pooled MAE on matched origins.",
+    metric="mae",
+    baseline="persistence",
+)
 result = run_reviewed(
-    database, run_id, objective=objective,
+    database, run_id, problem=problem,
     policy=policy, screen=screen, tools=tools, confirm=confirm,
     audit=independent_reviewer, audit_rate=0.1, pause=True,
 )
 ```
 
-Supply a JSON objective with nonempty strings for `question`, `baseline`,
-`metric`, `success` and `constraints`. Include the direction, minimum effect,
-tie policy and eligible population in the rule. Keep the primary outcome
-distinct from the training objective. Extra fields can pin dataset and code
-identifiers. The scorer implements the rule in code. The graph cannot infer
-its meaning from the prose.
+Supply the problem directly or [reuse a saved problem](projects.md#use-a-saved-problem-in-workflow-b).
+Use nonempty strings for the five fields above. Include direction, minimum
+effect, tie policy and eligible population in the rule. Optional `criteria`
+and `metric_bound` keep their usual meaning. The scorer implements the rule in code.
+
+Both entry points translate `objective` to the actors' `question` and `acceptance`
+to `success` once. The existing `objective=` input still works, including extra
+dataset and code identifiers. Supply exactly one input. Equivalent settings
+can resume the same run. Changing the rule requires a fresh run.
 
 Every callback receives a copy of its inputs. Keep responses small and
 serializable as [journal evidence](../src/leanresearch/journal.py). Return a
@@ -127,7 +162,7 @@ only independent audits.
 ```python
 from leanresearch.reviewed import Study
 
-settings = dict(objective=objective, tools=tools, policy=policy, screen=screen)
+settings = dict(problem=problem, tools=tools, policy=policy, screen=screen)
 study = Study(database, run_id, **settings)
 result = study.start()  # Once per new investigation
 

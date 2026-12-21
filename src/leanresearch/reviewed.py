@@ -9,9 +9,9 @@ from pathlib import Path
 from typing import Callable, Iterable, Literal, Mapping
 
 from . import checkpoints, runtime
-from .criteria import finite_number, validate_criteria
-from .dossier import _text, fields as _fields, require as _require
+from .dossier import _text, require as _require
 from .journal import _evidence_json
+from .solution import study_objective
 
 
 _INHERIT = object()
@@ -21,7 +21,8 @@ def run_reviewed(
     database: str | Path,
     run_id: str,
     *,
-    objective: dict,
+    problem: dict | None = None,
+    objective: dict | None = None,
     policy: Callable[[str, dict], dict],
     screen: Callable[[str, dict], dict],
     audit: Callable[[str, dict], dict],
@@ -37,6 +38,9 @@ def run_reviewed(
     resume: bool | Literal["inspect"] = False,
 ) -> dict:
     """Run a reviewed study until the policy finishes or a callback fails.
+
+    Supply a problem or an existing workflow objective. Only a confirmed
+    recommendation yields a solution in the host result.
 
     The policy handles reconnaissance, discovery, prioritization, formalization, design
     and (only on challenge) argumentation. A discover request can query Lean Finder.
@@ -59,6 +63,7 @@ def run_reviewed(
     study = Study(
         database,
         run_id,
+        problem=problem,
         objective=objective,
         policy=policy,
         screen=screen,
@@ -84,7 +89,8 @@ class Study:
         database: str | Path,
         run_id: str,
         *,
-        objective: dict,
+        problem: dict | None = None,
+        objective: dict | None = None,
         tools: Mapping[str, Callable],
         policy: Callable | None = None,
         screen: Callable | None = None,
@@ -101,13 +107,7 @@ class Study:
         _require(
             _text(run_id) and str(database) not in ("", ":memory:"), "Use a run ID and local path"
         )
-        _require(isinstance(objective, dict), "Supply the objective")
-        _fields(objective, "question", "metric", "baseline", "success", "constraints")
-        if "metric_bound" in objective:
-            _require(
-                finite_number(objective["metric_bound"]), "Supply a finite numeric metric_bound"
-            )
-        validate_criteria(objective.get("criteria", []))
+        objective = study_objective(problem, objective)
         _require(type(interactive) is bool, "Expected a boolean interactive")
         _require(type(search_online) is bool, "Expected a boolean search_online")
         _require(

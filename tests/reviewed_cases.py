@@ -18,6 +18,13 @@ OBJECTIVE = dict(
     success="Strictly lower matched MAE",
     constraints="Lagged inputs only",
 )
+PROBLEM = dict(
+    objective=OBJECTIVE["question"],
+    acceptance=OBJECTIVE["success"],
+    constraints=OBJECTIVE["constraints"],
+    metric=OBJECTIVE["metric"],
+    baseline=OBJECTIVE["baseline"],
+)
 IDEA = dict(
     id="reverse",
     observation="trace",
@@ -215,6 +222,10 @@ class ReviewedTests(unittest.TestCase):
         for args, _ in audit.call_args_list:
             self.assertNotIn("verdict", args[1])
         self.assertEqual(measured.call_count, 2)
+        handoff = result["solution"]
+        measurements = [i for i, kind in enumerate(self.kinds) if kind == "measure"]
+        self.assertEqual(handoff["source"]["measure_step"], measurements[-1])
+        self.assertEqual(handoff["implementation"]["inputs"], {"lag": 3})
         self.assertEqual(measured.call_args.args[0]["feedback"]["route"], "measure")
         self.compare.assert_called_once_with(lag=3)
 

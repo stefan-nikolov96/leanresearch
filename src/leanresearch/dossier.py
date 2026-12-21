@@ -31,6 +31,33 @@ def new_dossier(proposal, step):
     )
 
 
+def measurement_step(dossier, rows):
+    """Match the current trial and its last reviewed measurement after any repairs."""
+    trial = dossier["experiment_step"]
+    step = next((i for i in reversed(dossier["steps"]) if rows[i]["kind"] == "measure"), None)
+    test = rows[trial]["data"]
+    measured = rows[step]["data"].get("result") if step else None
+    score = dossier["measurement"]
+    require(
+        step
+        and step > trial
+        and rows[trial]["kind"] == "experiment"
+        and test.get("inputs") == dossier["design"]["inputs"]
+        and isinstance(test.get("result"), dict)
+        and test["result"]
+        and all(
+            rows[i]["data"].get("step") == i
+            and rows[i]["data"].get("proposal") == dossier["proposal"]["id"]
+            and not rows[i]["data"].get("error")
+            for i in (trial, step)
+        )
+        and isinstance(measured, dict)
+        and score == {k: v for k, v in measured.items() if k != "opportunities"},
+        "Missing or incompatible measurement",
+    )
+    return step
+
+
 def visible_comments(dossier, *, blind_step=None):
     return [
         c

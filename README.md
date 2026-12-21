@@ -1,6 +1,6 @@
 # leanresearch
 
-**Turn a hypothesis into an experiment you can rerun.**
+**Turn a problem into a model you can explain and test.**
 
 A [research skill](skills/leanresearch/SKILL.md) and three Python tools for investigating mathematical models. The agent chooses what to try next. Each tool works on its own.
 
@@ -12,7 +12,9 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 
 ## Organize local research
 
-Use [research projects](docs/projects.md) to connect datasets, investigations, runs, experiments and findings. The local catalog lives under `.leanresearch/projects/`. Use `leanresearch project list` to browse it and `leanresearch project check` to verify its references. Existing studies can stay in their original directories.
+Give [workflow B](docs/reviewed.md#connect-an-agent) a problem once. After independent confirmation it returns a [solution proposal](docs/reviewed.md#read-the-solution-proposal) with the model, evidence, limitations and experiment settings for supervised implementation. A run can also end with findings alone.
+
+The optional [project catalog](docs/projects.md) connects related investigations and datasets. It lives under `.leanresearch/projects/`. Use `leanresearch project list` to browse it and `leanresearch project check` to verify its references. Existing studies can stay in their original directories.
 
 ## Benchmark the workflow
 

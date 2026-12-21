@@ -19,11 +19,11 @@ Preconditions include a writable temporary directory.
 
 ## Check the research catalog
 
-Check that `catalog.json` lists the demo run under the sensitivity investigation. Use `make test TESTS="tests.test_projects tests.test_project_cli"` to cover the [local project commands](../../../docs/projects.md). Verify that a linked investigation preserves its original files, a missing journal stays missing and changing a registered snapshot makes the check fail. Use `leanresearch project check PROJECT` on a trusted local project. It verifies references without running submissions.
+Check that `catalog.json` lists the demo run under the sensitivity investigation. Use `make test TESTS="tests.test_projects tests.test_project_cli tests.test_handoff"` to cover the [local project commands](../../../docs/projects.md). Verify that a linked investigation preserves its original files, a missing journal stays missing and changing a registered snapshot makes the check fail. Use `leanresearch project check PROJECT` on a trusted local project. It verifies references without running submissions.
 
 ## Check a reviewed run with LangGraph
 
-Follow the [offline example](../../../docs/reviewed.md#try-it-offline). In the paused journal, look for two `new_family` audits and a `nomination` audit before the selection record. The last audit should show full coverage, rival `one` and a claim limited to pooled MAE. Resume and verify confirmation runs once.
+Follow the [offline example](../../../docs/reviewed.md#try-it-offline). In the paused journal, look for two `new_family` audits and a `nomination` audit before the selection record. The last audit should show full coverage, rival `one` and a claim limited to pooled MAE. Run `leanresearch solution DATABASE RUN` while paused and expect a nonzero exit with empty stdout. Resume and verify confirmation runs once. Retry the export and compare it with `result["solution"]`. Expect the frozen candidate, the two gauge regressions and references to the original experiment and latest measurement. Check that the private confirmation payload is absent.
 
 ## Gotchas
 

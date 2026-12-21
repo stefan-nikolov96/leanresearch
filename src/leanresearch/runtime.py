@@ -9,6 +9,7 @@ from urllib.error import URLError
 from . import context, discovery, findings, graph, protocol, telemetry
 from .dossier import require as _require
 from .journal import BRANCH_BUSY_SECONDS, Journal, _evidence_json
+from .solution import proposal
 
 
 def _attempt(call):
@@ -219,4 +220,5 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         resume,
         submission,
     )
+    result["solution"] = proposal(run_id, result, entries)
     return context.describe(result, entries)

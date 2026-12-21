@@ -196,7 +196,10 @@ def policy(phase, view):
         return {
             "inputs": view["formalization"]["verification"],
             "control": "persistence",
-            "protocol": "Forecast one step from three past readings at every eligible origin.",
+            "protocol": (
+                "On each three-reading window add (p * latest change + q * previous change) "
+                "/ 10 to the latest reading to predict the next value."
+            ),
         }
     raise ValueError(phase)
 
@@ -408,21 +411,24 @@ def audit(stage, view):
     }
 
 
+PROBLEM = {
+    "objective": "Can extrapolation beat persistence within the gauge sensitivity limit?",
+    "baseline": "persistence",
+    "metric": "mae",
+    "acceptance": (
+        "Strictly reduce pooled one-step MAE on matched origins. "
+        "Among eligible candidates select the minimum pooled development MAE."
+    ),
+    "constraints": "Independent real errors in [-1,1] must change forecasts by at most 1.4.",
+    "criteria": [{"field": "coverage", "op": "==", "threshold": 1}],
+}
+
+
 def run(database, run_id, *, resume=False, pause=False):
     return run_reviewed(
         database,
         run_id,
-        objective={
-            "question": "Can extrapolation beat persistence within the gauge sensitivity limit?",
-            "baseline": "persistence",
-            "metric": "mae",
-            "success": (
-                "Strictly reduce pooled one-step MAE on matched origins. "
-                "Among eligible candidates select the minimum pooled development MAE."
-            ),
-            "constraints": "Independent real errors in [-1,1] must change forecasts by at most 1.4.",
-            "criteria": [{"field": "coverage", "op": "==", "threshold": 1}],
-        },
+        problem=PROBLEM,
         policy=policy,
         screen=screen,
         audit=audit,

@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import sqlite3
 
+from .solution import validate_problem
+
 
 def _id(name):
     if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", name):
@@ -111,9 +113,11 @@ def _check_run(file, run_id):
     raise ValueError(f"Unknown run {run_id!r} in {file}")
 
 
-def _validate(row, known, work, check):
-    _fields(row, ("question", "datasets", "runs", "artifacts", "findings"))
+def _validate(row, known, problems, work, check):
+    _fields(row, ("question", "datasets", "runs", "artifacts", "findings"), ("problem",))
     _text(row["question"], "question")
+    if "problem" in row and _id(row["problem"]) not in problems:
+        raise ValueError(f"Unknown problem {row['problem']!r}")
     ids = row["datasets"]
     if (
         not isinstance(ids, list)
@@ -205,6 +209,26 @@ class Project:
             rows[name] = row
         return rows
 
+    def problem(self, name: str, **problem) -> Path:
+        """Register a shared problem. A metric and baseline make it runnable."""
+        self._title()
+        folder = self.path / "problems" / _id(name)
+        validate_problem(problem)
+        folder.parent.mkdir(exist_ok=True)
+        _directory(folder.parent)
+        folder.mkdir()
+        _write(folder / "problem.json", problem)
+        return folder
+
+    def _problems(self):
+        parent = self.path / "problems"
+        if not parent.exists() and not parent.is_symlink():
+            return {}
+        return {
+            key: validate_problem(_read(_directory(parent / _id(key)) / "problem.json"))
+            for key in _children(parent)
+        }
+
     def investigate(
         self,
         name: str,
@@ -212,6 +236,7 @@ class Project:
         datasets=(),
         work: Path | None = None,
         *,
+        problem=None,
         runs=None,
         artifacts=None,
         findings=None,
@@ -226,13 +251,15 @@ class Project:
             artifacts={} if artifacts is None else artifacts,
             findings={} if findings is None else findings,
         )
+        if problem is not None:
+            row["problem"] = problem
         if work is None and (row["runs"] or row["artifacts"]):
             raise ValueError("Existing files require a workspace")
         target = Path(work).resolve(strict=True) if work is not None else folder / "work"
         if work is not None and folder.resolve().is_relative_to(target):
             raise ValueError("A workspace cannot contain its own catalog entry")
         known = self._datasets(False)
-        _validate(row, known, target, work is not None)
+        _validate(row, known, self._problems(), target, work is not None)
         for key in row["datasets"]:
             _verify(self.path / "datasets" / key / "input", known[key]["sha256"], True)
         folder.mkdir()
@@ -245,6 +272,7 @@ class Project:
 
     def describe(self, investigation: str | None = None, *, check=False) -> dict:
         title = self._title()
+        problems = self._problems()
         datasets = self._datasets(check)
         parent = _directory(self.path / "investigations")
         rows = {}
@@ -252,11 +280,11 @@ class Project:
             folder = _directory(parent / _id(name))
             row = _read(folder / "investigation.json")
             try:
-                _validate(row, datasets, folder / "work", check)
+                _validate(row, datasets, problems, folder / "work", check)
             except ValueError as exc:
                 raise ValueError(f"{folder}: {exc}") from exc
             rows[name] = row
-        return dict(title=title, datasets=datasets, investigations=rows)
+        return dict(title=title, problems=problems, datasets=datasets, investigations=rows)
 
 
 def catalog(root: Path, project: str | None = None, *, check=False) -> dict:
@@ -271,6 +299,7 @@ def catalog(root: Path, project: str | None = None, *, check=False) -> dict:
             row["experiments"] = sum(len(r.get("experiments", {})) for r in row["runs"].values())
             for key in ("runs", "artifacts", "findings"):
                 row[key] = list(row[key])
+        data["problems"] = list(data["problems"])
         data["datasets"] = list(data["datasets"])
         index[name] = data
     return index
