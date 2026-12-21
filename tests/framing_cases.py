@@ -74,7 +74,12 @@ class FramingTests(unittest.TestCase):
         brief = dict(BRIEF, purpose="Teaching", sources=dict(BRIEF["sources"], purpose="answer.2"))
         self.reply(brief=brief)
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(search=QUESTION)
+        self.reply(
+            search=QUESTION,
+            outcome=dict(
+                criterion="An explanatory demonstration for a class", rules_out="A forecast alone"
+            ),
+        )
         self.assertEqual(self.packet["role"], "independent")
         self.assertEqual(set(self.packet["view"]), {"objective", "facts"})
         for private in ("splines", "class", "Teaching", "unavailable", QUESTION["query"]):
@@ -149,10 +154,31 @@ class FramingTests(unittest.TestCase):
                 sources=dict(brief["sources"], purpose=f"answer.{step}"),
             )
         )
-        self.assertNotIn("outcome_check", self.packet["view"])
-        self.reply(search=QUESTION)
+        self.assertIn("outcome_check", self.packet["view"])
+        self.reply(
+            search=QUESTION,
+            outcome=dict(
+                criterion="Explain, even if a forecast would be more accurate.",
+                rules_out="Favoring a lower forecast error",
+            ),
+        )
         self.assertEqual(self.packet["phase"], "independent")
         self.search.assert_called_once()
+
+    def test_nonresponsive_answer_cannot_settle_a_purpose_question(self):
+        self.reply(facts=FACTS, clarify=DECISION)
+        self.reply(answer="Please send a PDF.")
+        self.reply(
+            brief=dict(
+                BRIEF, deliverables=["PDF"], sources=dict(BRIEF["sources"], deliverables="answer.2")
+            )
+        )
+        self.reply(skip_search="Check the inputs first")
+        self.assertEqual(self.packet["phase"], "structure")
+        self.assertIn("outcome_check", self.packet["view"])
+        self.assertIn("error", self.packet)
+        self.reply(outcome=dict(observation="trace", alternatives=DECISION["alternatives"]))
+        self.assertEqual(self.packet["role"], "user")
 
     def test_a_format_reply_does_not_decide_the_outcome(self):
         self.reply(
@@ -235,7 +261,10 @@ class FramingTests(unittest.TestCase):
             )
         )
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(skip_search="Previous lookup exhausted the relevant relation")
+        self.reply(
+            skip_search="Previous lookup exhausted the relevant relation",
+            outcome=dict(criterion="Demonstrate the range", rules_out="Show the mean alone"),
+        )
         self.assertEqual(self.packet["role"], "independent")
         self.assertEqual(self.packet["view"]["facts"], FACTS)
         self.reply(hypotheses=[dict(IDEA, observation="later")])
@@ -276,7 +305,12 @@ class FramingTests(unittest.TestCase):
             )
         )
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(skip_search="Already searched")
+        self.reply(
+            skip_search="Already searched",
+            outcome=dict(
+                criterion="predicting the next reading", rules_out="Only explain the observations"
+            ),
+        )
         self.assertEqual(self.packet["phase"], "independent")
         result = self.reply(abstain="No defensible forecast from these observations.")
         self.assertFalse(result["hypotheses"])

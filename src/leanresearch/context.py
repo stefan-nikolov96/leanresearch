@@ -80,39 +80,37 @@ def build_view(state, entries):
         )
     if phase == "structure":
         view = dict(facts=state["facts"], **_search_view(state, entries))
-        if state.get("check_outcome"):
-            # A paraphrased objective can turn a suggestion into an apparent requirement.
-            view["outcome_check"] = dict(
-                request=state["spec"]["prompt"],
-                instructions=(
-                    "Imagine only one result can be delivered. Compare the literal task with "
-                    "the strongest other reason someone might ask for it. If the suggested "
-                    "direction fails, would the user want a rigorous negative finding or a "
-                    "pivot toward a wider aim? Look for clues in the requested deliverable. "
-                    "Use plain language. Keep choices between scientific explanations or "
-                    "techniques with the researchers. "
-                    "If the user settles what counts as success, return outcome={criterion: "
-                    "exact quote from request or answer, rules_out: competing result those words "
-                    "exclude}. A workflow, budget or tentative suggestion cannot establish "
-                    "priority. If two plausible uses would favor different results and neither "
-                    "is ruled out, return only outcome={observation: fact ID, alternatives: "
-                    "[{interpretation: user goal, consequence: one result to prioritize}, ...]}. "
-                    "The workflow will ask."
-                ),
+        # A paraphrased objective can turn a suggestion into an apparent requirement.
+        view["outcome_check"] = dict(
+            request=state["spec"]["prompt"],
+            instructions=(
+                "Imagine only one result can be delivered. Compare the literal task with "
+                "the strongest other reason someone might ask for it. If the suggested "
+                "direction fails, would the user want a rigorous negative finding or a "
+                "pivot toward a wider aim? Look for clues in the requested deliverable. "
+                "Use plain language. Keep choices between scientific explanations or "
+                "techniques with the researchers. "
+                "If the user settles what counts as success, return outcome={criterion: "
+                "exact quote from request or answer, rules_out: competing result those words "
+                "exclude}. A workflow, budget or tentative suggestion cannot establish "
+                "priority. If two plausible uses would favor different results and neither "
+                "is ruled out, return only outcome={observation: fact ID, alternatives: "
+                "[{interpretation: user goal, consequence: one result to prioritize}, ...]}. "
+                "The workflow will ask."
+            ),
+        )
+        if state.get("answers"):
+            view["answers"] = state["answers"]
+            view["outcome_check"]["follow_up"] = (
+                "Check whether the user's answer settled the priority. Cite their deciding "
+                "words if it did. An unrelated answer leaves the choice open. Do not repeat "
+                "settled questions or ask the user to decide something they delegated."
             )
-            if state.get("answers"):
-                view["answers"] = state["answers"]
-            view["instructions"] = (
-                "Resolve outcome_check first if present. Leave scientific uncertainty to research. "
-                "When proceeding, include search or skip_search with a reason alongside outcome. "
-                "Seek a mathematical relation that could generate or rule out a mechanism."
-            )
-        else:
-            view.update(objective=objective, brief=state["brief"])
-            view["instructions"] = (
-                "Use the clarified goal. Seek a mathematical relation that could generate or rule "
-                "out a mechanism. Return search or explain skip_search."
-            )
+        view["instructions"] = (
+            "Resolve outcome_check first if present. Leave scientific uncertainty to research. "
+            "When proceeding, include search or skip_search with a reason alongside outcome. "
+            "Seek a mathematical relation that could generate or rule out a mechanism."
+        )
         return view
     view = dict(objective=objective, facts=state["facts"], callbacks=state["callbacks"])
     if phase == "discover":

@@ -153,10 +153,6 @@ def resolve(state, response, step):
         phase = "prioritize"
     state.update(brief=brief, brief_step=step, objective=objective, phase=phase)
     state.pop("outcome", None)
-    if phase == "structure":
-        # A reply about format or budget does not settle a research priority.
-        answers = state.get("answers", [])
-        state["check_outcome"] = not answers or answers[-1]["subject"] != "purpose"
 
 
 def _decision(response):
@@ -180,30 +176,29 @@ def structure(state, response):
         require("outcome" not in response, "Return a single decision")
         ask(state, response["clarify"])
         return
-    if state.get("check_outcome") or "outcome" in response:
-        outcome = response.get("outcome")
-        require(
-            isinstance(outcome, dict),
-            "Compare the final results in outcome before choosing a direction",
-        )
-        if outcome.keys() == {"observation", "alternatives"}:
-            require(action in (set(), {"search"}, {"skip_search"}), "Unexpected structure fields")
-            ask(state, _decision(response))
-            return
-        require(
-            outcome.keys() == {"criterion", "rules_out"},
-            "Quote the user's criterion and explain what it rules out, or give alternatives",
-        )
-        fields(outcome, "criterion", "rules_out")
-        quote = outcome["criterion"]
-        sources = [state["spec"]["prompt"], *(row["answer"] for row in state.get("answers", []))]
-        require(
-            any(c.isalnum() for c in quote)
-            and any(quote in text for text in sources)
-            and quote.strip().casefold() != outcome["rules_out"].strip().casefold(),
-            "Quote the user's deciding words and name the result they rule out",
-        )
-        state["outcome"] = outcome
+    outcome = response.get("outcome")
+    require(
+        isinstance(outcome, dict),
+        "Compare the final results in outcome before choosing a direction",
+    )
+    if outcome.keys() == {"observation", "alternatives"}:
+        require(action in (set(), {"search"}, {"skip_search"}), "Unexpected structure fields")
+        ask(state, _decision(response))
+        return
+    require(
+        outcome.keys() == {"criterion", "rules_out"},
+        "Quote the user's criterion and explain what it rules out, or give alternatives",
+    )
+    fields(outcome, "criterion", "rules_out")
+    quote = outcome["criterion"]
+    sources = [state["spec"]["prompt"], *(row["answer"] for row in state.get("answers", []))]
+    require(
+        any(c.isalnum() for c in quote)
+        and any(quote in text for text in sources)
+        and quote.strip().casefold() != outcome["rules_out"].strip().casefold(),
+        "Quote the user's deciding words and name the result they rule out",
+    )
+    state["outcome"] = outcome
     require(action in ({"search"}, {"skip_search"}), "Request a search or explain skip_search")
     if "skip_search" in action:
         fields(response, "skip_search")

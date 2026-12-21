@@ -276,8 +276,8 @@ corresponding tools at startup.
      purpose before running another search. Keep scientific choices with
      the researchers.
 
-   After a purpose answer, use the revised brief and proceed with `search`
-   or `skip_search`. A policy can still request `clarify` directly. This
+   After a reply, cite what settles the priority. A file format preference
+   alone leaves it open. A policy can still request `clarify` directly. This
    replaces `proceed_because` for prompt callers. Structured callers keep
    their existing responses.
 2. Use a separate `independent(phase, view)` callback or hand the request
