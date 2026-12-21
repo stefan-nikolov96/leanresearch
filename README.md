@@ -10,6 +10,10 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 | [Verification](src/leanresearch/verification.py) | Test logical consequences and feasibility with Z3 | Premises, test formula, outcome and exact variable assignments when available |
 | [Experiments](src/leanresearch/experiments.py) | Compare forecasting rules on matched historical windows | Data fingerprint, forecast counts, baseline and per-series errors |
 
+## Organize local research
+
+Use [research projects](docs/projects.md) to connect datasets, investigations, runs, experiments and findings. The local catalog lives under `.leanresearch/projects/`. Use `leanresearch project list` to browse it and `leanresearch project check` to verify its references. Existing studies can stay in their original directories.
+
 ## Benchmark the workflow
 
 The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running the same agent.

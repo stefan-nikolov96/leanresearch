@@ -17,6 +17,10 @@ Preconditions include a writable temporary directory.
 - Run `make verify`. Match the run identifier in `gauge.json` to the separate CLI invocation in `export.json` and all six events in `evidence.json`.
 - Check that the exported journal survives after the temporary database is gone. Run `make test TESTS=tests.test_experiments` for journal isolation and exact fraction round trips.
 
+## Check the research catalog
+
+Check that `catalog.json` lists the demo run under the sensitivity investigation. Use `make test TESTS="tests.test_projects tests.test_project_cli"` to cover the [local project commands](../../../docs/projects.md). Verify that a linked investigation preserves its original files, a missing journal stays missing and changing a registered snapshot makes the check fail. Use `leanresearch project check PROJECT` on a trusted local project. It verifies references without running submissions.
+
 ## Check a reviewed run with LangGraph
 
 Follow the [offline example](../../../docs/reviewed.md#try-it-offline). In the paused journal, look for two `new_family` audits and a `nomination` audit before the selection record. The last audit should show full coverage, rival `one` and a claim limited to pooled MAE. Resume and verify confirmation runs once.

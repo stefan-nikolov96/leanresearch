@@ -1,6 +1,6 @@
 # Research vocabulary
 
-leanresearch helps an agent decide which mathematical claim to test and whether the resulting model is worth using. One investigation may include several claims and experiments. The agent chooses the order.
+leanresearch helps an agent decide which mathematical claim to test and whether the resulting model is worth using. A [project](GLOSSARY.md) can contain several investigations. One investigation may include several claims, runs and experiments. The agent chooses the order.
 
 | Term | Meaning in this project |
 | --- | --- |

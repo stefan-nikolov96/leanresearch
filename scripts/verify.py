@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 import z3
 
 import leanresearch
+from leanresearch.projects import Project
 from leanresearch.verification import Check, replay
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,8 +35,8 @@ def doctor():
 
 
 def verify():
-    parent = ROOT / ".leanresearch"
-    parent.mkdir(exist_ok=True)
+    parent = ROOT / ".leanresearch" / "scratch"
+    parent.mkdir(parents=True, exist_ok=True)
     evidence = Path(mkdtemp(prefix="verify.", dir=parent))
     print("Verification evidence in", evidence, flush=True)
 
@@ -82,6 +83,21 @@ def verify():
         export = drive("export", CLI, "evidence", db, run_id)
         events = json.loads(export.stdout)
         (evidence / "evidence.json").write_text(export.stdout)
+
+        root = Path(tmp) / "projects"
+        project = Project(root, "gauges")
+        project.create("Gauge forecasts")
+        project.dataset("development", LIBRARY.parent / "development.json", "Public traces")
+        project.investigate(
+            "sensitivity",
+            "Does extrapolation beat persistence?",
+            ["development"],
+            work=evidence,
+            runs={"demo": {"record": "evidence.json"}},
+        )
+        checked = drive("catalog", CLI, "project", "--root", root, "check", "gauges")
+        index = json.loads(checked.stdout)["gauges"]["investigations"]
+        require(index["sensitivity"]["runs"] == ["demo"], "Missing catalog run")
 
     require(
         [e["kind"] for e in events]

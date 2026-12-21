@@ -1,4 +1,4 @@
-"""Small CLI for evidence retrieval, exact replay and local search."""
+"""CLI for research projects, evidence retrieval, exact replay and local search."""
 import argparse
 from dataclasses import asdict
 import json
@@ -8,9 +8,55 @@ from .discovery import DEFAULT_CACHE, DEFAULT_LIMIT, VERSION, DiscoveryError, ma
 from .journal import Journal
 
 
+def _project_commands(commands):
+    parser = commands.add_parser("project", help="organize local research projects")
+    parser.add_argument("--root", type=Path, default=Path(".leanresearch/projects"))
+    actions = parser.add_subparsers(dest="command", required=True)
+    actions.add_parser("list", help="summarize the local catalog")
+    init = actions.add_parser("init", help="create a project")
+    init.add_argument("project")
+    init.add_argument("--title", required=True)
+    dataset = actions.add_parser("dataset", help="register a dataset or its manifest")
+    dataset.add_argument("project")
+    dataset.add_argument("id")
+    dataset.add_argument("file", type=Path)
+    dataset.add_argument("--source", required=True)
+    study = actions.add_parser("investigate", help="start or link an investigation")
+    study.add_argument("project")
+    study.add_argument("id")
+    study.add_argument("--question", required=True)
+    study.add_argument("--dataset", action="append", default=[], help="dataset ID, repeatable")
+    study.add_argument("--link", type=Path, help="existing work directory to register in place")
+    show = actions.add_parser("show", help="inspect a project or one investigation")
+    show.add_argument("project")
+    show.add_argument("investigation", nargs="?")
+    check = actions.add_parser("check", help="verify references and fingerprints")
+    check.add_argument("project", nargs="?")
+
+
+def _project(root, command, project=None, **args):
+    from .projects import Project, catalog
+
+    if command in ("list", "check"):
+        return catalog(root, project, check=command == "check")
+    target = Project(root, project)
+    if command == "show":
+        return target.describe(args["investigation"])
+    if command == "init":
+        path = target.create(args["title"])
+    elif command == "dataset":
+        path = target.dataset(args["id"], args["file"], args["source"])
+    else:
+        path = target.investigate(
+            args["id"], args["question"], datasets=args["dataset"], work=args["link"]
+        )
+    return {"path": str(path)}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="leanresearch")
     commands = parser.add_subparsers(dest="action", required=True)
+    _project_commands(commands)
     for name in ("search", "match"):
         cmd = commands.add_parser(
             name,
@@ -54,6 +100,8 @@ def main():
             result = asdict(search(**args))
         elif action == "match":
             result = [asdict(m) for m in match(**args)]
+        elif action == "project":
+            result = _project(**args)
         else:
             if not args["database"].is_file():
                 parser.error("Evidence database does not exist")

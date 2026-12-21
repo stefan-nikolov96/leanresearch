@@ -2,8 +2,8 @@
 
 ## Choose the task
 
-- **Develop the toolkit.** Start with [CONTEXT.md](CONTEXT.md) for terminology and the [module map](docs/architecture.md) for where a change belongs. Inspect the linked issue, current branch and working tree before editing.
-- **Investigate a model.** Use the [research skill](skills/leanresearch/SKILL.md) and [evidence rules](docs/research-protocol.md). Keep exploratory files under ignored `.leanresearch/`. A research run alone should leave the checkout clean.
+- **Develop the toolkit.** Start with the [project glossary](GLOSSARY.md) and [workflow vocabulary](CONTEXT.md) for terminology and the [module map](docs/architecture.md) for where a change belongs. Inspect the linked issue, current branch and working tree before editing.
+- **Investigate a model.** Use the [research skill](skills/leanresearch/SKILL.md) and [evidence rules](docs/research-protocol.md). Use the [local catalog](docs/projects.md) for durable research. Register the inputs, investigation and evidence under ignored `.leanresearch/projects/`. Keep disposable checks under `.leanresearch/scratch/`. A research run alone should leave the checkout clean.
 - **Check behavior.** Use the [verification skill](skills/verify-leanresearch/SKILL.md) for the installed CLI, solver or exported evidence. Use the [benchmark skill](skills/benchmark-leanresearch/SKILL.md) for grading, replays or new trials.
 
 ## Discover mathematical leads
