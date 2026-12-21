@@ -122,6 +122,8 @@ class PromptExecutionTests(unittest.TestCase):
         answer = "Treat rotations as the same design."
         source = f"answer.{request['step']}"
         request = submit(dict(answer=answer))
+        self.assertIn("committed", request["view"]["instructions"])
+        self.assertNotIn("question must change", request["view"]["instructions"])
         brief = dict(before["brief"], assumptions=[answer])
         brief["sources"] = dict(brief["sources"], assumptions=source)
         rule = start["evaluation"]

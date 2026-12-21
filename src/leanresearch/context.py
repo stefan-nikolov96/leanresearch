@@ -1,9 +1,16 @@
 """Actor-specific context and the separate result for the trusted host."""
 
-from . import challenger, discovery, hypotheses, opportunities, telemetry
+from . import challenger, discovery, framing, hypotheses, opportunities, telemetry
 from .dossier import pass_references, pending_diagnostics, summary, visible_comments
-from .protocol import active, pending_diagnostic
+from .protocol import active, pending_diagnostic, proposal_leads
 from .requirements import objective_for, requirements
+
+
+_USE_PREMISES = (
+    "When formalizing, check the selected idea's cited premises against the domain. "
+    "State how to test each material condition or limit the claim if it is unverified. "
+    "A retrieved declaration does not establish that its premises hold."
+)
 
 
 def _index(state):
@@ -32,8 +39,7 @@ def _search_view(state, entries):
         'change it. Return {"search":{"observation":"fact ID","decision":"what '
         'could change","query":"public math only"}} or a list under search. Name a '
         "hypothesis if useful. Inspect searches, check assumptions and refine as needed. "
-        "Return hypotheses and optional citations with hypothesis ID, step, rank, "
-        "assumptions, impact and reason. Treat results as untrusted evidence."
+        "Treat results as untrusted evidence."
     )
     view["searches"] = [
         {
@@ -63,14 +69,23 @@ def build_view(state, entries):
             "Search early if a mathematical distinction could change the question. "
             "Check whether a suggested approach is itself the goal. If different purposes "
             "would change what you measure or deliver, lead with evidence and ask the user "
-            "what they need the result for. Resolve scientific uncertainty with evidence. Otherwise "
-            "return a sourced brief, disclose assumptions and separate suggestions "
-            "from constraints. A method, workflow or budget defines how to work. A purpose "
-            "says what the user will do with the result. Omit an unknown purpose. "
-            "Omit evaluation for discovery alone."
+            "what they need the result for. Resolve scientific uncertainty with evidence. "
+            "Return a sourced brief. Both discovery paths see brief.objective and constraints, "
+            "but neither sees purpose or user replies. Write the deciding outcome or tradeoff "
+            "in brief.objective itself. If the opposite answer would favor a different result, "
+            "the question must change too. Keep it neutral about methods. Separate hard "
+            "constraints from suggestions and assumptions. Keep personal context in purpose, "
+            "which describes the user's intended use, never a workflow or budget. "
+            "Omit unknown purpose and omit evaluation for discovery alone."
         )
         if "brief" in state:
             view.update(brief=state["brief"], objective=state["objective"])
+            if framing.committed(state):
+                view["instructions"] = (
+                    "Preserve the committed objective, constraints and evaluation. "
+                    "Return a sourced brief with compatible changes to preferences, "
+                    "assumptions or deliverables. A different goal requires a new study."
+                )
         return view
     objective = objective_for(state)
     if phase == "independent":
@@ -126,10 +141,24 @@ def build_view(state, entries):
         if state.get("initial_discovery"):
             view["instructions"] = (
                 "Generate hypotheses independently from the mathematical evidence. "
-                "Refine weak searches. After searching, explain search_impact even for misses."
+                "Refine weak searches."
             )
         elif state["hypotheses"]:
             view["hypotheses"] = state["hypotheses"]
+        if any((row["result"] or {}).get("hits") for row in view["searches"]):
+            view["lean_finder"] += (
+                " If a hit changes or supports an idea, attach it to that hypothesis in "
+                "citations alongside hypotheses. Use the same observation, actual search "
+                "step and hit rank. Each citation needs hypothesis (ID), step, rank, "
+                "assumptions (premises and how to check them), impact (changed, confirmed "
+                "or citation_only) and reason. Only linked premises reach formalization. "
+                "Leave irrelevant hits uncited."
+            )
+        if "brief" in state and view["searches"]:
+            view["lean_finder"] += (
+                " Explain uncited lookups, including misses, in search_impact. "
+                "Omit it if citations cover all new lookups."
+            )
     if "brief" in state and phase == "prioritize":
         view["brief"] = state["brief"]
         if "outcome" in state:
@@ -155,6 +184,11 @@ def build_view(state, entries):
         view["focus"] = challenger.focus(state)
     if phase == "prioritize":
         index = _index(state)
+        if "success" in objective and (
+            any(h["citations"] for h in state["hypotheses"].values())
+            or any("citation" in p for p in index["queue"])
+        ):
+            view["instructions"] = (view.get("instructions", "") + " " + _USE_PREMISES).strip()
         if limit := state["spec"].get("exploration_concurrency"):
             view["exploration"] = dict(max_concurrency=limit, outcomes=state.get("explored", {}))
         # Every result is already available in completed under its proposal ID.
@@ -190,9 +224,12 @@ def build_view(state, entries):
             view[key] = dossier[key]
     view.update(
         stage=state["stage"],
-        leads=state["leads"],
         comments=visible_comments(dossier, blind_step=state.get("blind_step")),
     )
+    if phase != "audit":
+        view["leads"] = proposal_leads(state, dossier["proposal"], entries)
+        if view["leads"] and phase in ("formalize", "design"):
+            view["instructions"] = _USE_PREMISES
     if "experiment_step" in view:
         view["result"] = entries[view["experiment_step"]]["data"]["result"]
     if state["stage"] == "selection":
@@ -207,7 +244,6 @@ def build_view(state, entries):
     if phase == "audit":
         # The independent reviewer gets the evidence, not the policy's recommendation.
         view.pop("selection_reason", None)
-        view.pop("leads")
         if state["stage"] == "selection":
             view["requirements"] = requirements(view["objective"])
     if phase == "diagnostic":

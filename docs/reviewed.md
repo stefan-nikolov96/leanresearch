@@ -251,6 +251,14 @@ in `view["answers"]`. Cite its journal step, here 2, in the next response.
           "sources":{"objective":"answer.2","constraints":"facts.pairs","suggestions":"prompt"}}}
 ```
 
+Write `brief.objective` as a standalone question with the user's deciding
+tradeoff. Both discovery paths receive this question and the constraints.
+Neither receives the purpose, raw answers or suggested methods. If reversing
+the answer would favor a different result, check that the question changes.
+For example, “Reduce missed faults even if inspections increase” distinguishes
+two alarm policies without selecting a threshold or disclosing personal details.
+Once work is committed, changing the objective requires a new study.
+
 Give each populated brief field a source. Optional `purpose` is text.
 `preferences`, `suggestions`, `deliverables` and `assumptions` are lists of
 strings. Use `assumption` for an explicit assumption. Only the prompt or a
@@ -288,9 +296,10 @@ corresponding tools at startup.
    priors and isolate the two researchers.
    Give them distinct ID prefixes to avoid collisions.
 3. Initial `discover` sees the searches and can refine them. It receives
-   no independent ideas. Return hypotheses and, after a search, explain
-   its effect in `search_impact`, even for a miss or failure.
-   [Cite](#search-before-choosing-a-proposal) any hits used.
+   no independent ideas. Return hypotheses and [cite](#search-before-choosing-a-proposal)
+   hits that influence each one. The reasons in validated citations count as
+   explanations. Use `search_impact` for any remaining new lookups, including
+   misses or failures. This general note reaches ranking only.
 4. In `prioritize`, compare both sets of ideas with the full brief. Without
    `evaluation`, return `{"next":"finish","shortlist":["id"],"reason":"…"}`
    using at least one actual hypothesis ID. Discovery alone yields no solution proposal.
@@ -539,17 +548,22 @@ same observation and use the actual search step and original rank.
 ```json
 {"citations": [{
   "hypothesis": "noise", "step": 3, "rank": 1,
-  "assumptions": "The finite variance condition is plausible. Independence needs a check.",
+  "assumptions": "Require finite variance. Compare independent and correlated increments to test sensitivity to independence.",
   "impact": "changed",
   "reason": "Add correlated increments as a control before attributing drift to the mean."
 }]}
 ```
 
-Use `changed`, `confirmed` or `citation_only`. The runner looks up the
-declaration, type and provenance in the journal and adds them to `leads`
-with the hypothesis ID. Direct proposals can carry a single `citation`
-without `hypothesis`. Checking whether the assumptions hold remains the
-researcher's job. A proposal can proceed without a lookup or a citation.
+Use `changed`, `confirmed` or `citation_only`. State the premises and how to
+check them in `assumptions`. Direct proposals use one `citation` without
+`hypothesis`. The plural `citations` list belongs to discovery replies.
+Do not cite an irrelevant result. A proposal can proceed without a lookup.
+
+Ranking sees all leads, including external notes. Once a proposal is active,
+its `leads` come only from its own validated citations and the corresponding
+journal hits. Independent audits still omit `leads`. When formalizing a
+proposal, including in an inline plan, test the material premises or state
+how they limit the claim. A citation by itself does not verify a premise.
 
 The default search saves exact responses under `<database>.searches/` per run
 and queries Lean Finder on a miss. Use `search_online=False` or

@@ -57,6 +57,32 @@ class FramingTests(unittest.TestCase):
         self.packet = result.get("pending")
         return result
 
+    def test_deciding_tradeoff_reaches_both_researchers_without_the_private_reason(self):
+        self.reply(facts=FACTS, clarify=DECISION)
+        self.reply(answer="For my class, favor explanation over forecast accuracy. Try splines.")
+        self.assertIn("brief.objective", self.packet["view"]["instructions"])
+        question = "Explain sign changes even at the expense of forecast accuracy."
+        self.reply(
+            brief=dict(
+                BRIEF,
+                objective=question,
+                purpose="A classroom demonstration",
+                sources=dict(BRIEF["sources"], objective="answer.2", purpose="answer.2"),
+            )
+        )
+        self.reply(
+            outcome=dict(criterion="favor explanation", rules_out="A forecast alone"),
+            skip_search="Compare measured changes first.",
+        )
+        for phase in ("independent", "discover"):
+            packet = self.reopen().pending()
+            self.assertEqual(packet["phase"], phase)
+            self.assertEqual(packet["view"]["objective"]["question"], question)
+            for private in ("class", "splines", "A forecast alone"):
+                self.assertNotIn(private, str(packet))
+            self.reply(hypotheses=[IDEA] if phase == "independent" else [])
+        self.assertEqual(self.packet["view"]["brief"]["purpose"], "A classroom demonstration")
+
     def test_human_interrupt_and_blind_discovery_survive_restart(self):
         self.reply(facts=FACTS, clarify=DECISION)
         self.assertEqual(self.packet["role"], "user")

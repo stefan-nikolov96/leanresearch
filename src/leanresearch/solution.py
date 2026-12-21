@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import PurePosixPath
 import re
 
-from . import framing
+from . import framing, hypotheses
 from .dossier import measurement_step, require, result_digest, verification_step
 from .journal import _evidence_json
 from .requirements import (
@@ -191,11 +191,7 @@ def proposal(run_id, state, entries):
     representation = _pick(
         dossier["formalization"], "claim", "domain", "family", "empirical", "model", "assumptions"
     )
-    citations = (
-        [idea["citation"]]
-        if "citation" in idea
-        else state["hypotheses"].get(name, {}).get("citations", [])
-    )
+    citations = hypotheses.citations(state, idea)
     if citations:
         representation["citations"] = [_pick(c, "step", "rank", "assumptions") for c in citations]
     qualified = [
