@@ -126,16 +126,6 @@ def _objective(response):
 def resolve(state, response, step):
     brief = response["brief"]
     _sources(state, brief)
-    if "proceed_because" in response or (
-        brief.get("assumptions")
-        and not brief.get("purpose")
-        and brief["sources"]["assumptions"] == "assumption"
-    ):
-        require(
-            _text(response.get("proceed_because")),
-            "Ask about purpose or explain in proceed_because why another plausible use "
-            "would lead to the same decision",
-        )
     objective = _objective(response)
     if "evaluation" in response:
         require(
@@ -162,9 +152,57 @@ def resolve(state, response, step):
     else:
         phase = "prioritize"
     state.update(brief=brief, brief_step=step, objective=objective, phase=phase)
-    state.pop("proceed_because", None)
-    if "proceed_because" in response:
-        state["proceed_because"] = response["proceed_because"]
+    state.pop("outcome", None)
+
+
+def _decision(response):
+    if "clarify" in response:
+        return response["clarify"]
+    outcome = response.get("outcome")
+    if isinstance(outcome, dict) and outcome.keys() == {"observation", "alternatives"}:
+        return dict(
+            subject="purpose",
+            question="What would make this investigation useful to you?",
+            impact="high",
+            resolution_source="user",
+            **outcome,
+        )
+
+
+def structure(state, response):
+    """Stop before narrowing the question if the desired outcomes conflict."""
+    action = response.keys() - {"outcome"}
+    if action == {"clarify"}:
+        require("outcome" not in response, "Return a single decision")
+        ask(state, response["clarify"])
+        return
+    outcome = response.get("outcome")
+    require(
+        isinstance(outcome, dict),
+        "Compare the final results in outcome before choosing a direction",
+    )
+    if outcome.keys() == {"observation", "alternatives"}:
+        require(action in (set(), {"search"}, {"skip_search"}), "Unexpected structure fields")
+        ask(state, _decision(response))
+        return
+    require(
+        outcome.keys() == {"criterion", "rules_out"},
+        "Quote the user's criterion and explain what it rules out, or give alternatives",
+    )
+    fields(outcome, "criterion", "rules_out")
+    quote = outcome["criterion"]
+    sources = [state["spec"]["prompt"], *(row["answer"] for row in state.get("answers", []))]
+    require(
+        any(c.isalnum() for c in quote)
+        and any(quote in text for text in sources)
+        and quote.strip().casefold() != outcome["rules_out"].strip().casefold(),
+        "Quote the user's deciding words and name the result they rule out",
+    )
+    state["outcome"] = outcome
+    require(action in ({"search"}, {"skip_search"}), "Request a search or explain skip_search")
+    if "skip_search" in action:
+        fields(response, "skip_search")
+        state["phase"] = "independent"
 
 
 def needs_impact(state):
@@ -189,7 +227,7 @@ def check_record(state, entries):
         decision = {k: v for k, v in record.items() if k not in ("step", "answer")}
         require(
             isinstance(request, dict)
-            and request.get("clarify") == decision
+            and _decision(request) == decision
             and event["kind"] == "clarify"
             and event["data"].get("result") == {"answer": record["answer"]},
             "Missing or incompatible user answer",

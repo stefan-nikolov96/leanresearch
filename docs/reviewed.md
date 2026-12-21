@@ -254,18 +254,32 @@ in `view["answers"]`. Cite its journal step, here 2, in the next response.
 Give each populated brief field a source. Optional `purpose` is text.
 `preferences`, `suggestions`, `deliverables` and `assumptions` are lists of
 strings. Use `assumption` for an explicit assumption. Only the prompt or a
-user answer can supply a purpose. If it is unknown and the brief introduces
-assumptions, explain in `proceed_because` alongside `brief` why another
-plausible use would leave the decision unchanged. If it changes the choice,
-ask for the purpose. To evaluate proposals,
-include `evaluation` alongside `brief` with `acceptance` and the usual
+user answer can supply a purpose. To evaluate proposals, include
+`evaluation` alongside `brief` with `acceptance` and the usual
 [empirical or direct evidence fields](#connect-an-agent). Register the
 corresponding tools at startup.
 
-1. In `structure`, check whether two plausible uses of the result would
-   change the observable or deliverable. Use `clarify` for a consequential
-   user choice. Otherwise request a search or give a reason in `skip_search`.
-   Send only public mathematics.
+1. In `structure`, handle `view["outcome_check"]` when present. Give this
+   decision to a fresh context. It sees the original request before the
+   policy's interpretation can narrow the options. Imagine only one result
+   could be delivered. A shared first calculation may serve different goals.
+
+   - If the user settled the priority, include `outcome` alongside `search`
+     or `skip_search`. For example, `{"outcome":{"criterion":"List every
+     shortest path","rules_out":"Reporting a distance alone"},"skip_search":
+     "All paths can be enumerated directly."}` The criterion must appear
+     verbatim in the request or an answer. The host checks whether those
+     words genuinely exclude the competing result.
+   - If plausible goals favor different winners, return only
+     `{"outcome":{"observation":"pairs","alternatives":[…]}}` with the
+     interpretation and consequence pairs above. The workflow asks about
+     purpose before running another search. Keep scientific choices with
+     the researchers.
+
+   After a reply, cite what settles the priority. A file format preference
+   alone leaves it open. A policy can still request `clarify` directly. This
+   replaces `proceed_because` for prompt callers. Structured callers keep
+   their existing responses.
 2. Use a separate `independent(phase, view)` callback or hand the request
    to an external agent. Start in a fresh context. The agent returns
    [hypotheses](#hypothesis-pool-and-shortlist) from the objective, constraints

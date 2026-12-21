@@ -65,39 +65,52 @@ def build_view(state, entries):
             "would change what you measure or deliver, lead with evidence and ask the user "
             "what they need the result for. Resolve scientific uncertainty with evidence. Otherwise "
             "return a sourced brief, disclose assumptions and separate suggestions "
-            "from constraints. Only the user can supply a purpose. If it is unknown and "
-            "you make assumptions, include proceed_because alongside brief explaining why "
-            "the strongest alternative use would lead to the same research decision. "
-            "Otherwise clarify first. Omit evaluation for discovery alone."
+            "from constraints. A method, workflow or budget defines how to work. A purpose "
+            "says what the user will do with the result. Omit an unknown purpose. "
+            "Omit evaluation for discovery alone."
         )
         if "brief" in state:
             view.update(brief=state["brief"], objective=state["objective"])
         return view
     objective = objective_for(state)
-    if phase in ("structure", "independent"):
-        view = dict(
-            objective={k: objective[k] for k in ("question", "constraints")}, facts=state["facts"]
+    if phase == "independent":
+        return dict(
+            objective={k: objective[k] for k in ("question", "constraints")},
+            facts={k: state["facts"][k] for k in state["seed_facts"]},
         )
-        if phase == "structure":
-            view.update(_search_view(state, entries))
-            brief = state["brief"]
-            view.update(
-                {
-                    key: brief[key]
-                    for key in ("purpose", "assumptions", "deliverables", "preferences")
-                    if key in brief
-                }
+    if phase == "structure":
+        view = dict(facts=state["facts"], **_search_view(state, entries))
+        # A paraphrased objective can turn a suggestion into an apparent requirement.
+        view["outcome_check"] = dict(
+            request=state["spec"]["prompt"],
+            instructions=(
+                "Imagine only one result can be delivered. Compare the literal task with "
+                "the strongest other reason someone might ask for it. If the suggested "
+                "direction fails, would the user want a rigorous negative finding or a "
+                "pivot toward a wider aim? Look for clues in the requested deliverable. "
+                "Use plain language. Keep choices between scientific explanations or "
+                "techniques with the researchers. "
+                "If the user settles what counts as success, return outcome={criterion: "
+                "exact quote from request or answer, rules_out: competing result those words "
+                "exclude}. A workflow, budget or tentative suggestion cannot establish "
+                "priority. If two plausible uses would favor different results and neither "
+                "is ruled out, return only outcome={observation: fact ID, alternatives: "
+                "[{interpretation: user goal, consequence: one result to prioritize}, ...]}. "
+                "The workflow will ask."
+            ),
+        )
+        if state.get("answers"):
+            view["answers"] = state["answers"]
+            view["outcome_check"]["follow_up"] = (
+                "Check whether the user's answer settled the priority. Cite their deciding "
+                "words if it did. An unrelated answer leaves the choice open. Do not repeat "
+                "settled questions or ask the user to decide something they delegated."
             )
-            view["instructions"] = (
-                "Before choosing the mathematical object, compare two plausible uses of the "
-                "result. Would the same observable, success condition and deliverable serve both? "
-                "If the purpose is unresolved and the answer changes the work, use clarify to "
-                "ask what the result is for. Let evidence settle technical choices. "
-                "Seek a mathematical structure that could generate or rule out a mechanism. "
-                "Return search before proposing hypotheses, or explain skip_search."
-            )
-        else:
-            view["facts"] = {k: state["facts"][k] for k in state["seed_facts"]}
+        view["instructions"] = (
+            "Resolve outcome_check first if present. Leave scientific uncertainty to research. "
+            "When proceeding, include search or skip_search with a reason alongside outcome. "
+            "Seek a mathematical relation that could generate or rule out a mechanism."
+        )
         return view
     view = dict(objective=objective, facts=state["facts"], callbacks=state["callbacks"])
     if phase == "discover":
@@ -119,12 +132,12 @@ def build_view(state, entries):
             view["hypotheses"] = state["hypotheses"]
     if "brief" in state and phase == "prioritize":
         view["brief"] = state["brief"]
-        if "proceed_because" in state:
-            view["proceed_because"] = state["proceed_because"]
+        if "outcome" in state:
+            view["outcome"] = state["outcome"]
         if "search_impact" in state:
             view["search_impact"] = state["search_impact"]
         view["instructions"] = (
-            "Compare both paths against the brief. Would different plausible user goals "
+            "Compare both paths against the intended result. Would different plausible user goals "
             "change which idea comes first? If so and purpose is unclear, ask the user "
             "what they want to learn or do before committing. Otherwise explain the ranking."
         )

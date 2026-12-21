@@ -74,7 +74,12 @@ class FramingTests(unittest.TestCase):
         brief = dict(BRIEF, purpose="Teaching", sources=dict(BRIEF["sources"], purpose="answer.2"))
         self.reply(brief=brief)
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(search=QUESTION)
+        self.reply(
+            search=QUESTION,
+            outcome=dict(
+                criterion="An explanatory demonstration for a class", rules_out="A forecast alone"
+            ),
+        )
         self.assertEqual(self.packet["role"], "independent")
         self.assertEqual(set(self.packet["view"]), {"objective", "facts"})
         for private in ("splines", "class", "Teaching", "unavailable", QUESTION["query"]):
@@ -108,7 +113,10 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(self.packet["phase"], "reconnaissance")
         self.assertEqual(len(self.packet["view"]["searches"]), 1)
         self.reply(brief=BRIEF)
-        self.reply(skip_search="The available search service failed earlier.")
+        self.reply(
+            skip_search="The available search service failed earlier.",
+            outcome={"criterion": "Explain the trace", "rules_out": "Forecast only"},
+        )
         self.reply(hypotheses=[])
         self.assertIn("error", self.packet)
         self.reply(hypotheses=[dict(IDEA, id="seed", mechanism="Amplification")])
@@ -116,6 +124,116 @@ class FramingTests(unittest.TestCase):
         self.reply(hypotheses=[IDEA], search_impact="Both failed. Rely on observed signs only.")
         self.assertEqual(self.packet["phase"], "prioritize")
         self.assertEqual(self.search.call_count, 2)
+
+    def test_distinct_end_results_pause_before_search_despite_a_stated_purpose(self):
+        brief = dict(
+            BRIEF, purpose="Benchmark the method", sources=dict(BRIEF["sources"], purpose="prompt")
+        )
+        self.reply(facts=FACTS, brief=brief)
+        self.assertIn("outcome_check", self.packet["view"])
+        self.assertNotIn("Benchmark the method", str(self.packet["view"]))
+        self.reply(search=QUESTION)
+        self.assertIn("outcome", self.packet["error"])
+        self.reply(search=QUESTION, outcome={"criterion": "A reliable forecast"})
+        self.assertIn("error", self.packet)
+        self.reply(
+            search=QUESTION,
+            outcome=dict(observation="trace", alternatives=DECISION["alternatives"]),
+        )
+        self.assertEqual(self.packet["role"], "user")
+        self.assertEqual(self.packet["view"]["alternatives"], DECISION["alternatives"])
+        self.search.assert_not_called()
+        self.study = self.reopen()
+        step = self.packet["step"]
+        self.assertEqual(self.study.pending(), self.packet)
+        self.reply(answer="Explain, even if a forecast would be more accurate.")
+        self.reply(
+            brief=dict(
+                brief,
+                purpose="Explanation",
+                sources=dict(brief["sources"], purpose=f"answer.{step}"),
+            )
+        )
+        self.assertIn("outcome_check", self.packet["view"])
+        self.reply(
+            search=QUESTION,
+            outcome=dict(
+                criterion="Explain, even if a forecast would be more accurate.",
+                rules_out="Favoring a lower forecast error",
+            ),
+        )
+        self.assertEqual(self.packet["phase"], "independent")
+        self.search.assert_called_once()
+
+    def test_nonresponsive_answer_cannot_settle_a_purpose_question(self):
+        self.reply(facts=FACTS, clarify=DECISION)
+        self.reply(answer="Please send a PDF.")
+        self.reply(
+            brief=dict(
+                BRIEF, deliverables=["PDF"], sources=dict(BRIEF["sources"], deliverables="answer.2")
+            )
+        )
+        self.reply(skip_search="Check the inputs first")
+        self.assertEqual(self.packet["phase"], "structure")
+        self.assertIn("outcome_check", self.packet["view"])
+        self.assertIn("error", self.packet)
+        self.reply(outcome=dict(observation="trace", alternatives=DECISION["alternatives"]))
+        self.assertEqual(self.packet["role"], "user")
+
+    def test_a_format_reply_does_not_decide_the_outcome(self):
+        self.reply(
+            facts=FACTS,
+            clarify=dict(
+                DECISION,
+                subject="format",
+                question="PDF or web?",
+                alternatives=[
+                    dict(interpretation="PDF", consequence="Printable report"),
+                    dict(interpretation="Web", consequence="Interactive chart"),
+                ],
+            ),
+        )
+        self.reply(answer="PDF. The priority is to identify a sensor fault.")
+        self.reply(
+            brief=dict(
+                BRIEF, deliverables=["PDF"], sources=dict(BRIEF["sources"], deliverables="answer.2")
+            )
+        )
+        self.assertIn("outcome_check", self.packet["view"])
+        for bad in (
+            dict(criterion="?"),
+            dict(criterion="Maybe fit splines?"),
+            dict(criterion="?", rules_out="No prediction"),
+        ):
+            self.reply(skip_search="Review instruments", outcome=bad)
+            self.assertIn("error", self.packet)
+        self.reply(
+            skip_search="Review instruments",
+            outcome=dict(
+                criterion="The priority is to identify a sensor fault.",
+                rules_out="Only fitting a curve",
+            ),
+        )
+        self.assertEqual(self.packet["phase"], "independent")
+
+    def test_speculative_uses_do_not_choose_a_winner(self):
+        self.reply(facts=FACTS, brief=BRIEF)
+        self.reply(
+            skip_search="Check calibration",
+            outcome=dict(
+                uses=["Diagnose reversal", "Identify a sensor fault"],
+                shared_result="A diagnosis distinguishing sensor error from real reversal",
+            ),
+        )
+        self.assertIn("error", self.packet)
+        outcome = dict(criterion="Explain the trace", rules_out="Just fit a curve")
+        self.reply(skip_search="Check calibration", outcome=outcome)
+        self.assertEqual(self.packet["phase"], "independent")
+        self.assertNotIn("calibration", str(self.packet))
+        self.reply(hypotheses=[IDEA])
+        self.assertNotIn("Just fit a curve", str(self.packet))
+        self.reply(hypotheses=[])
+        self.assertEqual(self.packet["view"]["outcome"], outcome)
 
     def test_structure_can_challenge_an_assumption_without_leaking_search_evidence(self):
         self.reply(facts=FACTS, search=QUESTION)
@@ -128,9 +246,7 @@ class FramingTests(unittest.TestCase):
             ),
         )
         self.reply(**draft)
-        self.assertIn("proceed_because", self.packet["error"])
-        self.reply(**draft, proceed_because="Both uses require estimating a typical reading first.")
-        self.assertIn("assumptions", self.packet["view"])
+        self.assertNotIn("Focus on the average", str(self.packet["view"]))
         self.reply(clarify=DECISION)
         self.assertEqual(self.packet["role"], "user")
         step = self.packet["step"]
@@ -145,7 +261,10 @@ class FramingTests(unittest.TestCase):
             )
         )
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(skip_search="Previous lookup exhausted the relevant relation")
+        self.reply(
+            skip_search="Previous lookup exhausted the relevant relation",
+            outcome=dict(criterion="Demonstrate the range", rules_out="Show the mean alone"),
+        )
         self.assertEqual(self.packet["role"], "independent")
         self.assertEqual(self.packet["view"]["facts"], FACTS)
         self.reply(hypotheses=[dict(IDEA, observation="later")])
@@ -156,7 +275,10 @@ class FramingTests(unittest.TestCase):
 
     def test_reopen_only_the_affected_decision(self):
         self.reply(facts=FACTS, brief=BRIEF)
-        self.reply(skip_search="No relevant mathematical relation")
+        self.reply(
+            skip_search="No relevant mathematical relation",
+            outcome={"criterion": "Explain the trace", "rules_out": "Forecast only"},
+        )
         self.reply(hypotheses=[IDEA])
         self.reply(hypotheses=[])
         self.reply(next="clarify", reason="Scope requested", clarify=DECISION)
@@ -171,6 +293,7 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(self.packet["phase"], "discover")
         self.assertIn("blind", self.packet["view"]["hypotheses"])
         self.reply(hypotheses=[], search_impact="The lookup failed.")
+        self.assertNotIn("outcome", self.packet["view"])
         self.reply(next="clarify", reason="Resolve a new requirement", clarify=DECISION)
         step = self.packet["step"]
         self.reply(answer="The goal changed to predicting the next reading")
@@ -182,7 +305,12 @@ class FramingTests(unittest.TestCase):
             )
         )
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(skip_search="Already searched")
+        self.reply(
+            skip_search="Already searched",
+            outcome=dict(
+                criterion="predicting the next reading", rules_out="Only explain the observations"
+            ),
+        )
         self.assertEqual(self.packet["phase"], "independent")
         result = self.reply(abstain="No defensible forecast from these observations.")
         self.assertFalse(result["hypotheses"])
@@ -205,7 +333,10 @@ class FramingTests(unittest.TestCase):
         self.reply(facts=FACTS, brief=BRIEF)
         self.reply(skip_search=" ")
         self.assertEqual(self.packet["phase"], "structure")
-        self.reply(skip_search="No relevant mathematical distinction.")
+        self.reply(
+            skip_search="No relevant mathematical distinction.",
+            outcome={"criterion": "Explain the trace", "rules_out": "Forecast only"},
+        )
         self.assertEqual(self.packet["phase"], "independent")
 
     def test_mixed_entry_and_shared_actor_rejected(self):
