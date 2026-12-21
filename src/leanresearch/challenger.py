@@ -86,12 +86,13 @@ def focus(state):
     family = work["formalization"].get("family")
     same = [k for k, d in previous.items() if family and d["formalization"].get("family") == family]
     metric, direction, ties = [], [], []
+    empirical = state["spec"]["objective"].get("evidence", "empirical") == "empirical"
     if stage in ("hypothesis", "plan") and not previous:
         metric.append("initial")
     if stage == "selection":
         metric.append("stopping")
         direction.append("stopping")
-    if stage in ("evidence", "selection"):
+    if empirical and stage in ("evidence", "selection"):
         value = work["measurement"]["value"]
         bound = state["spec"]["objective"].get("metric_bound")
         if bound is not None and value == bound:
@@ -107,7 +108,7 @@ def focus(state):
         direction.append("direction")
 
     questions = {}
-    if metric:
+    if empirical and metric:
         questions["metric"] = dict(reasons=metric, case=state.get("metric_case"), ties=ties)
     if direction:
         # Routine reviews only need the shortlist. At a decision to stop or

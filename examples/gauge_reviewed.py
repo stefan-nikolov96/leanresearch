@@ -21,10 +21,45 @@ else:
     from gauge import DATA, change10, forecast
 
 
+ERROR_LIMIT = 1
+BOUND10 = 14
+OBJECTIVE = "Can extrapolation beat persistence within the gauge sensitivity limit?"
+ACCEPTANCE = (
+    "Strictly reduce pooled one-step MAE on matched origins. "
+    "Among eligible candidates select the minimum pooled development MAE. "
+    "Break ties by smaller p, then smaller q."
+)
+CONSTRAINTS = (
+    f"Independent real errors in [-{ERROR_LIMIT},{ERROR_LIMIT}] must change forecasts "
+    f"by at most {BOUND10 / 10}."
+)
+MODEL = "x0 + (p * (x0 - x1) + q * (x1 - x2)) / 10"
+ASSUMPTIONS = "Use three consecutive readings x0, x1, x2 from newest to oldest in one series."
+PROTOCOL = (
+    "On each three-reading window add (p * latest change + q * previous change) "
+    "/ 10 to the latest reading to predict the next value."
+)
+REPLAY = (
+    "Run examples.gauge_reviewed.compare on the bytes of benchmarks/gauge/development.json "
+    "with the given p and q. Pool absolute errors for all next readings within each series, "
+    "starting at the fourth reading. Compare against predicting x0 on the same origins."
+)
+
+
+def statement(p, q):
+    return {
+        "claim": f"|10 e0 + {p}(e0 - e1) + {q}(e1 - e2)| ≤ {BOUND10}",
+        "domain": f"All independent real reading errors e0, e1, e2 in [-{ERROR_LIMIT}, {ERROR_LIMIT}].",
+    }
+
+
 def verify(p, q):
     # Isolate generated SMT identifiers from earlier checks in the same process.
     errors = z3.Reals("e0 e1 e2", ctx=z3.Context())
-    return check([z3.Abs(e) <= 1 for e in errors], z3.Abs(change10(p, q, *errors)) <= 14)
+    certificate = check(
+        [z3.Abs(e) <= ERROR_LIMIT for e in errors], z3.Abs(change10(p, q, *errors)) <= BOUND10
+    )
+    return {**asdict(certificate), "checked": statement(p, q)}
 
 
 def compare(raw, p, q):
@@ -81,7 +116,7 @@ def discover(facts):
             "observation": "momentum",
             "mechanism": idea,
             "inputs": {"p": p, "q": q},
-            "prediction": f"({p}, {q}) beats persistence on pooled MAE within the 1.4 bound.",
+            "prediction": f"({p}, {q}) beats persistence on pooled MAE within the {BOUND10}/10 bound.",
         }
 
     return {
@@ -100,6 +135,11 @@ def discover(facts):
             hypothesis("two", "Use one fifth of the two-step change to cancel middle noise.", 2, 2),
         ],
     }
+
+
+def rank(value, proposal):
+    inputs = proposal["inputs"]
+    return Fraction(value), inputs["p"], inputs["q"], proposal["id"]
 
 
 def choose_next(view):
@@ -123,11 +163,13 @@ def choose_next(view):
         )
     eligible = [k for k in scores if view["dossiers"][k]["assessment"]["eligible"]]
     if not eligible:
-        return {"next": "finish", "reason": "No certified rule improved MAE."}
+        return {"next": "finish", "reason": "No certified improvement met all requirements."}
     return {
         "next": "finish",
-        "nomination": min(eligible, key=lambda k: Fraction(scores[k]["value"])),
-        "reason": "Smallest development MAE among the certified improvements.",
+        "nomination": min(
+            eligible, key=lambda k: rank(scores[k]["value"], view["dossiers"][k]["proposal"])
+        ),
+        "reason": "Smallest eligible development MAE, breaking ties by smaller p then q.",
     }
 
 
@@ -141,7 +183,7 @@ def policy(phase, view):
         if decision["next"] != "finish":
             decision[
                 "falsifier"
-            ] = "An admissible perturbation exceeding 1.4 or no strict MAE gain."
+            ] = f"An admissible perturbation exceeding {BOUND10}/10 or no strict MAE gain."
         if view.get("pending_diagnostics"):
             decision["diagnostic_impacts"] = {
                 key: gauge_impact(check["result"]["gain_by_gauge"])
@@ -162,16 +204,17 @@ def policy(phase, view):
         p, q = inputs["p"], inputs["q"]
         return {
             "family": "two-step trend" if q else "latest change",
-            "claim": f"|10 e0 + {p}(e0 - e1) + {q}(e1 - e2)| ≤ 14",
-            "domain": "All independent real reading errors e0, e1, e2 in [-1, 1].",
+            **statement(p, q),
+            "model": MODEL,
+            "assumptions": ASSUMPTIONS,
             "verification": inputs,
         }
     if phase == "argue":
         if view["stage"] == "selection":
             return {
                 "objection": view["concern"],
-                "impact": "The pooled comparison does not justify this winner.",
-                "test": "Recompute pooled MAE and compare the remaining eligible rules.",
+                "impact": "The available evidence cannot justify this winner.",
+                "test": "Check every requirement against the evidence before comparing rules.",
                 "route": "defer",
             }
         if view["stage"] != "hypothesis":
@@ -181,27 +224,38 @@ def policy(phase, view):
                 "test": "Recheck the certified inputs, control and origin count.",
                 "route": "design",
             }
+        if view["verification"]["status"] != "refuted":
+            return {
+                "objection": view["concern"],
+                "impact": "The submitted statement lacks a matching proof.",
+                "test": "Verify this exact claim over its stated error domain.",
+                "route": "reject",
+            }
         inputs = view["formalization"]["verification"]
         p, q = inputs["p"], inputs["q"]
         coefficients = (10 + p, q - p, -q)
-        errors = tuple(1 if c >= 0 else -1 for c in coefficients)
-        worst = sum(map(abs, coefficients))
+        errors = tuple(ERROR_LIMIT if c >= 0 else -ERROR_LIMIT for c in coefficients)
+        worst = ERROR_LIMIT * sum(map(abs, coefficients))
         return {
             "objection": view["concern"],
             "impact": "The rule cannot meet the required worst-case sensitivity.",
-            "test": f"Errors {errors} give absolute change {worst}/10, exceeding 14/10.",
+            "test": f"Errors {errors} give absolute change {worst}/10, exceeding {BOUND10}/10.",
             "route": "reject",
         }
     if phase == "design":
         return {
             "inputs": view["formalization"]["verification"],
             "control": "persistence",
-            "protocol": (
-                "On each three-reading window add (p * latest change + q * previous change) "
-                "/ 10 to the latest reading to predict the next value."
-            ),
+            "protocol": PROTOCOL,
+            "replay": REPLAY,
         }
     raise ValueError(phase)
+
+
+def gauge_gains(run):
+    baseline = run["scores"][run["baseline"]]["per_series"]
+    candidate = run["scores"]["candidate"]["per_series"]
+    return {key: Fraction(value) - Fraction(candidate[key]) for key, value in baseline.items()}
 
 
 def measure(view):
@@ -215,16 +269,14 @@ def measure(view):
         "value": value,
         "reference": reference,
         "coverage": sum(run["counts"].values()) / view["facts"]["momentum"]["origins"],
+        "regressions": sum(gain < 0 for gain in gauge_gains(run).values()),
         "meets_rule": Fraction(value) < Fraction(reference),
     }
 
 
 def diagnostic(view):
     """Reuse the matched development errors. Positive gains favor the candidate."""
-    scores = view["result"]["scores"]
-    baseline = scores[view["objective"]["baseline"]]["per_series"]
-    candidate = scores["candidate"]["per_series"]
-    gains = {key: Fraction(value) - Fraction(candidate[key]) for key, value in baseline.items()}
+    gains = gauge_gains(view["result"])
     result = {"gain_by_gauge": gains}
     losses = [key for key, gain in gains.items() if gain < 0]
     wins = [key for key, gain in gains.items() if gain > 0]
@@ -278,7 +330,7 @@ def screen(stage, view):
         review = {
             "level": 0,
             "refs": ["facts.momentum", "verification.status"],
-            "check": "Z3 proved extrapolation stays within 1.4 for all allowed errors.",
+            "check": f"Z3 proved the {BOUND10}/10 sensitivity bound for all allowed errors.",
         }
         if "metric" in view["focus"]:
             review["refs"].append("focus.metric.case.why")
@@ -335,15 +387,15 @@ def screen(stage, view):
 def audit(stage, view):
     """Derive the bound from coefficients and pool losses from individual gauge scores."""
     inputs = view["proposal"]["inputs"]
+    p, q = inputs["p"], inputs["q"]
+    worst = ERROR_LIMIT * (abs(10 + p) + abs(q - p) + abs(q))
     if stage == "hypothesis":
-        p, q = inputs["p"], inputs["q"]
-        worst = abs(10 + p) + abs(q - p) + abs(q)
-        if worst > 14:
+        if worst > BOUND10:
             return block(f"Aligned errors attain {worst}/10.", "proposal.inputs")
         return {
             "level": 0,
             "refs": ["facts.momentum", "verification.status", "proposal.inputs"],
-            "check": f"Absolute error coefficients sum to {worst}/10, within the 14/10 bound.",
+            "check": f"Aligned errors attain {worst}/10, within the {BOUND10}/10 bound.",
         }
     if stage == "experiment":
         if view["design"]["inputs"] != inputs or view["design"]["control"] != "persistence":
@@ -375,27 +427,100 @@ def audit(stage, view):
     }
     if stage == "evidence":
         return {**review, "prediction": "supported" if value < reference else "refuted"}
-    if value >= reference or not all(c["passed"] for c in view["criteria"]):
+    # This example can certify only the rules its comparisons actually implement.
+    objective = view["objective"]
+    if objective["question"] != OBJECTIVE:
+        return block(
+            "The sensitivity and pooled MAE checks cannot answer this question.",
+            "objective.question",
+        )
+    if objective["success"] != ACCEPTANCE:
+        return block(
+            "The pooled comparison cannot certify this acceptance rule.", "objective.success"
+        )
+    if objective["constraints"] != CONSTRAINTS or worst > BOUND10:
+        return block(
+            "The sensitivity proof cannot certify these constraints.", "objective.constraints"
+        )
+    if objective.get("requirements"):
+        return block("Additional requirements need dedicated checks.", "objective.requirements")
+    design = view["design"]
+    formalization = view["formalization"]
+    if formalization.get("model") != MODEL or formalization.get("assumptions") != ASSUMPTIONS:
+        return block("The handoff misstates the forecast model.", "formalization.claim")
+    if formalization["verification"] != inputs or design["inputs"] != inputs:
+        return block("The handoff changes the coefficients.", "proposal.inputs", "design.inputs")
+    if (
+        design["control"] != "persistence"
+        or design["protocol"] != PROTOCOL
+        or design.get("replay") != REPLAY
+    ):
+        return block("The handoff describes a different experiment.", "design.protocol")
+    if (
+        value >= reference
+        or sum(counts.values()) != view["facts"]["momentum"]["origins"]
+        or not all(c["passed"] for c in view["criteria"])
+    ):
         return block("Nominee lacks a strict gain on matched origins.", "measurement.value")
 
     alternatives = view["alternatives"]
-    scores = {k: Fraction(d["measurement"]["value"]) for k, d in alternatives.items()}
+    ranks = {k: rank(d["measurement"]["value"], d["proposal"]) for k, d in alternatives.items()}
     eligible = [k for k, d in alternatives.items() if d["assessment"]["eligible"]]
-    rival = min(eligible or alternatives, key=scores.get, default=None)
+    rival = min(eligible or alternatives, key=ranks.get, default=None)
     if rival is not None:
         ref = f"alternatives.{rival}.measurement.value"
-        if rival in eligible and scores[rival] < value:
+        rival_mae, rival_p, rival_q, _ = ranks[rival]
+        if rival in eligible and ranks[rival] < rank(value, view["proposal"]):
             return block(
-                f"{rival} has lower eligible MAE {scores[rival]} than {value}.",
+                f"{rival} ranks ahead with MAE {rival_mae}, p={rival_p} and q={rival_q}.",
                 "objective.success",
                 "measurement.value",
                 ref,
             )
         review["refs"].append(ref)
-        review["check"] += f" Strongest rival {rival} scored {scores[rival]}."
+        review["check"] += f" Strongest rival {rival} scored {rival_mae}."
     losses = [k for k in counts if Fraction(candidate[k]) > Fraction(control[k])]
+    if score["regressions"] != len(losses):
+        return block("Regression count disagrees with per-gauge errors.", "result.scores")
     return {
         **review,
+        "checks": {
+            "objective": {
+                "passed": True,
+                "statement": OBJECTIVE,
+                "check": (
+                    f"Extrapolation reduced pooled MAE from {reference} to {value} "
+                    f"with a certified maximum sensitivity of {worst}/10."
+                ),
+                "refs": ["measurement.value", "measurement.reference", "verification.status"],
+            },
+            "acceptance": {
+                "passed": True,
+                "statement": ACCEPTANCE,
+                "check": review["check"] + " No eligible rule ranks ahead by MAE, then p and q.",
+                "refs": ["measurement.value", "measurement.reference", "result.counts"],
+            },
+            "constraints": {
+                "passed": True,
+                "statement": CONSTRAINTS,
+                "check": f"Z3 proved the bound. Aligned errors reach the maximum of {worst}/10.",
+                "refs": ["verification.status", "proposal.inputs"],
+            },
+            "implementation": {
+                "passed": True,
+                "statement": view["requirements"]["implementation"],
+                "check": (
+                    f"The formula with p={p}, q={q} matches the three-reading protocol "
+                    "and the replay against persistence."
+                ),
+                "refs": [
+                    "formalization.model",
+                    "design.protocol",
+                    "design.inputs",
+                    "design.replay",
+                ],
+            },
+        },
         "rival": rival,
         "counterevidence": (
             f"Persistence did better on {', '.join(losses)}."
@@ -412,14 +537,11 @@ def audit(stage, view):
 
 
 PROBLEM = {
-    "objective": "Can extrapolation beat persistence within the gauge sensitivity limit?",
+    "objective": OBJECTIVE,
     "baseline": "persistence",
     "metric": "mae",
-    "acceptance": (
-        "Strictly reduce pooled one-step MAE on matched origins. "
-        "Among eligible candidates select the minimum pooled development MAE."
-    ),
-    "constraints": "Independent real errors in [-1,1] must change forecasts by at most 1.4.",
+    "acceptance": ACCEPTANCE,
+    "constraints": CONSTRAINTS,
     "criteria": [{"field": "coverage", "op": "==", "threshold": 1}],
 }
 

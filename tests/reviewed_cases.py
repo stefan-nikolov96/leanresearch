@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
+from leanresearch.requirements import requirements
 from leanresearch.reviewed import run_reviewed
 
 
@@ -18,6 +19,7 @@ OBJECTIVE = dict(
     success="Strictly lower matched MAE",
     constraints="Lagged inputs only",
 )
+REVERSAL_RULES = requirements(OBJECTIVE)
 PROBLEM = dict(
     objective=OBJECTIVE["question"],
     acceptance=OBJECTIVE["success"],
@@ -54,8 +56,68 @@ def comparison(stage, view):
     return dict(refs=REFS[stage], check=check)
 
 
-def approval(stage, view):
-    response = comparison(stage, view)
+def checked_selection(view, response):
+    score = view["measurement"]
+    design = view["design"]
+    inputs = design.get("inputs", {})
+    if score["metric"] == "pipes":
+        from tests.metric_cases import FLIGHT_RULES
+
+        rules = FLIGHT_RULES
+        passed = (
+            score["value"] > score["reference"]
+            and design["protocol"] == "Matched layouts"
+            and inputs == {"plan": "compact"}
+        )
+        goal = "Pipes cleared on the same layouts compare survival up to the episode cap."
+        gain = f"The compact policy cleared {score['value']} pipes against {score['reference']} for repeat."
+        constraint = "The compact and repeat policies used matched layouts."
+    else:
+        rules = REVERSAL_RULES
+        passed = (
+            score["metric"] == "MAE"
+            and score["value"] < score["reference"]
+            and design["protocol"] == "Matched windows"
+            and (
+                not inputs
+                or inputs in ({"average": True}, {"p": 2, "q": 2})
+                or inputs.get("lag", 0) > 0
+            )
+        )
+        goal = "Matched error compares the proposed correction with repeating the last reading."
+        gain = f"Matched MAE fell from {score['reference']} to {score['value']}."
+        constraint = f"{design['protocol']} uses the preceding readings only."
+    if view.get("requirements") != rules or not passed:
+        return dict(
+            level=5,
+            refs=[
+                "objective.question",
+                "objective.success",
+                "objective.constraints",
+                "measurement.value",
+            ],
+            concern="This comparison does not establish all the stated requirements.",
+        )
+
+    def finding(key, text, *refs):
+        return dict(statement=rules[key], passed=True, check=text, refs=list(refs))
+
+    response["checks"] = dict(
+        objective=finding("objective", goal, "design.protocol", "measurement.value"),
+        acceptance=finding("acceptance", gain, "measurement.value", "measurement.reference"),
+        constraints=finding("constraints", constraint, "design.protocol"),
+        implementation=finding(
+            "implementation",
+            f"Replay {design['protocol']} with {inputs or view['proposal']['idea']}.",
+            "design.protocol",
+            "design.inputs" if inputs else "proposal.idea",
+        ),
+    )
+    return response
+
+
+def approval(stage, view, **verdict):
+    response = dict(comparison(stage, view), **verdict)
     if stage == "selection":
         alternatives = view["alternatives"]
         scores = {k: v["measurement"]["value"] for k, v in alternatives.items()}
@@ -69,15 +131,16 @@ def approval(stage, view):
             scope="Matched development windows only.",
             responses=[],
         )
+        return checked_selection(view, response)
     return response
 
 
 def approve(stage, view):
-    return dict(verdict="PASS", **approval(stage, view))
+    return approval(stage, view, verdict="PASS")
 
 
 def audit(stage, view):
-    return dict(level=0, **approval(stage, view))
+    return approval(stage, view, level=0)
 
 
 def note(stage, level, concern, view=None):
@@ -164,6 +227,41 @@ class ReviewedTests(unittest.TestCase):
         calls = sum(k not in ("research", "selection", "confirmation") for k in self.kinds)
         self.assertEqual(calls, result["callbacks"])
         return result
+
+    def test_selection_objects_to_an_unrecognized_acceptance_threshold(self):
+        result = self.run_study(objective=dict(OBJECTIVE, success="MAE must be lower than 1."))
+        self.assertIn("reverse", result["rejected"])
+        self.assertIsNone(result["nomination"])
+        self.confirm.assert_not_called()
+
+    def test_protocol_rejects_an_unrelated_question_before_confirmation(self):
+        from benchmarks import protocol
+
+        with patch.dict(protocol.OBJECTIVE, question="How long does each forecast take?"):
+            result = protocol.run("happy")
+        self.assertEqual(result["status"], "retained")
+        self.assertEqual(result["rejected"], ["clip"])
+        self.assertEqual(result["confirmed"], [])
+
+    def test_unconfirmed_drift_rejects_a_changed_constraint(self):
+        from functools import partial
+        from examples import branch_study as demo
+
+        with patch.dict(demo.OBJECTIVE, constraints="Do not use the previous reading."):
+            result = run_reviewed(
+                self.db,
+                "drift",
+                objective=demo.OBJECTIVE,
+                policy=partial(demo.policy, model="full"),
+                screen=demo.screen,
+                audit=demo.audit,
+                audit_rate=0,
+                search_online=False,
+                tools=dict(experiment=demo.experiment, measure=demo.measure),
+            )
+        self.assertEqual(result["status"], "retained", result.get("reason"))
+        self.assertIn("full", result["rejected"])
+        self.assertIsNone(result["nomination"])
 
     def test_blind_discovery_then_reprioritize_from_reviewed_observations(self):
         def adapt(phase, view):
@@ -463,7 +561,11 @@ class ReviewedTests(unittest.TestCase):
                 approve("hypothesis", {}), refs=["facts.trace", "verification.status"]
             )
         )
-        self.tools["verification"] = lambda: {"status": "refuted"}
+        self.tools["verification"] = lambda: dict(
+            status="refuted",
+            mode="prove",
+            checked=dict(claim="Uniform improvement", domain="All inputs"),
+        )
         result = self.run_study(policy=formal, screen=pass_with_solver)
         self.assertIn("refuted", result["rejected"]["reverse"]["objection"])
         pass_with_solver.assert_not_called()

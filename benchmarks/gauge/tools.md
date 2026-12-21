@@ -46,7 +46,9 @@ Implement `policy(phase, view)`. Use the callback reference for special cases.
   Apply the tie rule even against persistence. Use the frozen nomination.
 
 Register `experiment(**inputs)` and `measure(view)`, plus `verification(**kwargs)`
-for any required check. Measure `view["result"]` with the fixed metric and
+for any required check. Alongside the solver mode and status, return a
+`checked` object with the exact `claim` and `domain` generated from the
+verified parameters. Measure `view["result"]` with the fixed metric and
 baseline. Return metric, baseline, integer p and q, pooled candidate MAE as
 value, persistence MAE as reference, and boolean meets_rule.
 
@@ -60,7 +62,12 @@ cite objective.metric and measurement.value and classify prediction as
 supported, refuted or unresolved. For `audit("selection", view)` cite
 objective.success and measurement.value, name the strongest completed rival
 (null if none), cite alternatives.ID.measurement.value when present, and
-give counterevidence and scope. Address open concerns. Read the full
+give counterevidence and scope. Address open concerns. For each entry in
+`view["requirements"]` return a finding under the same key in `checks`.
+Supply the exact `statement`, boolean `passed`, a concrete `check` and
+`refs`. Cite measurement.value and measurement.reference for acceptance
+and design.protocol with design.inputs for implementation. Block a failed
+condition. Read the full
 reference for objections, uncertain outcomes, diagnostics and repairs.
 
 - `check([premises], claim)` checks Z3 assertions. Use `z3.BoolVal(True)` or

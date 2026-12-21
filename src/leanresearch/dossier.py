@@ -1,5 +1,9 @@
 """Research dossiers are JSON records. Shared observations stay in the investigation."""
 
+from hashlib import sha256
+
+from .journal import _evidence_json
+
 
 def _text(value):
     return isinstance(value, str) and bool(value.strip())
@@ -31,6 +35,29 @@ def new_dossier(proposal, step):
     )
 
 
+def verification_step(dossier, rows):
+    """Match the current claim to its last verification after any repairs."""
+    step = next((i for i in reversed(dossier["steps"]) if rows[i]["kind"] == "verification"), None)
+    checked = rows[step]["data"] if step else {}
+    require(
+        step
+        and step == dossier.get("verification_step", step)
+        and checked.get("step") == step
+        and checked.get("proposal") == dossier["proposal"]["id"]
+        and checked.get("error") is None
+        and _evidence_json(checked.get("inputs"))
+        == _evidence_json(dossier["formalization"]["verification"])
+        and _evidence_json(checked.get("result")) == _evidence_json(dossier["verification"]),
+        "Missing or incompatible verification",
+    )
+    return step
+
+
+def result_digest(result):
+    """Keep the original result in the journal and a fingerprint in the checkpoint."""
+    return sha256(_evidence_json(result).encode()).hexdigest()
+
+
 def measurement_step(dossier, rows):
     """Match the current trial and its last reviewed measurement after any repairs."""
     trial = dossier["experiment_step"]
@@ -42,9 +69,13 @@ def measurement_step(dossier, rows):
         step
         and step > trial
         and rows[trial]["kind"] == "experiment"
-        and test.get("inputs") == dossier["design"]["inputs"]
+        and _evidence_json(test.get("inputs")) == _evidence_json(dossier["design"]["inputs"])
         and isinstance(test.get("result"), dict)
         and test["result"]
+        and (
+            "result_digest" not in dossier
+            or dossier["result_digest"] == result_digest(test["result"])
+        )
         and all(
             rows[i]["data"].get("step") == i
             and rows[i]["data"].get("proposal") == dossier["proposal"]["id"]
@@ -52,7 +83,8 @@ def measurement_step(dossier, rows):
             for i in (trial, step)
         )
         and isinstance(measured, dict)
-        and score == {k: v for k, v in measured.items() if k != "opportunities"},
+        and _evidence_json(score)
+        == _evidence_json({k: v for k, v in measured.items() if k != "opportunities"}),
         "Missing or incompatible measurement",
     )
     return step
@@ -120,6 +152,11 @@ def pass_references(view):
         "evidence": [["objective.metric", "objective.success"], ["measurement.value"]],
         "selection": [["objective.success"], ["measurement.value"]],
     }[view["stage"]]
+    evidence = view.get("objective", {}).get("evidence", "empirical")
+    if evidence != "empirical" and view["stage"] in ("evidence", "selection"):
+        required = [["objective.success"], ["verification.status"]]
+        if evidence == "computation":
+            required.append(["verification.value"])
     if "pilot" in view:
         required.append(["pilot." + key for key in view["pilot"]])
     return required
@@ -208,9 +245,14 @@ def review_level(view, response):
                 "Compare the strongest completed rival",
             )
             if rival:
+                prefix = f"alternatives.{rival}.measurement."
+                field = {"proof": "status", "computation": "value"}.get(
+                    view["objective"].get("evidence")
+                )
                 require(
                     any(
-                        r.startswith(f"alternatives.{rival}.measurement.") for r in response["refs"]
+                        r == prefix + field if field else r.startswith(prefix)
+                        for r in response["refs"]
                     ),
                     "Cite the rival's measurement",
                 )
@@ -296,8 +338,15 @@ def repair(dossier, route, feedback):
     """Invalidate dependent material. Journal steps remain available for inspection."""
     keep = {
         "formalize": (),
-        "design": ("formalization", "verification"),
-        "measure": ("formalization", "verification", "design", "experiment_step"),
+        "design": ("formalization", "verification", "verification_step"),
+        "measure": (
+            "formalization",
+            "verification",
+            "verification_step",
+            "design",
+            "experiment_step",
+            "result_digest",
+        ),
     }
     require(route in keep, "Invalid repair route")
     if route == "design":
@@ -307,13 +356,16 @@ def repair(dossier, route, feedback):
     for key in (
         "formalization",
         "verification",
+        "verification_step",
         "design",
         "experiment_step",
+        "result_digest",
         "measurement",
         "concern",
         "pilot",
         "selection_reason",
         "evidence",
+        "evidence_digest",
     ):
         if key not in keep[route]:
             dossier.pop(key, None)

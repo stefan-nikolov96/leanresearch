@@ -1,7 +1,8 @@
 """Exploratory observations from completed branches, separate from parent trials."""
 
 from .criteria import finite_number
-from .dossier import _text, measurement_step, require, unresolved
+from .requirements import matches_claim, direct_measurement
+from .dossier import _text, measurement_step, require, unresolved, verification_step
 
 
 def _observation(parent, child, dossier):
@@ -33,45 +34,58 @@ def outcome(child, key, run_id):
     dossier = child["dossiers"][key]
     if unresolved(dossier):
         result["needs_follow_up"] = True
-    if "verification" in dossier:
+    if "verification" in dossier and matches_claim(
+        dossier["formalization"], dossier["verification"]
+    ):
         result["verification"] = dossier["verification"]["status"]
-    if dossier["status"] == "completed" and not _scalar_score(dossier["measurement"]):
+        result["checked"] = dossier["verification"]["checked"]
+    if (
+        dossier["status"] == "completed"
+        and "experiment_step" in dossier
+        and not _scalar_score(dossier["measurement"])
+    ):
         return dict(result, status="unsupported")
     return dict(result, status=dossier["status"])
 
 
 def collect(parent, name, child, rows):
-    """Keep the final reviewed score of each new experiment, including losses."""
+    """Keep the reviewed evidence of each new result, including losses."""
     origin = child["spec"]["origin"]
+    kind = child["spec"]["objective"].get("evidence", "empirical")
     observations = []
     for proposal, dossier in child["dossiers"].items():
         if dossier["status"] != "completed" or not dossier["assessment"]["valid"]:
             continue
-        trial = dossier["experiment_step"]
-        if trial <= origin["callbacks"]:
-            continue
-        step = measurement_step(dossier, rows)
-        score = dossier["measurement"]
-        require(_scalar_score(score), "Branch measurements need scalar values")
+        source = dict(run_id=name, fork_id=origin["checkpoint_id"], proposal=proposal)
+        if kind == "empirical":
+            trial = dossier["experiment_step"]
+            if trial <= origin["callbacks"]:
+                continue
+            source.update(experiment_step=trial, measure_step=measurement_step(dossier, rows))
+            score = dossier["measurement"]
+            require(_scalar_score(score), "Branch measurements need scalar values")
+            evidence = {
+                k: score[k] for k in ("metric", "baseline", "value", "reference", "meets_rule")
+            }
+            evidence["protocol"] = dossier["design"]["protocol"]
+        else:
+            step = verification_step(dossier, rows)
+            if step <= origin["callbacks"]:
+                continue
+            source["verification_step"] = step
+            evidence = direct_measurement(dossier["verification"])
         observations.append(
             dict(
                 exploratory=True,
                 observation=_observation(parent, child, dossier),
                 idea=dossier["proposal"]["idea"],
-                protocol=dossier["design"]["protocol"],
-                source=dict(
-                    run_id=name,
-                    fork_id=origin["checkpoint_id"],
-                    proposal=proposal,
-                    experiment_step=trial,
-                    measure_step=step,
-                ),
-                **{k: score[k] for k in ("metric", "baseline", "value", "reference", "meets_rule")},
+                source=source,
+                **evidence,
             )
         )
         if checks := dossier["assessment"]["criteria"]:
             observations[-1]["criteria"] = checks
-    require(observations, "Branch has no new reviewed experiments")
+    require(observations, "Branch has no new reviewed evidence")
     return observations
 
 

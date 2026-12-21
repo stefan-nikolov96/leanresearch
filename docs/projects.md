@@ -88,7 +88,7 @@ project = Project(Path(".leanresearch/projects"), "gauges")
 problem = project.describe()["problems"]["errors"]
 ```
 
-Include the metric and baseline together for workflow B. Omit both when grouping earlier studies with different metrics. The Python API accepts `project.problem("errors", **problem)` including optional numeric `criteria` and `metric_bound`. Keep the broader catalog private. Only the supplied problem reaches the workflow.
+Use a metric and baseline together for an empirical study. Use `--evidence proof` or `--evidence computation` without either field for a [direct check](reviewed.md#connect-an-agent). For a descriptive grouping of earlier studies, supply only the objective, constraints and acceptance rule. The Python API accepts `project.problem("errors", **problem)` including optional named `requirements`, numeric `criteria` and an empirical `metric_bound`. Keep the broader catalog private. Only the supplied problem reaches the workflow.
 
 The host receives `result["solution"]` directly. To [retrieve a confirmed proposal](reviewed.md#read-the-solution-proposal) later, use the saved journal and run ID. The original run settings govern the result even if the project changes.
 

@@ -1,13 +1,17 @@
 """Reopen a research direction without losing the approved experiment."""
 
 from importlib.util import find_spec
+import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import Mock, call
 
-from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import IDEA, OBJECTIVE, approve, audit, measure, policy
+from leanresearch.journal import Journal
+from leanresearch.reviewed import Study, run_reviewed
+from tests.reviewed_cases import IDEA, OBJECTIVE, approve, audit, measure, policy, qualify
 
 
 CHALLENGE = dict(
@@ -144,6 +148,67 @@ class DirectionTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in reviewer.call_args_list], ["selection", "selection"])
         self.confirm.assert_called_once()
         self.assertEqual(self.confirm.call_args.args[0]["proposal"], "mean")
+
+    def test_qualified_renomination_preserves_an_objection_without_a_claim(self):
+        def decide(phase, view):
+            if phase == "argue":
+                return dict(
+                    route="reconsider",
+                    impact="A different mechanism could perform better.",
+                    reason="Paired noise might explain the gain.",
+                    refs=["objective.success", "measurement.value"],
+                )
+            reply = policy(phase, view)
+            if phase == "prioritize" and view["opportunities"]:
+                reply["comparison"] = dict(
+                    opportunity=next(iter(view["opportunities"])),
+                    reason="Testing the alternative requires fresh paired observations.",
+                )
+            return reply
+
+        def review(stage, view):
+            if stage == "selection" and not view["comments"]:
+                return OBJECTION
+            reply = audit(stage, view)
+            if stage == "selection":
+                reply["responses"] = [qualify(view["comments"][0])]
+            return reply
+
+        study = Study(
+            self.db,
+            "direction",
+            objective=OBJECTIVE,
+            policy=decide,
+            screen=approve,
+            audit=review,
+            audit_rate=0,
+            tools=dict(experiment=self.trial, measure=measure),
+            confirm=self.confirm,
+        )
+        result = study.start()
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        handoff = result["solution"]
+        (objection,) = result["dossiers"]["reverse"]["comments"]
+        self.assertEqual(
+            handoff["limitations"]["qualifications"],
+            [
+                dict(
+                    step=objection["id"],
+                    concern=OBJECTION["concern"],
+                    reason=qualify(objection)["reason"],
+                )
+            ],
+        )
+        journal = Journal(self.db)
+        before = journal.entries("direction")
+        self.assertEqual(study.resume()["solution"], handoff)
+        exported = subprocess.check_output(
+            [sys.executable, "-m", "leanresearch", "solution", str(self.db), "direction"]
+        )
+        self.assertEqual(json.loads(exported), handoff)
+        self.assertEqual(journal.entries("direction"), before)
+        self.trial.assert_called_once()
+        self.confirm.assert_called_once()
 
     def test_comparing_an_ordinary_opportunity_keeps_other_rivals_blind(self):
         def review(stage, view):

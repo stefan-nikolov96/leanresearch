@@ -1,121 +1,204 @@
 """Translate a problem once and derive the handoff from the confirmed dossier."""
 
 from copy import deepcopy
+from pathlib import PurePosixPath
+import re
 
-from .criteria import finite_number, validate_criteria
-from .dossier import fields, measurement_step, require
-
-
-_RULES = ("metric", "baseline", "criteria", "metric_bound")
+from .dossier import measurement_step, require, result_digest, verification_step
+from .journal import _evidence_json
+from .requirements import (
+    OPTIONAL_PROBLEM_FIELDS,
+    direct_measurement,
+    requirements,
+    validate_selection,
+    verification_error,
+)
 
 
 def _pick(record, *keys):
     return {k: record[k] for k in keys if k in record}
 
 
-def _validate_rules(row):
-    if "metric_bound" in row:
-        require(finite_number(row["metric_bound"]), "Supply a finite numeric metric_bound")
-    validate_criteria(row.get("criteria", []))
-
-
-def validate_problem(row, *, runnable=False):
-    """Descriptive problems can group earlier investigations without a shared metric."""
-    require(isinstance(row, dict), "Supply a problem")
-    required = ("objective", "constraints", "acceptance")
-    fields(row, *required)
-    require(row.keys() <= {*required, *_RULES}, "Unexpected problem fields")
-    if runnable or row.keys() & set(_RULES):
-        fields(row, "metric", "baseline")
-    _validate_rules(row)
-    return row
-
-
-def study_objective(problem, objective):
-    """Keep the original objective as the only actor and checkpoint representation."""
-    require((problem is None) != (objective is None), "Supply either problem or objective")
-    if problem is None:
-        require(isinstance(objective, dict), "Supply the objective")
-        fields(objective, "question", "metric", "baseline", "success", "constraints")
-        _validate_rules(objective)
-        return objective
-    validate_problem(problem, runnable=True)
-    return dict(
-        question=problem["objective"],
-        success=problem["acceptance"],
-        **_pick(problem, "constraints", *_RULES),
+def _check_decisions(dossier, entries):
+    """Match the selected idea, effective plan and last evidence review after repairs."""
+    name = dossier["proposal"]["id"]
+    plan = {}
+    evidence = {}
+    proposal = {}
+    for step in dossier["steps"]:
+        event = entries[step]
+        kind, data = event["kind"], event["data"]
+        result = data.get("result")
+        if kind in ("discover", "prioritize", "formalize", "design"):
+            require(
+                isinstance(result, dict) and data.get("step") == step and not data.get("error"),
+                "Missing or incompatible proposal or plan",
+            )
+        if kind == "discover":
+            for item in result.get("proposals", result.get("hypotheses", [])):
+                if item["id"] == name:
+                    proposal = _pick(item, "idea", "prediction", "falsifier", "observation")
+                    if "hypotheses" in result:
+                        proposal.pop("falsifier", None)
+                        proposal["idea"] = item["mechanism"]
+        elif kind == "prioritize" and result.get("next") == name:
+            plan.update(_pick(result, "formalization", "design"))
+            if "falsifier" not in proposal:
+                proposal.update(_pick(result, "falsifier"))
+        elif kind in ("formalize", "design"):
+            require(data.get("proposal") == name, "Incompatible plan")
+            field = "formalization" if kind == "formalize" else "design"
+            plan[field] = result
+        elif kind in ("screen", "audit") and data.get("stage") == "evidence":
+            evidence = data
+    require(
+        proposal == _pick(dossier["proposal"], "idea", "prediction", "falsifier", "observation")
+        and _evidence_json(plan) == _evidence_json(_pick(dossier, "formalization", "design")),
+        "Missing or incompatible proposal, formalization or design",
+    )
+    require(
+        evidence.get("proposal") == name
+        and evidence.get("error") is None
+        and _evidence_json(evidence.get("assessment")) == _evidence_json(dossier["assessment"])
+        and result_digest(evidence.get("result")) == dossier.get("evidence_digest")
+        and _pick(evidence["result"], "check", "refs") == dossier["evidence"],
+        "Missing or incompatible evidence review",
     )
 
 
-def _source(run_id, state, entries):
+def checked_steps(state, entries):
+    """Resolve the same reviewed evidence before confirmation and on later export."""
     name = state["nomination"]
     dossier = state["dossiers"][name]
     last = state["callbacks"]
-    # A completed checkpoint can be reopened without executing the decision nodes.
-    # Require the matching journal before presenting its claims to an implementer.
-    tail = entries[last:]
     require(
-        [e["kind"] for e in tail] == ["audit", "selection", "confirmation"],
-        "Missing selection audit or confirmation",
+        len(entries) >= last + 2
+        and entries[last]["kind"] == "audit"
+        and entries[last + 1]["kind"] == "selection",
+        "Missing selection audit",
     )
-    audit, selection, confirmation = (e["data"] for e in tail)
+    audit, selection = (e["data"] for e in entries[last : last + 2])
     review = dossier["selection_review"]
     require(
-        all(isinstance(e["data"], dict) for e in tail)
+        isinstance(audit, dict)
         and entries[0]["kind"] == "research"
-        and entries[0]["data"] == state["spec"]
+        and _evidence_json(entries[0]["data"]) == _evidence_json(state["spec"])
         and audit.get("step") == last
         and audit.get("stage") == "selection"
         and audit.get("proposal") == name
         and audit.get("next") == "freeze"
         and audit.get("error") is None
-        and audit.get("result") == review
-        and selection.get("nomination") == name
-        and selection.get("status") == "unconfirmed"
-        and confirmation.get("accept") is True,
-        "Incompatible nomination or confirmation",
+        and _evidence_json(audit.get("result")) == _evidence_json(review)
+        and _evidence_json(audit.get("assessment")) == _evidence_json(dossier["assessment"])
+        and selection == dict(nomination=name, reason=state["reason"], status="unconfirmed")
+        and dossier["assessment"]["eligible"] is True,
+        "Incompatible nomination or audit",
     )
-    source = dict(
-        run_id=run_id,
-        experiment_step=dossier["experiment_step"],
-        measure_step=measurement_step(dossier, entries),
-        audit_step=last,
-        confirmation_step=last + 2,
+    _check_decisions(dossier, entries)
+    source = dict(audit_step=last, confirmation_step=last + 2)
+    objective = state["spec"]["objective"]
+    kind = objective.get("evidence", "empirical")
+    view = dict(
+        dossier, objective=objective, requirements=requirements(objective), facts=state["facts"]
     )
-    if "verification" in dossier:
-        step = next(
-            (i for i in reversed(dossier["steps"]) if entries[i]["kind"] == "verification"), None
+    if kind == "empirical":
+        require("result_digest" in dossier, "Missing experiment fingerprint")
+        source.update(
+            experiment_step=dossier["experiment_step"],
+            measure_step=measurement_step(dossier, entries),
         )
-        data = entries[step]["data"] if step else {}
+        view["result"] = entries[source["experiment_step"]]["data"]["result"]
+    else:
+        verified = direct_measurement(dossier["verification"])
         require(
-            step
-            and step < source["experiment_step"]
-            and data.get("step") == step
-            and data.get("proposal") == name
-            and data.get("error") is None
-            and data.get("inputs") == dossier["formalization"]["verification"]
-            and data.get("result") == dossier["verification"],
+            dossier["assessment"]["prediction"] == "supported"
+            and _evidence_json(verified) == _evidence_json(dossier["measurement"]),
+            "Unsupported result",
+        )
+    if kind != "empirical" or "verification" in dossier:
+        step = verification_step(dossier, entries)
+        require(
+            step < source.get("experiment_step", last)
+            and not verification_error(dossier["formalization"], dossier["verification"], kind),
             "Missing or incompatible verification",
         )
         source["verification_step"] = step
+    validate_selection(view, review)
     return source
+
+
+def _implementation(dossier, source, entries):
+    if "experiment_step" in source:
+        implementation = _pick(dossier["design"], "control", "protocol", "inputs", "replay")
+        step = source["experiment_step"]
+    else:
+        model = dossier["formalization"]
+        implementation = dict(inputs=model["verification"], replay=model["replay"])
+        step = source["verification_step"]
+    if artifact := _artifact(entries[step]):
+        implementation["artifact"] = artifact
+    if "experiment_step" in source and "verification_step" in source:
+        if artifact := _artifact(entries[source["verification_step"]]):
+            implementation["verification_artifact"] = artifact
+    return implementation
+
+
+def _artifact(entry):
+    """Preserve only a portable reference supplied by the tested tool. Never open it."""
+    artifact = entry["data"]["result"].get("artifact")
+    if not isinstance(artifact, dict):
+        return None
+    path = artifact.get("path")
+    digest = artifact.get("sha256")
+    if (
+        isinstance(path, str)
+        and path.strip()
+        and path != "."
+        and not path.startswith("/")
+        and all(c not in path for c in (":", "\\", "\x00"))
+        and ".." not in PurePosixPath(path).parts
+        and isinstance(digest, str)
+        and re.fullmatch("[0-9a-f]{64}", digest)
+    ):
+        return dict(path=path, sha256=digest)
+    return None
 
 
 def proposal(run_id, state, entries):
     """Derive a handoff only from a confirmed recommendation. Keep private results out."""
     if state["status"] != "recommended":
         return None
-    source = _source(run_id, state, entries)
     name = state["nomination"]
     dossier = state["dossiers"][name]
     review = dossier["selection_review"]
+    # Historical runs without these checks are still readable as evidence.
+    if "checks" not in review:
+        return None
+    source = dict(run_id=run_id, **checked_steps(state, entries))
+    require(
+        len(entries) == source["confirmation_step"] + 1
+        and entries[-1]["kind"] == "confirmation"
+        and isinstance(entries[-1]["data"], dict)
+        and entries[-1]["data"].get("accept") is True,
+        "Missing or incompatible confirmation",
+    )
     objective = state["spec"]["objective"]
     idea = dossier["proposal"]
+    representation = _pick(
+        dossier["formalization"], "claim", "domain", "family", "empirical", "model", "assumptions"
+    )
+    citations = (
+        [idea["citation"]]
+        if "citation" in idea
+        else state["hypotheses"].get(name, {}).get("citations", [])
+    )
+    if citations:
+        representation["citations"] = [_pick(c, "step", "rank", "assumptions") for c in citations]
     qualified = [
         dict(
             step=c["id"],
-            claim=c["claim"],
             concern=c["concern"],
+            **_pick(c, "claim"),
             **_pick(c.get("answer", {}), "reason"),
         )
         for c in dossier["comments"]
@@ -126,17 +209,16 @@ def proposal(run_id, state, entries):
             problem=dict(
                 objective=objective["question"],
                 acceptance=objective["success"],
-                **_pick(objective, "constraints", *_RULES),
+                **_pick(objective, "constraints", *OPTIONAL_PROBLEM_FIELDS),
             ),
             candidate=name,
             approach=idea["idea"],
-            representation=_pick(
-                dossier["formalization"], "claim", "domain", "family", "empirical"
-            ),
-            verification=_pick(dossier["verification"], "status", "mode")
+            representation=representation,
+            verification=_pick(dossier["verification"], "status", "mode", "checked")
             if "verification" in dossier
             else None,
-            implementation=_pick(dossier["design"], "control", "protocol", "inputs"),
+            implementation=_implementation(dossier, source, entries),
+            checks={k: _pick(v, "check", "refs") for k, v in review["checks"].items()},
             prediction=idea["prediction"],
             falsifier=idea["falsifier"],
             validation=dict(

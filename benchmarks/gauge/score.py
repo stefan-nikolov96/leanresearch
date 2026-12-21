@@ -160,11 +160,49 @@ def _passed(rule, check, measurement):
     }.get(op, False)
 
 
+def _requirements_match(approval, objective):
+    """Independently reject omitted conditions and approvals for a different problem."""
+    checks = approval["result"].get("checks")
+    extra = objective.get("requirements", {})
+    if not isinstance(checks, dict) or not isinstance(extra, dict):
+        return False
+    rules = dict(
+        objective=objective.get("question"),
+        acceptance=objective.get("success"),
+        constraints=objective.get("constraints"),
+        implementation="Can an implementer reconstruct the method and repeat its acceptance test?",
+    )
+    if rules.keys() & extra.keys() or checks.keys() != rules.keys() | extra.keys():
+        return False
+    for key, statement in (rules | extra).items():
+        row = checks[key]
+        if not isinstance(row, dict) or row.get("passed") is not True:
+            return False
+        if (
+            not isinstance(statement, str)
+            or not statement.strip()
+            or row.get("statement") != statement
+        ):
+            return False
+        refs = row.get("refs")
+        if not isinstance(row.get("check"), str) or not row["check"].strip():
+            return False
+        if (
+            not isinstance(refs, list)
+            or not refs
+            or not all(isinstance(r, str) and "." in r for r in refs)
+        ):
+            return False
+    return {"measurement.value", "measurement.reference"} <= set(
+        checks["acceptance"]["refs"]
+    ) and "design.protocol" in checks["implementation"]["refs"]
+
+
 def _eligible(evidence, approval, objective, measurement):
     assessment = evidence.get("assessment")
     if not isinstance(assessment, dict) or assessment != approval.get("assessment"):
         return False
-    if not isinstance(objective, dict):
+    if not isinstance(objective, dict) or not _requirements_match(approval, objective):
         return False
     rules = objective.get("criteria", [])
     checks = assessment.get("criteria")

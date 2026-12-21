@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
-from tests.reviewed_cases import OBJECTIVE, REFS, measure, policy, two_proposals
+from tests.reviewed_cases import OBJECTIVE, REFS, checked_selection, measure, policy, two_proposals
 
 
 def review(stage, view):
@@ -17,7 +17,7 @@ def review(stage, view):
         refs = ["objective.success", "measurement.value"]
         if rival:
             refs.append(f"alternatives.{rival}.measurement.value")
-        return dict(
+        response = dict(
             level=0,
             refs=refs,
             check="Pooled error beats repeat on the same windows.",
@@ -25,6 +25,7 @@ def review(stage, view):
             counterevidence="Some windows still favor repeat.",
             scope="Only pooled error on these windows improved.",
         )
+        return checked_selection(view, response)
     checks = {
         "hypothesis": "Paired updates let us test a reversal on delayed readings.",
         "experiment": "The design uses only the preceding pair to reverse the move.",

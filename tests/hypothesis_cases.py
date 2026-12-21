@@ -125,7 +125,13 @@ class HypothesisTests(unittest.TestCase):
             self.assertNotEqual(phase, "formalize")
             return policy(phase, view)
 
-        self.tools["verification"] = Mock(return_value={"status": "refuted"})
+        self.tools["verification"] = Mock(
+            return_value=dict(
+                status="refuted",
+                mode="prove",
+                checked=dict(domain="Unit interval", claim="Doubling is bounded by one"),
+            )
+        )
         result = self.run_study(decide)
         self.assertEqual(result["status"], "retained", result["reason"])
         self.tools["verification"].assert_called_once()
@@ -301,6 +307,10 @@ class HypothesisTests(unittest.TestCase):
         result = self.run_study(decide)
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(result["hypotheses"]["a"]["citations"][0]["step"], 3)
+        self.assertEqual(
+            result["solution"]["representation"]["citations"],
+            [{key: CITATION[key] for key in ("step", "rank", "assumptions")}],
+        )
         self.assertEqual(result["leads"][0]["hit"]["formal_name"], "A")
         self.assertEqual(result["leads"][0]["source_query"], QUESTION["query"])
         self.assertEqual(self.tools["search"].call_count, 2)
