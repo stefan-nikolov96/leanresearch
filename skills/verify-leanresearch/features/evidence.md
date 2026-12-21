@@ -19,7 +19,9 @@ Preconditions include a writable temporary directory.
 
 ## Check the research catalog
 
-Check that `catalog.json` lists the demo run under the sensitivity investigation. Use `make test TESTS="tests.test_projects tests.test_project_cli"` to cover the [local project commands](../../../docs/projects.md). Verify that a linked investigation preserves its original files, a missing journal stays missing and changing a registered snapshot makes the check fail. Use `leanresearch project check PROJECT` on a trusted local project. It verifies references without running submissions.
+Check that `catalog.json` lists the demo run under the sensitivity investigation. Use `make test TESTS="tests.test_projects tests.test_project_cli tests.test_handoff"` to cover the [local project commands](../../../docs/projects.md). Verify that a linked investigation preserves its original files, a missing journal stays missing and changing a registered snapshot makes the check fail. Use `leanresearch project check PROJECT` on a trusted local project. It verifies references without running submissions.
+
+Use `project handoff PROJECT INVESTIGATION PROPOSAL` to inspect one proposal. A host assessment must be labeled `host`. For a reviewed run, verify that a paused or declined nomination cannot be exported and a confirmed selection omits the private confirmation payload.
 
 ## Check a reviewed run with LangGraph
 

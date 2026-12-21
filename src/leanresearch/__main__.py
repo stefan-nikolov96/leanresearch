@@ -21,12 +21,28 @@ def _project_commands(commands):
     dataset.add_argument("id")
     dataset.add_argument("file", type=Path)
     dataset.add_argument("--source", required=True)
+    problem = actions.add_parser("problem", help="define a problem and its acceptance rule")
+    problem.add_argument("project")
+    problem.add_argument("id")
+    for field in ("objective", "constraints", "acceptance"):
+        problem.add_argument("--" + field, required=True)
     study = actions.add_parser("investigate", help="start or link an investigation")
     study.add_argument("project")
     study.add_argument("id")
     study.add_argument("--question", required=True)
+    study.add_argument("--problem", dest="problem_id", help="problem ID in this project")
     study.add_argument("--dataset", action="append", default=[], help="dataset ID, repeatable")
     study.add_argument("--link", type=Path, help="existing work directory to register in place")
+    for name, description in (
+        ("propose", "register a solution proposal from a JSON document"),
+        ("handoff", "export one checked proposal for supervised implementation"),
+    ):
+        action = actions.add_parser(name, help=description)
+        action.add_argument("project")
+        action.add_argument("investigation")
+        action.add_argument("id")
+        if name == "propose":
+            action.add_argument("file", type=Path)
     show = actions.add_parser("show", help="inspect a project or one investigation")
     show.add_argument("project")
     show.add_argument("investigation", nargs="?")
@@ -35,20 +51,30 @@ def _project_commands(commands):
 
 
 def _project(root, command, project=None, **args):
-    from .projects import Project, catalog
+    from .projects import Project, catalog, _read
 
     if command in ("list", "check"):
         return catalog(root, project, check=command == "check")
     target = Project(root, project)
     if command == "show":
         return target.describe(args["investigation"])
-    if command == "init":
+    if command == "handoff":
+        return target.handoff(args["investigation"], args["id"])
+    if command == "propose":
+        path = target.propose(args["investigation"], args["id"], _read(args["file"]))
+    elif command == "problem":
+        path = target.problem(args.pop("id"), **args)
+    elif command == "init":
         path = target.create(args["title"])
     elif command == "dataset":
         path = target.dataset(args["id"], args["file"], args["source"])
     else:
         path = target.investigate(
-            args["id"], args["question"], datasets=args["dataset"], work=args["link"]
+            args["id"],
+            args["question"],
+            datasets=args["dataset"],
+            work=args["link"],
+            problem=args["problem_id"],
         )
     return {"path": str(path)}
 

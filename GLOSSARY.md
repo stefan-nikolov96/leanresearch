@@ -4,7 +4,11 @@ A researcher can revisit the same subject through several questions. The [workfl
 
 ## Project
 
-An ongoing body of research that groups related **investigations** and their **dataset snapshots**.
+An ongoing body of research that groups related **problems**, **investigations** and **dataset snapshots**.
+
+## Problem
+
+The outcome a researcher wants, the constraints a solution must respect and the rule for accepting it. Several **investigations** can study different aspects of the same problem.
 
 ## Dataset snapshot
 
@@ -12,7 +16,11 @@ An identifiable set of inputs or a manifest describing a specific selection of i
 
 ## Investigation
 
-One question under stated evaluation conditions. An investigation can compare multiple **runs**, draw on several **dataset snapshots**, or synthesize earlier work.
+One question under stated evaluation conditions. An investigation can compare multiple **runs**, draw on several **dataset snapshots**, or synthesize earlier work. It may end with **findings** alone.
+
+## Solution proposal
+
+An evidence-backed approach to a **problem**, prepared by the host from one **investigation**. It explains the representation, assumptions, validation and limits. It gives a developer implementation guidance and acceptance tests. It can link to a small proof of concept.
 
 ## Run
 

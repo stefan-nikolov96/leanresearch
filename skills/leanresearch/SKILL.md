@@ -11,7 +11,9 @@ Use available tools within the task's permissions and output format. A screen ca
 
 ## Organize lasting work
 
-When hosting a study, follow the [project guide](../../docs/projects.md). Register input snapshots and the investigation, keep participant runs separate, then link saved experiments, artifacts and findings. Check the project before handoff. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
+When hosting a study, follow the [project guide](../../docs/projects.md). Define the problem, constraints and acceptance rule. Register input snapshots and the investigation, keep participant runs separate, then link saved experiments, artifacts and findings. Keep the catalog with the host. A participant in an assigned workspace should use only the supplied inputs.
+
+If the evidence supports a solution proposal, explain the representation, assumptions, checks and limits. Cite the evidence and give the developer implementation guidance and acceptance tests. Link a proof of concept when useful. Check the project and use `project handoff` for supervised development. Leave inconclusive or negative results as findings.
 
 ## Reconnaissance
 

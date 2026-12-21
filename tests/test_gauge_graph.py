@@ -115,6 +115,56 @@ class ReviewedGaugeTests(unittest.TestCase):
         self.assertEqual(Fraction(scores["candidate"]["mae"]), mae(rows, p, q)[1])
         self.assertEqual(Fraction(scores["persistence"]["mae"]), mae(rows, 0, 0)[1])
 
+    def test_handoff_waits_for_the_frozen_gauge_confirmation(self):
+        from examples import gauge_reviewed as gauge
+        from leanresearch.projects import Project
+
+        with tempfile.TemporaryDirectory() as root:
+            project = Project(Path(root), "gauges")
+            project.create("Gauges")
+            project.problem(
+                "errors",
+                objective="Lower MAE",
+                constraints="Bound sensitivity",
+                acceptance="Improve pooled MAE with sensitivity at most 1.4",
+            )
+            work = Path(root) / "study"
+            work.mkdir()
+            journal = work / "study.db"
+            paused = gauge.run(journal, "practice", pause=True)
+            (work / "measurement.json").write_text(json.dumps(paused["completed"]["two"]))
+            project.investigate(
+                "pooled",
+                "Will equal weights help?",
+                problem="errors",
+                work=work,
+                runs={"B": dict(record="study.db", journal="study.db", run_id="practice")},
+                artifacts={"measurement": "measurement.json"},
+            )
+            project.propose(
+                "pooled",
+                "equal",
+                dict(
+                    run="B",
+                    candidate="two",
+                    approach="Use the two-step change.",
+                    representation="x(t) + (x(t) - x(t-2)) / 5",
+                    assumptions="Unit error bounds",
+                    validation="Development MAE beats persistence.",
+                    evidence=["measurement"],
+                    limitations="Two gauges regress.",
+                    implementation="Use the latest three observations.",
+                    acceptance_tests="Replay matched origins and verify the sensitivity bound.",
+                ),
+            )
+            with self.assertRaisesRegex(ValueError, "confirmation"):
+                project.handoff("pooled", "equal")
+            final = gauge.run(journal, "practice", resume=True)
+            self.assertEqual(final["status"], "recommended")
+            before = Journal(journal).entries("practice")
+            self.assertEqual(project.handoff("pooled", "equal")["basis"], "confirmed")
+            self.assertEqual(Journal(journal).entries("practice"), before)
+
     def test_weaker_nomination_is_challenged_before_freezing(self):
         from examples import gauge_reviewed as gauge
 

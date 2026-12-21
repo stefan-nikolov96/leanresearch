@@ -28,9 +28,22 @@ class ProjectCLI(unittest.TestCase):
             self.assertEqual(Path(created["path"]), root / "flow")
             invoke("dataset", "flow", "daily", str(sample), "--source", "Gauge")
             invoke(
+                "problem",
+                "flow",
+                "forecast",
+                "--objective",
+                "Anticipate changes",
+                "--constraints",
+                "Use past data only",
+                "--acceptance",
+                "Lower forecast error",
+            )
+            invoke(
                 "investigate",
                 "flow",
                 "trend",
+                "--problem",
+                "forecast",
                 "--question",
                 "Is there a trend?",
                 "--dataset",
@@ -42,6 +55,31 @@ class ProjectCLI(unittest.TestCase):
             details = invoke("show", "flow", "trend")
             self.assertEqual(details["investigations"]["trend"]["datasets"], ["daily"])
             self.assertIn("flow", invoke("check", "flow"))
+            record = root / "flow/investigations/trend/investigation.json"
+            row = json.loads(record.read_text())
+            row["artifacts"]["analysis"] = "bound.txt"
+            (work / "bound.txt").write_text("The correction vanishes on a constant series.")
+            record.write_text(json.dumps(row))
+            brief = Path(tmp) / "brief.json"
+            brief.write_text(
+                json.dumps(
+                    dict(
+                        approach="Test a trend correction.",
+                        representation="Add half the most recent change.",
+                        assumptions="Even spacing.",
+                        validation="Recovers persistence for constant series.",
+                        limitations="No accuracy estimate yet.",
+                        implementation="Compute the change from the last two observations.",
+                        acceptance_tests="Test against persistence on matched origins.",
+                        evidence=["analysis"],
+                    )
+                )
+            )
+            invoke("propose", "flow", "trend", "linear", str(brief))
+            packet = invoke("handoff", "flow", "trend", "linear")
+            self.assertEqual(packet["problem_id"], "forecast")
+            self.assertEqual(packet["solution"], json.loads(brief.read_text()))
+            self.assertEqual(packet["basis"], "host")
             sample.write_text("value\n9\n")
             with redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as exc:
                 invoke("check")
