@@ -298,7 +298,8 @@ class ExplorationTests(unittest.TestCase):
             del first["design"]
             return request
 
-        result = self.parent(policy=decide).start()
+        parent = self.parent(policy=decide)
+        result = parent.start()
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["explored"]["full"]["status"], "rejected")
         self.assertEqual(result["explored"]["full"]["verification"], "refuted")
@@ -308,6 +309,17 @@ class ExplorationTests(unittest.TestCase):
         self.trial.assert_called_once_with(add=0.5)
         self.assertEqual(len(result["branch_facts"]), 1)
         self.confirm.assert_not_called()
+
+        point = next(p for p in reversed(parent.history()) if p["next"] == "prioritize")
+        branch = parent.fork(point["id"], "follow-up", policy=None)
+        packet = branch.resume()["pending"]
+        comparison = packet["view"]["exploration"]
+        self.assertEqual(comparison["outcomes"], result["explored"])
+        self.assertEqual(comparison["max_concurrency"], 0)
+        rejected = branch.submit(packet["id"], plan(packet["view"]))["pending"]
+        self.assertIn("disabled", rejected["error"])
+        verify.assert_called_once()
+        self.trial.assert_called_once()
 
     def test_a_later_comparison_can_use_new_candidates_without_repeating_prior_arms(self):
         parent = self.parent(exploration_concurrency=1)

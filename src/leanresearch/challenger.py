@@ -72,11 +72,11 @@ def _material_triggers(stage, work):
     return {reason for key in _MATERIAL.get(stage, ()) for reason in _declared(work[key])}
 
 
-def focus(state):
+def focus(state, screen_triggers):
     """Put decision risks in existing reviews, without adding routine calls."""
     stage = state["stage"]
     work = state["dossiers"][state["active"]]
-    triggers = set(state.get("triggers", [])) | _material_triggers(stage, work)
+    triggers = set(screen_triggers) | _material_triggers(stage, work)
     if stage == "experiment" and not triggers.intersection({"measurement", "direction"}):
         return {}
     previous = {

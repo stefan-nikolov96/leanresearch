@@ -245,7 +245,6 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
         entries = journal.read_entries(db, run_id)
         _check_evidence(state, entries)  # Reject a committed reply ahead of the checkpoint.
         sources = [item["source"] for item in findings.pending(state).values()]
-        # A late sibling may have forked before an earlier import refreshed this request.
         forks = {point["id"]} | {source["fork_id"] for source in sources}
         imported = {source["run_id"] for source in sources}
         added = []
@@ -256,12 +255,23 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
             require(
                 origin
                 and origin["run_id"] == run_id
-                and origin["checkpoint_id"] in forks
                 and origin["callbacks"] == point["callbacks"]
                 and not child["spec"]["confirm"]
                 and objective_for(child) == objective_for(state),
                 "Expected a child of this decision",
             )
+            # A sibling may have forked between two imports, at a refresh that
+            # has no imported results of its own yet.
+            fork_id = origin["checkpoint_id"]
+            if fork_id not in forks:
+                previous, _, _ = _read(app, db, run_id, spec, fork_id)
+                require(
+                    previous["forkable"]
+                    and previous["next"] == point["next"]
+                    and previous["callbacks"] == point["callbacks"],
+                    "Expected a child of this decision",
+                )
+                forks.add(fork_id)
             require(
                 not snapshot.next
                 and not snapshot.tasks

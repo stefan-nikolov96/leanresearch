@@ -238,6 +238,31 @@ class BranchTests(unittest.TestCase):
         self.assertEqual(result["facts"], second["view"]["facts"])
         self.assertEqual(self.trial.call_count, 2)
 
+    def test_branch_from_a_refreshed_request_survives_another_late_sibling(self):
+        first, late = self.fork("first", "full"), self.fork("late", "damped")
+        first.resume()
+        self.root.aggregate(["first"])
+        refreshed = self.root.history()[-1]["id"]
+        follow_up = self.root.fork(
+            refreshed, "follow-up", policy=partial(demo.policy, model="full")
+        )
+        late.resume()
+        self.root.aggregate(["late"])
+        follow_up.resume()
+
+        packet = self.root.aggregate(["follow-up"])["pending"]
+        facts = packet["view"]["facts"]
+        sources = {
+            facts[k]["source"]["run_id"]: facts[k]["source"]["fork_id"]
+            for k in packet["view"]["changes"][-1]["facts"]
+        }
+        self.assertEqual(sources, {"first": self.point, "late": self.point, "follow-up": refreshed})
+        self.assertEqual(packet["step"], self.request["step"])
+        self.assertEqual(self.root.aggregate(["follow-up"])["pending"], packet)
+        self.root.submit(packet["id"], dict(next="discover", reason="Investigate a new mechanism"))
+        with self.assertRaises(ValueError):
+            self.root.aggregate(["follow-up"])
+
     def test_nested_finding_is_traced_by_source_even_when_local_names_collide(self):
         self.root.submit(self.request["id"], dict(next="discover", reason="Try alternatives"))
         point = self.root.history()[-1]["id"]
@@ -254,6 +279,8 @@ class BranchTests(unittest.TestCase):
         )
         peer.resume()
         nested.resume()
+        with self.assertRaisesRegex(ValueError, "child of this decision"):
+            self.root.aggregate(["nested"])
         first = self.root.aggregate(["peer"])
         packet = child.aggregate(["nested"])["pending"]
         (key,) = packet["view"]["facts"].keys() - {"trace"}

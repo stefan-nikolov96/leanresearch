@@ -85,14 +85,19 @@ class DuplicateCitationTests(unittest.TestCase):
         for target in ("blind", "unknown"):
             reply(search=dict(QUESTION, hypothesis=target))
             self.assertIn("error", packet)
+            reply(hypotheses=[dict(IDEA, id="rival", related={target: "Opposing sign"})])
+            self.assertIn("relationships", packet["error"])
+        guided = dict(IDEA, id="guided")
         reply(
-            hypotheses=[dict(IDEA, id="guided")],
+            hypotheses=[guided],
             search=dict(QUESTION, hypothesis="guided", query="Bound an absolute error"),
         )
         self.assertNotIn("error", packet)
         self.assertNotIn("blind", str(packet["view"]))
+        resumed = Study(db, "trial", **settings).pending()
+        self.assertEqual(resumed["view"]["hypotheses"], {"guided": guided})
         step = packet["view"]["searches"][-1]["step"]
-        rival = dict(IDEA, id="rival", mechanism="Other explanation")
+        rival = dict(IDEA, id="rival", mechanism="Other explanation", related={"guided": "Rival"})
         selected = dict(CITATION, hypothesis="guided", step=step)
         other = dict(CITATION, hypothesis="rival", rank=2, assumptions="Other premise")
         reply(hypotheses=[rival], citations=[selected])

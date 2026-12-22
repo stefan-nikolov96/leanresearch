@@ -11,7 +11,8 @@ def _signature(item):
     )
 
 
-def add(state, rows, step):
+def add(state, view, response, step):
+    rows = response.get("hypotheses", [])
     require(isinstance(rows, list), "Expected a hypothesis list")
     pool = state["hypotheses"]
     used = set(pool) | set(state["dossiers"]) | {"discover", "finish"}
@@ -21,7 +22,6 @@ def add(state, rows, step):
         _signature(h): k for k, h in pool.items() if h["status"] not in ("duplicate", "withdrawn")
     }
     additions = {}
-    links = {}
     for item in rows:
         require(isinstance(item, dict), "Invalid hypothesis")
         fields(item, "id", "observation", "mechanism", "prediction")
@@ -48,22 +48,28 @@ def add(state, rows, step):
                 source and source["status"] == "open" and source["observation"] == fact,
                 "Link an open opportunity with the same observation",
             )
-            if match == name:
-                links.setdefault(key, []).append(name)
         additions[name] = record
+    # A relationship may cite this batch or a visible idea, never a hidden one.
+    known = view.get("hypotheses", {}).keys() | additions.keys()
     for name, item in additions.items():
         related = item.get("related", {})
         require(
             isinstance(related, dict)
-            and all(
-                k != name and k in pool.keys() | additions.keys() and _text(reason)
-                for k, reason in related.items()
-            ),
+            and all(k != name and k in known and _text(reason) for k, reason in related.items()),
             "Describe relationships to other known hypotheses",
         )
     pool.update(additions)
     if state["phase"] == "independent":
         state["independent_step"] = step
+    # Closing an opportunity between lookups would reveal whether a guided
+    # idea duplicated a hidden one. Treat initial discovery as a single batch.
+    if state.get("initial_discovery") and "search" in response:
+        return
+    batch = pool if state.get("initial_discovery") else additions
+    links = {}
+    for name, item in batch.items():
+        if "opportunity" in item and item["status"] == "available":
+            links.setdefault(item["opportunity"], []).append(name)
     for key, names in links.items():
         state["opportunities"][key].update(status="promoted", hypotheses=names)
 

@@ -9,7 +9,8 @@ from unittest.mock import Mock, patch
 from leanresearch.dossier import review_level
 from leanresearch.journal import Journal
 from leanresearch.requirements import requirements
-from leanresearch.reviewed import run_reviewed
+from leanresearch.reviewed import Study, run_reviewed
+from tests import framing_cases as framing
 from tests.reviewed_cases import IDEA, approve, audit, policy, qualify
 
 OBJECTIVE = dict(
@@ -214,6 +215,62 @@ class MetricTests(unittest.TestCase):
     def test_metric_case_required_for_a_declared_bound(self):
         result = self.run_study(policy=policy)
         self.assertIn("metric_case", result["reason"])
+        self.trial.assert_not_called()
+
+    def test_clarified_metric_case_reaches_both_reviewers_after_restart(self):
+        rmse = dict(why="Penalize large misses", blind_spot="Outliers", alternative="MAE")
+        mae = dict(why="Linear cost", blind_spot="Extreme misses", alternative="RMSE")
+        rule = dict(metric="RMSE", baseline="repeat", acceptance="Lower error")
+        settings = dict(
+            prompt="Explain the trace.",
+            tools=dict(experiment=self.trial, measure=self.fail),
+            search_online=False,
+            audit_rate=1,
+        )
+        for name, metric, replacement, expected in (
+            ("presentation", "RMSE", {}, rmse),
+            ("changed", "MAE", {}, None),
+            ("replaced", "MAE", dict(metric_case=mae), mae),
+        ):
+            with self.subTest(name=name):
+                study = Study(self.db, name, **settings)
+                packet = study.start()["pending"]
+
+                def send(**response):
+                    nonlocal packet
+                    packet = study.submit(packet["id"], response)["pending"]
+                    self.assertNotIn("error", packet)
+
+                send(facts=framing.FACTS, brief=framing.BRIEF, evaluation=rule, metric_case=rmse)
+                send(
+                    outcome=dict(criterion="Explain the trace", rules_out="Forecast only"),
+                    skip_search="Inspect sign changes first.",
+                )
+                send(hypotheses=[framing.IDEA])
+                send(hypotheses=[])
+                send(next="clarify", reason="Resolve priorities", clarify=framing.DECISION)
+                source = f"answer.{packet['step']}"
+                answer = f"Plot the {metric} comparison."
+                send(answer=answer)
+                brief = dict(framing.BRIEF, preferences=[answer])
+                brief["sources"] = dict(brief["sources"], preferences=source)
+                send(brief=brief, evaluation=dict(rule, metric=metric), **replacement)
+                send(
+                    next="blind",
+                    shortlist=["blind"],
+                    reason="Test reversal",
+                    falsifier="Changes usually persist",
+                    formalization=dict(domain="Trace", claim="Reversal", empirical="Check signs"),
+                )
+                for phase in ("screen", "audit"):
+                    study = Study(self.db, name, **settings)
+                    packet = study.pending()
+                    self.assertEqual(packet["phase"], phase)
+                    view = packet["view"]
+                    self.assertEqual(view["objective"]["metric"], metric)
+                    self.assertEqual(view["focus"]["metric"]["case"], expected)
+                    if phase == "screen":
+                        send(level=0, refs=["facts.trace", "formalization.claim"], check="Signs")
         self.trial.assert_not_called()
 
     def test_bounded_scores_must_be_numbers(self):

@@ -415,7 +415,7 @@ def _discover(state, view, response, step):
             isinstance(leads, list) and isinstance(citations, list), "Expected lists of sources"
         )
         opportunities.record(state, response, step)
-        hypotheses.add(state, response.get("hypotheses", []), step)
+        hypotheses.add(state, view, response, step)
         for cite in citations:
             _require(isinstance(cite, dict), "Expected a hypothesis citation")
             _fields(cite, "hypothesis")
@@ -654,7 +654,7 @@ def _advance(state, view, response, step, tools, run_id):
         elif "clarify" in response:
             framing.ask(state, response["clarify"])
         else:
-            framing.resolve(state, response, step)
+            framing.resolve(state, response, step, view["searches"])
             _metric_case(state, response, state["objective"])
     elif phase == "clarify":
         framing.answer(state, response, step)
@@ -674,7 +674,7 @@ def _advance(state, view, response, step, tools, run_id):
             response.keys() == {"hypotheses"} and response["hypotheses"],
             "Supply independent hypotheses or explain why you abstain",
         )
-        hypotheses.add(state, response["hypotheses"], step)
+        hypotheses.add(state, view, response, step)
         _require(
             all(h["observation"] in view["facts"] for h in state["hypotheses"].values()),
             "Cite an observation from the independent view",

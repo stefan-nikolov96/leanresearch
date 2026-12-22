@@ -342,3 +342,49 @@ class ChallengerTests(unittest.TestCase):
         self.assertEqual(calls[0], [])
         self.assertEqual([c["level"] for c in calls[1]], [4])
         self.assertEqual(result["audit_summary"]["changed_predictions"], 1)
+
+    def test_screen_focus_remains_citable_through_argument_and_resumed_recheck(self):
+        refs = [*REFS["evidence"], "focus.direction.untested.other"]
+
+        def flag(stage, view):
+            reply = review(stage, view)
+            if stage == "evidence" and view["proposal"]["id"] == "reverse":
+                reply["review_triggers"] = ["direction", "measurement"]
+            return reply
+
+        def respond(phase, view):
+            reply = two_proposals(phase, view)
+            if phase == "argue":
+                reply.update(route="proceed", refs=refs, reason="Test the rival next.")
+            return reply
+
+        def inspect(stage, view):
+            reply = review(stage, view)
+            if stage == "evidence":
+                if not view["comments"]:
+                    return dict(level=4, refs=refs, concern="The other idea may score better.")
+                reply["refs"] = refs
+            return reply
+
+        record = Journal.record
+
+        def interrupt(journal, run, kind, label, data):
+            key = record(journal, run, kind, label, data)
+            if kind == "argue":
+                raise RuntimeError("interruption")
+            return key
+
+        self.audit.side_effect = inspect
+        with patch.object(Journal, "record", interrupt), self.assertRaisesRegex(
+            RuntimeError, "interruption"
+        ):
+            self.study(policy=respond, screen=flag)
+        result = self.study(policy=respond, screen=flag, resume=True)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        first, recheck, selection = [c.args[1]["focus"] for c in self.audit.call_args_list]
+        self.assertEqual(first, recheck)
+        self.assertNotIn("measurement", selection["metric"]["reasons"])
+        self.assertEqual(
+            result["audit_summary"]["by_trigger"],
+            dict(direction=1, measurement=1, recheck=1, nomination=1),
+        )
