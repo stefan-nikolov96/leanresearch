@@ -27,6 +27,7 @@ def _check_decisions(dossier, entries):
     plan = {}
     evidence = {}
     proposal = {}
+    diagnostics = {}
     for step in dossier["steps"]:
         event = entries[step]
         kind, data = event["kind"], event["data"]
@@ -51,6 +52,11 @@ def _check_decisions(dossier, entries):
             require(data.get("proposal") == name, "Incompatible plan")
             field = "formalization" if kind == "formalize" else "design"
             plan[field] = result
+        elif kind in ("measure", "verification"):
+            # A repair can repeat a diagnostic for the same open comment.
+            diagnostics.clear()
+        elif kind == "diagnostic" and type(data.get("comment_id")) is int:
+            diagnostics[str(data["comment_id"])] = (step, data)
         elif kind in ("screen", "audit") and data.get("stage") == "evidence":
             evidence = data
     require(
@@ -66,6 +72,26 @@ def _check_decisions(dossier, entries):
         and _pick(evidence["result"], "check", "refs") == dossier["evidence"],
         "Missing or incompatible evidence review",
     )
+    completed = {
+        str(c["id"]): c["stage"]
+        for c in dossier["comments"]
+        if c.get("diagnostic_status") == "completed"
+    }
+    require(completed.keys() == dossier["diagnostics"].keys(), "Missing diagnostic evidence")
+    for key, stage in completed.items():
+        step, data = diagnostics.get(key, (None, {}))
+        result = data.get("result")
+        require(
+            step
+            and data.get("step") == step
+            and data.get("proposal") == name
+            and data.get("stage") == stage
+            and data.get("error") is None
+            and isinstance(result, dict)
+            and _evidence_json({k: v for k, v in result.items() if k != "opportunities"})
+            == _evidence_json(dossier["diagnostics"][key]),
+            "Missing or incompatible diagnostic",
+        )
 
 
 def checked_steps(state, entries):

@@ -6,8 +6,11 @@ import tempfile
 import unittest
 from unittest.mock import Mock
 
+from leanresearch.discovery import Hit, Search, VERSION
+from leanresearch.journal import Journal
 from leanresearch.reviewed import Study
-from tests.search_cases import QUESTION
+from tests.search_cases import CITATION, QUESTION
+from tests.test_discovery import HIT
 
 
 FACTS = {"trace": "The trace includes both positive and negative readings."}
@@ -342,6 +345,76 @@ class FramingTests(unittest.TestCase):
         self.assertFalse(result["hypotheses"])
         self.assertEqual(result["status"], "retained")
         self.assertIsNone(result["solution"])
+
+    def test_opportunities_do_not_disclose_a_blind_match_during_search(self):
+        self.reply(facts=FACTS, brief=BRIEF)
+        self.reply(
+            skip_search="Inspect sign changes first.",
+            outcome=dict(criterion="Explain the trace", rules_out="Forecast only"),
+        )
+        self.reply(hypotheses=[IDEA])
+        self.reply(
+            opportunities=[
+                dict(id=k, observation="trace", contrast=k, test="Compare signs")
+                for k in ("alternation", "persistence")
+            ],
+            hypotheses=[
+                dict(IDEA, id="g", opportunity="alternation"),
+                dict(IDEA, id="h", mechanism="Inertia", opportunity="persistence"),
+            ],
+            search=QUESTION,
+        )
+        draft = self.reopen().pending()["view"]
+        self.assertEqual(set(draft["opportunities"]), {"alternation", "persistence"})
+        self.reply(hypotheses=[], search_impact="Lookup failed.")
+        ranked = self.packet["view"]
+        self.assertEqual(self.packet["phase"], "prioritize")
+        self.assertEqual(set(ranked["opportunities"]), {"alternation"})
+        self.assertEqual(ranked["hypotheses"]["g"]["duplicate_of"], "blind")
+
+    def test_reframing_retires_targeted_searches_without_losing_general_math(self):
+        self.search.side_effect = lambda query: Search(
+            query, VERSION, 5, "2026-01-01T00:00:00Z", (Hit(rank=1, **HIT),)
+        )
+        self.reply(facts=FACTS, brief=BRIEF)
+        self.reply(
+            search=QUESTION,
+            outcome=dict(criterion="Explain the trace", rules_out="Forecast only"),
+        )
+        self.reply(hypotheses=[IDEA])
+        guided = dict(IDEA, id="g", mechanism="Alternating gain")
+        query = dict(QUESTION, hypothesis="g", query="Bound an absolute error")
+        self.reply(hypotheses=[guided], search=query)
+        general, targeted = self.packet["view"]["searches"]
+        cite = dict(CITATION, hypothesis="g", step=targeted["step"])
+        self.reply(hypotheses=[], citations=[cite], search_impact="Only the bound helped.")
+        self.reply(next="clarify", reason="Resolve the goal", clarify=DECISION)
+        source = f"answer.{self.packet['step']}"
+        self.reply(answer="Forecast the next observation.")
+        self.reply(
+            brief=dict(
+                BRIEF,
+                objective="Forecast the next observation",
+                sources=dict(BRIEF["sources"], objective=source),
+            )
+        )
+        self.reply(
+            skip_search="No new mathematical question",
+            outcome=dict(criterion="Forecast the next observation", rules_out="Explain only"),
+        )
+        self.reply(hypotheses=[IDEA])
+        view = self.reopen().pending()["view"]
+        self.assertEqual(view["searches"], [general])
+        self.assertNotIn("search_impact", view["lean_finder"])
+        forecast = dict(guided, mechanism="Trend", prediction="Next value increases")
+        self.reply(hypotheses=[forecast], citations=[cite])
+        self.assertIn("error", self.packet)
+        self.reply(hypotheses=[forecast])
+        self.assertEqual(self.packet["phase"], "prioritize")
+        self.assertNotIn("search_impact", self.packet["view"])
+        self.assertFalse(self.packet["view"]["hypotheses"]["g"]["citations"])
+        entry = Journal(self.db).entries("trial")[targeted["step"]]
+        self.assertEqual(entry["data"]["inputs"], query)
 
     def test_reject_speculation_and_unsupported_sources(self):
         for bad in (

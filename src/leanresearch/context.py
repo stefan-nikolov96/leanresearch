@@ -143,6 +143,16 @@ def build_view(state, entries):
                 "Generate hypotheses independently from the mathematical evidence. "
                 "Refine weak searches."
             )
+            # Resume with the researcher's own submissions. Pool status and
+            # duplicate links could reveal matches with the independent path.
+            drafts = {
+                item["id"]: item
+                for entry in entries[state["independent_step"] + 1 : state["callbacks"] + 1]
+                if entry["kind"] == "discover"
+                for item in entry["data"]["result"].get("hypotheses", [])
+            }
+            if drafts:
+                view["hypotheses"] = drafts
         elif state["hypotheses"]:
             view["hypotheses"] = state["hypotheses"]
         if any((row["result"] or {}).get("hits") for row in view["searches"]):
@@ -154,7 +164,7 @@ def build_view(state, entries):
                 "or citation_only) and reason. Only linked premises reach formalization. "
                 "Leave irrelevant hits uncited."
             )
-        if "brief" in state and view["searches"]:
+        if "brief" in state and framing.needs_impact(state):
             view["lean_finder"] += (
                 " Explain uncited lookups, including misses, in search_impact. "
                 "Omit it if citations cover all new lookups."
@@ -181,7 +191,10 @@ def build_view(state, entries):
     if phase in ("reconnaissance", "discover"):
         return view
     if phase in ("screen", "audit", "argue"):
-        view["focus"] = challenger.focus(state)
+        # A recheck has its own audit trigger but must retain the cited focus.
+        step = state.get("blind_step")
+        flags = entries[step]["data"]["result"].get("review_triggers", ()) if step else ()
+        view["focus"] = challenger.focus(state, flags)
     if phase == "prioritize":
         index = _index(state)
         if "success" in objective and (
@@ -189,7 +202,9 @@ def build_view(state, entries):
             or any("citation" in p for p in index["queue"])
         ):
             view["instructions"] = (view.get("instructions", "") + " " + _USE_PREMISES).strip()
-        if limit := state["spec"].get("exploration_concurrency"):
+        # A fork inherits comparison evidence, even when it cannot launch more branches.
+        limit = state["spec"].get("exploration_concurrency", 0)
+        if limit or state.get("explored"):
             view["exploration"] = dict(max_concurrency=limit, outcomes=state.get("explored", {}))
         # Every result is already available in completed under its proposal ID.
         scores = {"result_" + name for name in index["completed"]}

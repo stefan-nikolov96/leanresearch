@@ -326,6 +326,7 @@ class HypothesisTests(unittest.TestCase):
                 ([idea("a")], dict(next="a", shortlist=["a"], reason="No falsifier")),
                 ([idea("a")], choose("a", shortlist=["a"], park={"a": "No data"})),
                 ([idea("a"), dict(idea("a"), id="b")], choose("b", shortlist=["b"])),
+                ([idea("a")], choose("a", shortlist=["a"], formalization={"domain": "Trace"})),
             ]
         ):
 
@@ -337,6 +338,10 @@ class HypothesisTests(unittest.TestCase):
                 return policy(phase, view)
 
             with self.subTest(case=i):
-                self.assertEqual(self.run_study(decide, str(i))["status"], "failed")
+                result = self.run_study(decide, str(i))
+                self.assertEqual(result["status"], "failed")
+                self.assertFalse(result["dossiers"])
+                self.assertFalse(result["active"])
+                self.assertNotIn("promoted", {h["status"] for h in result["hypotheses"].values()})
         self.trial.assert_not_called()
         self.confirm.assert_not_called()

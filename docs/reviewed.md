@@ -295,8 +295,10 @@ corresponding tools at startup.
    stop with `{"abstain":"reason"}`. The host must check the wording for hidden
    priors and isolate the two researchers.
    Give them distinct ID prefixes to avoid collisions.
-3. Initial `discover` sees the searches and can refine them. It receives
-   no independent ideas. Return hypotheses and [cite](#search-before-choosing-a-proposal)
+3. Initial `discover` sees searches and, after a lookup, its own submitted
+   hypotheses. The view omits independent ideas and duplicate metadata. Link
+   related ideas only within the current batch or to visible hypotheses.
+   Return hypotheses and [cite](#search-before-choosing-a-proposal)
    hits that influence each one. The reasons in validated citations count as
    explanations. Use `search_impact` for any remaining new lookups, including
    misses or failures. This general note reaches ranking only.
@@ -310,8 +312,9 @@ change. If new evidence requires another human decision, return
 `next="clarify"`, a `reason` and a `clarify` request at prioritization. Resubmit
 the updated brief and any evaluation after the answer. Preferences can
 change in place. A fresh search returns to discovery to assess its effect.
-Before a candidate is committed, changing the question or constraints
-reopens structure and leaves the old pool in the journal. Once a dossier or
+Before commitment, changing the question or constraints reopens structure.
+The old pool and its targeted searches stay in the journal. General math
+searches remain available without repeating prior explanations. Once a dossier or
 branch result exists, changing the objective, constraints or evaluation
 requires a fresh run.
 
@@ -364,7 +367,10 @@ For empirical studies, return a `metric_case` in reconnaissance with three short
 `why` the score fits the objective, a `blind_spot` and an `alternative` that
 exposes it. Setting `objective["metric_bound"]` to a finite ceiling or floor
 requires this case and a numeric measurement `value`. Equality flags saturation.
-The primary metric, tie rule and criteria stay fixed.
+In a prompt study, a presentation change preserves the case. Changing the
+objective or evaluation clears it before applying any replacement. Resubmit
+the case whenever the evaluation includes a bound. After commitment, the
+primary metric, tie rule and criteria stay fixed.
 
 The optional `objective["criteria"]` list fixes mandatory numeric conditions
 before the run. For example, require a yield gain at three or more sites
@@ -493,6 +499,8 @@ and reason to act now. Initial discovery and other opportunities stay blind.
 To promote one, add `"opportunity": "split"` to one or
 more new hypotheses with the same `observation` in a discovery batch. The
 opportunity records their IDs. A batch of duplicates leaves it open.
+Initial guided discovery settles these links together when it finishes,
+so intermediate lookups cannot reveal a match through the opportunity list.
 
 Prioritization sees the full open records keyed by ID in `opportunities`.
 Whenever any are open, compare the strongest alternative with the next
@@ -678,7 +686,9 @@ Run ID and callback number fix the sample across restarts. Setting the rate
 to zero disables only sampling. Audits follow the same review levels and
 repair routes as screens. Journal entries of kind `audit` record
 `data.triggers` and `data.elapsed_ms` for tracking reviewer workload.
-`data.screen_step` links to the preceding screen where applicable.
+`data.screen_step` links to the preceding screen where applicable. If the
+auditor challenges a metric or direction flagged by the screen, the researcher
+and rechecking auditor can still cite the same `focus` evidence.
 If an audit challenges a stage, a repair must pass another audit at that
 stage even when the revised submission no longer carries the trigger.
 
@@ -876,8 +886,10 @@ reviewer resubmit at that step. A nomination without an evaluator is
 experiment or verification record and returns a boolean `accept` in a
 record. Check direct results independently, for example by enumeration.
 Before confirmation and export the runner compares the reviewed plan,
-evidence and selection with the saved checkpoint and journal. Rejection, malformed output or an evaluator exception retains
-the incumbent. Confirmation never feeds back into the queue.
+evidence, completed diagnostics and selection with the saved checkpoint and
+journal. Remeasurement invalidates prior diagnostic results, even when the
+same comment requests a new check. Rejection, malformed output or an evaluator
+exception retains the incumbent. Confirmation never feeds back into the queue.
 
 Use one writer and a trusted SQLite file. Start new studies with a fresh run ID.
 Set `pause=True` to stop before confirmation. Use `resume=True` with the same
@@ -997,7 +1009,8 @@ for key in updated["branch_facts"]:
 `aggregate` reads the saved runs by ID and resumes the parent. Each child
 must have finished successfully with new reviewed evidence. The
 whole import is rejected if a child is missing, unfinished, unrelated or
-stale. Include late siblings while the same decision is still open. Repeating
+stale. Include late siblings while the same decision is still open, even
+when another import has refreshed the request since the fork. Repeating
 a successful import there preserves its facts and request ID. After a crash,
 reopen the parent and call `resume()`.
 
@@ -1049,6 +1062,8 @@ For example, a policy with two untested hypotheses could return
   per choice. Each child records the assigned choice without another policy
   call, follows the normal checks and repairs, then stops when that candidate
   closes. Children cannot launch more comparisons or nominate a winner.
+  A fork made after a comparison can read the prior outcomes under
+  `view["exploration"]` with `max_concurrency=0`.
 - The parent keeps its queue and shortlist. At the next priority decision,
   `view["exploration"]["outcomes"]` maps each attempted ID to its child run,
   request step, status and any final verification status. If

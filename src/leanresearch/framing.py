@@ -127,7 +127,7 @@ def committed(state):
     return bool(state["dossiers"] or state.get("branch_facts") or state.get("explored"))
 
 
-def resolve(state, response, step):
+def resolve(state, response, step, searches):
     brief = response["brief"]
     _sources(state, brief)
     objective = _objective(response)
@@ -136,19 +136,21 @@ def resolve(state, response, step):
             required_tools(objective).issubset(state["spec"]["tools"]),
             "Register the tools required by this evaluation before starting",
         )
-    if committed(state):
+    if _evidence_json(objective) != _evidence_json(state.get("objective")):
         require(
-            _evidence_json(objective) == _evidence_json(state["objective"]),
+            not committed(state),
             "Start a new study to change a committed objective or evaluation",
         )
+        state.pop("metric_case", None)
     # The original pool remains in the journal if the question itself changes.
     if state["hypotheses"] and any(
         objective[k] != state["objective"][k] for k in ("question", "constraints")
     ):
         state.update(hypotheses={}, shortlist=[], opportunities={}, leads=[], ranked_at=step)
         state.pop("search_impact", None)
-        state.pop("impact_step", None)
-        state.pop("metric_case", None)
+        # A reused ID cannot inherit a discarded idea's targeted evidence.
+        # Keep general lookups and their existing impact cutoff.
+        state["search_steps"] = [s["step"] for s in searches if "hypothesis" not in s["inputs"]]
     if not state["hypotheses"]:
         phase = "structure"
     elif needs_impact(state):
