@@ -7,7 +7,7 @@ import json
 from urllib.error import URLError
 
 from . import context, discovery, findings, graph, protocol, telemetry
-from .dossier import require as _require
+from .dossier import diagnostic_tool, require as _require
 from .journal import BRANCH_BUSY_SECONDS, Journal, _evidence_json
 from .solution import proposal
 
@@ -73,7 +73,9 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             return tools[phase](**view["formalization"]["verification"])
         if phase == "experiment":
             return tools[phase](**view["design"]["inputs"])
-        if phase in ("pilot", "measure", "diagnostic"):
+        if phase == "diagnostic":
+            return tools[diagnostic_tool(view["comment"])](view)
+        if phase in ("pilot", "measure"):
             return tools[phase](view)
         return actors["policy"](phase, view)
 
@@ -157,7 +159,7 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         if phase == "clarify":
             role = "user"
         external = role == "user" or (
-            phase != "search" and phase not in tools and actors[role] is None
+            phase not in ("search", "diagnostic") and phase not in tools and actors[role] is None
         )
         # The checkpoint already fixes the phase and its inputs. Recover a committed
         # response if the process stopped between the journal write and the next node.

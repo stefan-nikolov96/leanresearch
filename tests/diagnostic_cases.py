@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from leanresearch.journal import Journal
-from leanresearch.reviewed import run_reviewed
+from leanresearch.reviewed import Study, run_reviewed
 from tests.reviewed_cases import (
     IDEA,
     OBJECTIVE,
@@ -183,6 +183,118 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(self.diagnostic.call_args.args[0]["comment"]["stage"], "evidence")
         self.diagnostic.assert_called_once()
         self.trial.assert_called_once()
+
+    def test_counterexperiment_uses_a_separate_host_and_preserves_the_score_on_recovery(self):
+        def screen(stage, view):
+            if stage != "evidence":
+                return approve(stage, view)
+            self.assertIn("counterexperiment", view)
+            reply = request_losses(stage, view)
+            reply["diagnostic"].update(counterexperiment="inject_delay", inputs={})
+            return reply
+
+        def inject(view):
+            self.assertEqual(view["comment"]["diagnostic"]["counterexperiment"], "inject_delay")
+            self.assertEqual(view["measurement"]["value"], 2)
+            view["measurement"]["value"] = -1
+            return dict(losses=2, meets_rule=False)
+
+        def stop_after_write(journal, run, kind, label, data):
+            key = record(journal, run, kind, label, data)
+            if kind == "diagnostic":
+                raise RuntimeError("interruption")
+            return key
+
+        record = Journal.record
+        self.tools["counterexperiment"] = Mock(side_effect=inject)
+        with patch.object(Journal, "record", stop_after_write), self.assertRaises(RuntimeError):
+            self.study(screen=screen)
+        result = self.study(screen=screen, resume=True)
+        self.assertEqual(result["status"], "recommended")
+        work = result["dossiers"]["reverse"]
+        (note,) = work["comments"]
+        self.assertIn("2 delayed losses", note["impact"])
+        self.assertTrue(work["assessment"]["eligible"])
+        self.assertEqual(work["measurement"]["value"], 2)
+        self.assertFalse(work["diagnostics"][str(note["id"])]["meets_rule"])
+        self.tools["counterexperiment"].assert_called_once()
+        self.trial.assert_called_once()
+        self.diagnostic.assert_not_called()
+        self.confirm.assert_called_once()
+
+    def test_counterexperiment_never_falls_back_to_saved_outputs(self):
+        def screen(stage, view):
+            answer = review(stage, view)
+            if stage == "experiment":
+                answer["diagnostic"].update(counterexperiment="inject_delay", inputs={})
+            return answer
+
+        missing = self.study("missing", screen=screen)
+        self.tools["counterexperiment"] = Mock(side_effect=TimeoutError("budget"))
+        failed = self.study("timeout", screen=screen)
+        for result, status in [(missing, "unavailable"), (failed, "failed")]:
+            work = result["dossiers"]["reverse"]
+            (note,) = work["comments"]
+            self.assertEqual(note["diagnostic_status"], status)
+            self.assertEqual(note["status"], "qualified")
+            self.assertFalse(work["diagnostics"])
+        self.diagnostic.assert_not_called()
+
+    def test_external_audit_can_run_a_control_when_saved_breakdown_is_unavailable(self):
+        def screen(stage, view):
+            if stage != "evidence":
+                return approve(stage, view)
+            return dict(request_losses(stage, view), review_triggers=["measurement"])
+
+        control = Mock(return_value=dict(losses=2))
+        study = Study(
+            self.db,
+            "control",
+            objective=OBJECTIVE,
+            screen=screen,
+            audit_rate=0,
+            tools=dict(experiment=self.trial, measure=measure, counterexperiment=control),
+        )
+        packet = study.start()["pending"]
+        while packet["role"] == "policy":
+            response = base_policy(packet["phase"], packet["view"])
+            packet = study.submit(packet["id"], response)["pending"]
+        self.assertEqual(packet["stage"], "evidence")
+        self.assertFalse(packet["view"]["comments"])
+        answer = request_losses("evidence", packet["view"])
+        answer["diagnostic"].update(counterexperiment="inject_delay", inputs={})
+        packet = study.submit(packet["id"], answer)["pending"]
+        self.assertEqual(packet["phase"], "prioritize")
+        (pending,) = packet["view"]["pending_diagnostics"].values()
+        self.assertEqual(pending["result"], {"losses": 2})
+        notes = packet["view"]["dossiers"]["reverse"]["comments"]
+        self.assertEqual([n["diagnostic_status"] for n in notes], ["unavailable", "completed"])
+        control.assert_called_once()
+
+    def test_counterexperiment_cannot_take_reviewer_programs_or_parameters(self):
+        def screen(stage, view):
+            answer = review(stage, view)
+            if stage == "experiment":
+                answer["diagnostic"].pop("inputs")
+                answer["diagnostic"].update(counterexperiment=name, **extra)
+            return answer
+
+        control = self.tools["counterexperiment"] = Mock()
+        for i, (name, extra) in enumerate(
+            [
+                ("", {}),
+                ("a.py", {}),
+                (True, {}),
+                ("delay", {"inputs": {"code": "run me"}}),
+                ("delay", {"params": {"ticks": 6}}),
+            ]
+        ):
+            result = self.study(str(i), screen=screen)
+            self.assertEqual(result["status"], "failed")
+            self.assertIn("counterexperiment", result["reason"].lower())
+        control.assert_not_called()
+        self.diagnostic.assert_not_called()
+        self.trial.assert_not_called()
 
     def test_diagnostic_requires_distinguishable_outcomes_and_a_decision(self):
         def generic(stage, view):

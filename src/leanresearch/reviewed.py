@@ -134,7 +134,15 @@ class Study:
         )
         tools = dict(tools)
         required = required_tools(objective) if prompt is None else set()
-        allowed = {"search", "verification", "pilot", "experiment", "measure", "diagnostic"}
+        allowed = {
+            "search",
+            "verification",
+            "pilot",
+            "experiment",
+            "measure",
+            "diagnostic",
+            "counterexperiment",
+        }
         _require(
             required <= tools.keys() <= allowed,
             f"Expected registered tools including {sorted(required)}",

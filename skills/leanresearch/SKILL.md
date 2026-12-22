@@ -101,7 +101,7 @@ Use the lightest action justified by the evidence. Escalate a concrete defect at
 - **0 Observe** — Continue. Optionally keep a silent note in the dossier.
 - **1 Advise** — Point out a limitation to later stages and continue.
 - **2 Qualify** — Identify the unsupported claim and keep exploring. Revisit it if nominated.
-- **3 Diagnose** — Name the specific claim and strongest rival explanation. Request one measurement on saved development outputs that distinguishes them. Say what each outcome changes before seeing it. If the concern is dependence on a group, test that group directly. A refit or a changed rule requires its own experiment. Preserve the primary score and threshold.
+- **3 Diagnose** — Name the claim and strongest rival. Say what each outcome changes. Prefer one measurement on saved outputs. If the evidence cannot settle a consequential question and the host offers a cheap control, request it by name in `diagnostic.counterexperiment` without parameters. A refit or changed rule requires its own experiment. Preserve the primary score and threshold.
 - **4 Challenge** — Pause for a decision-changing objection. When proposing an alternative, cite evidence, a distinguishing prediction, the cheapest test and why now. The researcher defends the choice or reopens comparison. Preserve valid results. Only discovery introduces new proposals.
 - **5 Block** — Cite a demonstrated violation. Repair and repeat the affected check, defer or reject this proposal. Avoid generalizing to its family.
 

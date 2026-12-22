@@ -35,6 +35,8 @@ The [gauge benchmark](../benchmarks/gauge/README.md) pairs a skill-only agent (A
 
 The [screening exercise](../benchmarks/screening/README.md) separates reviewer judgments from model performance. Keep the answer key out of the reviewer packet.
 
+The [objection exercise](../benchmarks/objections.md) compares one evidence decision per case. Check the reviewer’s proposal separately from the control actually run through the diagnostic stage.
+
 Keep the reference calculations independent. The oracle computes errors from integer hundredths and sensitivity from cube corners. Calling the production backtest to compute expected scores could conceal the same bug on both sides. A solver record needs the right premises and claim as well as a matching status.
 
 When changing scoring, add a case that a faulty evaluator would accept. Keep previously measured answers intact. Explain any expected score change in the PR and link the old results by commit.

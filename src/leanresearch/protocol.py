@@ -10,6 +10,7 @@ from .dossier import (
     answer_concerns,
     assessment,
     comment,
+    diagnostic_tool,
     fields as _fields,
     new_dossier,
     repair,
@@ -164,21 +165,18 @@ def _block(state, stage, step, concern, ref):
 
 def _schedule_diagnostic(state, stage, tools):
     """At most one secondary observation per stage, after primary measurement."""
-    requests = [
-        c
-        for c in unresolved(active(state))
-        if c["stage"] == stage and c.get("diagnostic_status") == "pending"
-    ]
-    if not requests:
-        return False
-    for extra in requests[1:]:
-        extra["diagnostic_status"] = "skipped"
-    request = requests[0]
-    if "diagnostic" not in tools:
-        request["diagnostic_status"] = "unavailable"
-        return False
-    state.update(phase="diagnostic", stage=stage)
-    return True
+    scheduled = False
+    for request in unresolved(active(state)):
+        if request["stage"] != stage or request.get("diagnostic_status") != "pending":
+            continue
+        if diagnostic_tool(request) not in tools:
+            request["diagnostic_status"] = "unavailable"
+        elif scheduled:
+            request["diagnostic_status"] = "skipped"
+        else:
+            state.update(phase="diagnostic", stage=stage)
+            scheduled = True
+    return scheduled
 
 
 def pending_diagnostic(state):
