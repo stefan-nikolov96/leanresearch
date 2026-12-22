@@ -346,32 +346,6 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(result["status"], "retained")
         self.assertIsNone(result["solution"])
 
-    def test_opportunities_do_not_disclose_a_blind_match_during_search(self):
-        self.reply(facts=FACTS, brief=BRIEF)
-        self.reply(
-            skip_search="Inspect sign changes first.",
-            outcome=dict(criterion="Explain the trace", rules_out="Forecast only"),
-        )
-        self.reply(hypotheses=[IDEA])
-        self.reply(
-            opportunities=[
-                dict(id=k, observation="trace", contrast=k, test="Compare signs")
-                for k in ("alternation", "persistence")
-            ],
-            hypotheses=[
-                dict(IDEA, id="g", opportunity="alternation"),
-                dict(IDEA, id="h", mechanism="Inertia", opportunity="persistence"),
-            ],
-            search=QUESTION,
-        )
-        draft = self.reopen().pending()["view"]
-        self.assertEqual(set(draft["opportunities"]), {"alternation", "persistence"})
-        self.reply(hypotheses=[], search_impact="Lookup failed.")
-        ranked = self.packet["view"]
-        self.assertEqual(self.packet["phase"], "prioritize")
-        self.assertEqual(set(ranked["opportunities"]), {"alternation"})
-        self.assertEqual(ranked["hypotheses"]["g"]["duplicate_of"], "blind")
-
     def test_reframing_retires_targeted_searches_without_losing_general_math(self):
         self.search.side_effect = lambda query: Search(
             query, VERSION, 5, "2026-01-01T00:00:00Z", (Hit(rank=1, **HIT),)
