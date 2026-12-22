@@ -11,6 +11,7 @@ from examples import branch_study as demo
 from leanresearch.journal import Journal
 from leanresearch.reviewed import Study, run_reviewed
 from tests.reviewed_cases import approve
+from tests.workflow_contracts import altered
 
 
 def plan(view, names=("full", "damped")):
@@ -278,6 +279,35 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual(self.trial.call_count, 3)
         self.confirm.assert_not_called()
 
+    def test_empirical_finding_requires_the_verification_that_licensed_its_trial(self):
+        statement = dict(domain="Trace", claim="Bounded response")
+        verify = Mock(return_value=dict(mode="exists", status="feasible", checked=statement))
+        self.settings["tools"]["verification"] = verify
+
+        def screen(stage, view):
+            if stage == "hypothesis":
+                return dict(level=0, refs=["facts.trace", "verification.status"], check="Feasible")
+            return approve(stage, view)
+
+        parent = self.parent(screen=screen)
+        first = self.start(parent)
+        branch = parent.fork(parent.history()[-1]["id"], "checked")
+        choice = demo.policy("prioritize", first["view"], model="full")
+        design = choice.pop("design")
+        choice["formalization"] = dict(statement, verification={})
+        pending = branch.submit(branch.resume()["pending"]["id"], choice)["pending"]
+        end = branch.submit(pending["id"], design)["pending"]
+        branch.submit(end["id"], dict(next="finish", reason="Return reviewed result"))
+
+        row = next(e for e in Journal(self.db).entries("checked") if e["kind"] == "verification")
+        with altered(self.db, row, "$.result.status", "infeasible"):
+            with self.assertRaisesRegex(ValueError, "verification"):
+                parent.aggregate(["checked"])
+            self.assertEqual(parent.pending(), first)
+        self.assertEqual(len(parent.aggregate(["checked"])["branch_facts"]), 1)
+        verify.assert_called_once()
+        self.trial.assert_called_once()
+
     def test_required_check_can_eliminate_one_arm_before_any_experiment_for_it(self):
         statement = dict(domain="Trace", claim="Bounded response")
         verify = Mock(
@@ -285,21 +315,24 @@ class ExplorationTests(unittest.TestCase):
         )
         self.settings["tools"]["verification"] = verify
 
-        def decide(phase, view):
-            if phase == "argue":
-                return dict(route="reject", impact="Bound refuted")
-            if phase != "prioritize":
-                return demo.policy(phase, view)
-            if view["exploration"]["outcomes"]:
-                return dict(next="finish", reason="Need fresh data")
-            request = plan(view)
-            first = request["explore"][0]
-            first["formalization"] = dict(domain="Trace", claim="Bounded response", verification={})
-            del first["design"]
-            return request
+        parent = self.parent()
+        packet = self.start(parent)
+        request = plan(packet["view"])
+        first = request["explore"][0]
+        first["formalization"] = dict(statement, verification={})
+        del first["design"]
+        branches = parent.submit(packet["id"], request)["branches"]
+        name, pending = next((k, v["pending"]) for k, v in branches.items() if "pending" in v)
+        self.assertEqual(pending["phase"], "argue")
+        branch = Study(self.db, name, **self.settings)
+        branch.submit(pending["id"], dict(route="reject", impact="Bound refuted"))
 
-        parent = self.parent(policy=decide)
-        result = parent.start()
+        row = next(e for e in Journal(self.db).entries(name) if e["kind"] == "verification")
+        with altered(self.db, row, "$.result.status", "proved"):
+            with self.assertRaisesRegex(ValueError, "verification"):
+                parent.resume()
+        choice = parent.resume()["pending"]
+        result = parent.submit(choice["id"], dict(next="finish", reason="Need fresh data"))
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["explored"]["full"]["status"], "rejected")
         self.assertEqual(result["explored"]["full"]["verification"], "refuted")

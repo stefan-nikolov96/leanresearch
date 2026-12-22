@@ -296,8 +296,10 @@ corresponding tools at startup.
    priors and isolate the two researchers.
    Give them distinct ID prefixes to avoid collisions.
 3. Initial `discover` sees searches and, after a lookup, its own submitted
-   hypotheses. The view omits independent ideas and duplicate metadata. Link
-   related ideas only within the current batch or to visible hypotheses.
+   hypotheses. The view omits independent ideas and duplicate metadata.
+   Findings imported from a fork during this step become visible and
+   citable at prioritization. Link related ideas only within the current
+   batch or to visible hypotheses.
    Return hypotheses and [cite](#search-before-choosing-a-proposal)
    hits that influence each one. The reasons in validated citations count as
    explanations. Use `search_impact` for any remaining new lookups, including
@@ -688,7 +690,8 @@ repair routes as screens. Journal entries of kind `audit` record
 `data.triggers` and `data.elapsed_ms` for tracking reviewer workload.
 `data.screen_step` links to the preceding screen where applicable. If the
 auditor challenges a metric or direction flagged by the screen, the researcher
-and rechecking auditor can still cite the same `focus` evidence.
+and rechecking auditor can still cite the same `focus` evidence. At selection
+both can cite the same named `requirements` throughout the exchange.
 If an audit challenges a stage, a repair must pass another audit at that
 stage even when the revised submission no longer carries the trigger.
 
@@ -862,9 +865,11 @@ repair, the affected callback receives `feedback`. Earlier stages cannot jump pa
 their own review. Prior evidence stays in the journal. Open claims survive
 repair. A reopened score leaves the fact set. A proposal citing that exact
 score as its motivating observation is deferred, as are its dependents.
-Independent proposals remain available. A redesigned experiment needs a new
-diagnostic request for its new inputs. Remeasuring the same experiment repeats
-its design check. A selection diagnostic applies only to its original score.
+Searches tied to withdrawn observations stay in the journal. A new measurement
+under the same fact ID needs a fresh lookup to support a citation. Unrelated
+searches and proposals remain available. A redesigned experiment needs a new
+diagnostic request for its new inputs. Remeasuring repeats only the current
+design check. A selection diagnostic applies only to its original score.
 
 ## Stopping and recovery
 
@@ -886,18 +891,23 @@ reviewer resubmit at that step. A nomination without an evaluator is
 experiment or verification record and returns a boolean `accept` in a
 record. Check direct results independently, for example by enumeration.
 Before confirmation and export the runner compares the reviewed plan,
-evidence, completed diagnostics and selection with the saved checkpoint and
-journal. Remeasurement invalidates prior diagnostic results, even when the
-same comment requests a new check. Rejection, malformed output or an evaluator
-exception retains the incumbent. Confirmation never feeds back into the queue.
+evidence and selection with the saved checkpoint and journal. Cited declarations
+and recorded premises must match their sources. A transferred citation also
+requires an exact match on observation, mechanism and prediction. Each completed
+diagnostic must match its request and latest result. Remeasurement invalidates
+prior results even when the same comment requests a new check. Rejection,
+malformed output or an evaluator exception retains the incumbent. Confirmation
+never feeds back into the queue.
 
 Use one writer and a trusted SQLite file. Start new studies with a fresh run ID.
 Set `pause=True` to stop before confirmation. Use `resume=True` with the same
 database, ID and setup after a pause or interruption. The runner retains the
-original pause setting and reuses committed responses. An interrupted callback
-can repeat before its evidence commits. Pin code and data yourself, and make
-costly jobs restartable. Resume older checkpoints in their original Git
-checkout. Input projection cannot isolate external memory shared by callbacks.
+original pause setting and reuses committed responses. If a submission fails
+after LangGraph saves the reply, call `resume()` before inspecting the pending
+request, submitting another reply or importing findings. An interrupted
+callback can repeat before its evidence commits. Pin code and data yourself,
+and make costly jobs restartable. Resume older checkpoints in their original
+Git checkout. Input projection cannot isolate external memory shared by callbacks.
 
 ### Branch from a checkpoint
 
@@ -1007,10 +1017,12 @@ for key in updated["branch_facts"]:
 ```
 
 `aggregate` reads the saved runs by ID and resumes the parent. Each child
-must have finished successfully with new reviewed evidence. The
-whole import is rejected if a child is missing, unfinished, unrelated or
-stale. Include late siblings while the same decision is still open, even
-when another import has refreshed the request since the fork. Repeating
+must have finished successfully with new reviewed evidence. The runner
+checks the plan, citations, verification, diagnostic results and evidence review
+behind each new finding. The whole import is rejected if a child is missing,
+unfinished, unrelated, stale or inconsistent with its journal. Include late
+siblings while the same decision is still open, even when another import
+has refreshed the request since the fork. Repeating
 a successful import there preserves its facts and request ID. After a crash,
 reopen the parent and call `resume()`.
 

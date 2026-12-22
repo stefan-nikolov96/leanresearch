@@ -195,6 +195,8 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
             # Keep sampled audits comparable across alternative paths.
             sampling_id = state["spec"].get("origin", {}).get("root_run_id", run_id)
             protocol.apply_response(state, view, data, sampling_id)
+            if name and (withdrawn := snapshot["facts"].keys() - state["facts"].keys()):
+                protocol.retire_searches(state, entries, withdrawn)
         except ValueError as exc:
             if not saved and (external or (interactive and phase in ("screen", "audit"))):
                 # The rejected transition may already have changed comments,

@@ -4,7 +4,7 @@ from copy import deepcopy
 from pathlib import PurePosixPath
 import re
 
-from . import framing, hypotheses
+from . import framing, hypotheses, protocol
 from .dossier import measurement_step, require, result_digest, verification_step
 from .journal import _evidence_json
 from .requirements import (
@@ -21,9 +21,37 @@ def _pick(record, *keys):
     return {k: record[k] for k in keys if k in record}
 
 
-def _check_decisions(dossier, entries):
+def _check_citations(state, dossier, entries):
+    proposal = dossier["proposal"]
+    citations = hypotheses.citations(state, proposal)
+    if not citations:
+        return
+    # A pooled idea can acquire citations in multiple replies before promotion,
+    # including via a matching idea from the other discovery path.
+    if "citation" not in proposal:
+        names = {c["hypothesis"] for c in citations}
+        start, promoted = dossier["steps"][:2]
+        recorded = []
+        aliases = names - {proposal["id"]}
+        for entry in entries[start:promoted]:
+            if entry["kind"] != "discover":
+                continue
+            reply = entry["data"].get("result")
+            require(isinstance(reply, dict), "Missing citation response")
+            if aliases:
+                for item in reply.get("hypotheses", []):
+                    if item.get("id") in aliases and hypotheses.same_claim(item, proposal):
+                        aliases.remove(item["id"])
+            recorded.extend(c for c in reply.get("citations", []) if c.get("hypothesis") in names)
+        require(not aliases, "Incompatible citation transfer")
+        require(_evidence_json(recorded) == _evidence_json(citations), "Incompatible citation")
+    protocol.proposal_leads(state, proposal, entries)
+
+
+def check_decisions(state, dossier, entries):
     """Match the selected idea, effective plan and last evidence review after repairs."""
     name = dossier["proposal"]["id"]
+    fields = ("idea", "prediction", "falsifier", "observation", "citation")
     plan = {}
     evidence = {}
     proposal = {}
@@ -40,7 +68,7 @@ def _check_decisions(dossier, entries):
         if kind in ("independent", "discover"):
             for item in result.get("proposals", result.get("hypotheses", [])):
                 if item["id"] == name:
-                    proposal = _pick(item, "idea", "prediction", "falsifier", "observation")
+                    proposal = _pick(item, *fields)
                     if "hypotheses" in result:
                         proposal.pop("falsifier", None)
                         proposal["idea"] = item["mechanism"]
@@ -60,7 +88,7 @@ def _check_decisions(dossier, entries):
         elif kind in ("screen", "audit") and data.get("stage") == "evidence":
             evidence = data
     require(
-        proposal == _pick(dossier["proposal"], "idea", "prediction", "falsifier", "observation")
+        _evidence_json(proposal) == _evidence_json(_pick(dossier["proposal"], *fields))
         and _evidence_json(plan) == _evidence_json(_pick(dossier, "formalization", "design")),
         "Missing or incompatible proposal, formalization or design",
     )
@@ -72,20 +100,39 @@ def _check_decisions(dossier, entries):
         and _pick(evidence["result"], "check", "refs") == dossier["evidence"],
         "Missing or incompatible evidence review",
     )
+    _check_citations(state, dossier, entries)
+    _check_diagnostics(dossier, diagnostics, entries)
+
+
+def _check_diagnostics(dossier, diagnostics, entries):
+    """Bind the latest result to the original request, including after a retry."""
+    name = dossier["proposal"]["id"]
+    fields = ("level", "claim", "concern", "refs", "check", "diagnostic")
     completed = {
-        str(c["id"]): c["stage"]
-        for c in dossier["comments"]
-        if c.get("diagnostic_status") == "completed"
+        str(c["id"]): c for c in dossier["comments"] if c.get("diagnostic_status") == "completed"
     }
     require(completed.keys() == dossier["diagnostics"].keys(), "Missing diagnostic evidence")
-    for key, stage in completed.items():
+    for key, note in completed.items():
+        event = entries[note["id"]]
+        request = event["data"]
+        require(
+            event["kind"] in ("screen", "audit")
+            and request.get("step") == note["id"]
+            and request.get("proposal") == name
+            and request.get("stage") == note["stage"]
+            and request.get("error") is None
+            and isinstance(request.get("result"), dict)
+            and _evidence_json(_pick(request["result"], *fields))
+            == _evidence_json(_pick(note, *fields)),
+            "Missing or incompatible diagnostic request",
+        )
         step, data = diagnostics.get(key, (None, {}))
         result = data.get("result")
         require(
             step
             and data.get("step") == step
             and data.get("proposal") == name
-            and data.get("stage") == stage
+            and data.get("stage") == note["stage"]
             and data.get("error") is None
             and isinstance(result, dict)
             and _evidence_json({k: v for k, v in result.items() if k != "opportunities"})
@@ -124,7 +171,7 @@ def checked_steps(state, entries):
     )
     if "prompt" in state["spec"]:
         framing.check_record(state, entries)
-    _check_decisions(dossier, entries)
+    check_decisions(state, dossier, entries)
     source = dict(audit_step=last, confirmation_step=last + 2)
     objective = objective_for(state)
     kind = objective.get("evidence", "empirical")

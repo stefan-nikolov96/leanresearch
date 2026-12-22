@@ -372,29 +372,39 @@ class StudyTests(unittest.TestCase):
         self.confirm.assert_called_once()
 
     def test_interruption_after_submit_cannot_consume_a_second_answer(self):
-        study = self.study(policy=policy, screen=approve, audit_rate=0)
-        study.start()
-        work = study.pending()
-        reply = audit(work["stage"], work["view"])
         record = Journal.record
+        settings = dict(policy=policy, screen=approve, audit_rate=0)
 
         def interrupt(journal, run, kind, label, data):
-            record(journal, run, kind, label, data)
+            if kind != "audit" or run == "after":
+                record(journal, run, kind, label, data)
             if kind == "audit":
                 raise RuntimeError("interrupted")
 
-        with patch.object(Journal, "record", interrupt), self.assertRaisesRegex(
-            RuntimeError, "interrupted"
-        ):
-            study.submit(work["id"], reply)
-        with self.assertRaises(ValueError):
-            study.submit(work["id"], {})
-        with self.assertRaises(ValueError):
-            study.pending()
-        self.assertEqual(study.resume()["status"], "recommended")
-        self.assertIsNone(study.pending())
-        self.experiment.assert_called_once()
-        self.confirm.assert_called_once()
+        for run in ("before", "after"):
+            with self.subTest(journal_insert=run):
+                self.experiment.reset_mock()
+                self.confirm.reset_mock()
+                study = self.study(run, **settings)
+                work = study.start()["pending"]
+                reply = audit(work["stage"], work["view"])
+                with patch.object(Journal, "record", interrupt), self.assertRaisesRegex(
+                    RuntimeError, "interrupted"
+                ):
+                    study.submit(work["id"], reply)
+                reopened = self.study(run, **settings)
+                challenge = dict(level=4, concern="Wrong denominator", refs=["measurement.value"])
+                with self.assertRaisesRegex(ValueError, "recover"):
+                    reopened.submit(work["id"], challenge)
+                with self.assertRaisesRegex(ValueError, "recover"):
+                    reopened.pending()
+                self.confirm.assert_not_called()
+                self.assertEqual(reopened.resume()["status"], "recommended")
+                self.assertIsNone(reopened.pending())
+                (saved,) = [e for e in Journal(self.db).entries(run) if e["kind"] == "audit"]
+                self.assertEqual(saved["data"]["result"], reply)
+                self.experiment.assert_called_once()
+                self.confirm.assert_called_once()
 
     def test_external_timing_includes_rejected_work_across_restarts(self):
         settings = dict(policy=policy, screen=approve, audit_rate=0)

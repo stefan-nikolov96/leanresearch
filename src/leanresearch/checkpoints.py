@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 
 from . import context, findings, graph, journal, protocol
-from .dossier import _text, require
+from .dossier import _text, require, verification_step
 from .requirements import objective_for
 from .solution import proposal
 
@@ -238,6 +238,7 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
             assignments = _assignments(point, state)
             require(list(assignments) == branch_ids, "Exploration changed before collection")
         else:
+            require(not graph.interrupted_submission(current), "Resume before importing evidence")
             require(
                 point["forkable"] and point["next"] in ("discover", "prioritize"),
                 "Aggregate at a live discovery or prioritization decision",
@@ -293,6 +294,9 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
                 outcome = findings.outcome(child, key, name)
                 state.setdefault("explored", {})[key] = outcome
                 if outcome["status"] != "completed":
+                    # A refutation can steer the parent without supplying a measurement.
+                    if "verification" in outcome:
+                        verification_step(child["dossiers"][key], rows)
                     continue
             if name not in imported:
                 added.extend(findings.collect(state, name, child, rows))

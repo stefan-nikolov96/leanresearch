@@ -377,8 +377,9 @@ def repair(dossier, route, feedback):
     for note in dossier["comments"]:
         # A repair invalidates evidence, not the obligation to address an open claim.
         if note["status"] == "unresolved":
-            if note["level"] == 3:
+            if note["level"] == 3 and note["diagnostic_status"] != "superseded":
                 note.pop("impact", None)
+                note.pop("error", None)
                 note["diagnostic_status"] = (
                     "pending"
                     if route == "measure" and note["stage"] in ("plan", "experiment")

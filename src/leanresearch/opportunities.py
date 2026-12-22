@@ -3,11 +3,11 @@
 from .dossier import _text, fields, require
 
 
-def record(state, response, step):
+def record(state, response, step, *, facts=None):
     """Keep provenance in the journal. Only reviewed facts can reach discovery."""
     rows = response.get("opportunities", [])
     require(isinstance(rows, list), "Expected a list of opportunities")
-    sources = set(state["facts"])
+    sources = set(state["facts"] if facts is None else facts)
     phase, name = state["phase"], state["active"]
     if name and (phase == "measure" or "measurement" in state["dossiers"][name]):
         sources.add("result_" + name)

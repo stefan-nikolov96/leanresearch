@@ -93,6 +93,34 @@ def _withdraw(state):
                 invalid.append("result_" + name)
 
 
+def retire_searches(state, entries, withdrawn):
+    """Keep earlier searches in the journal when a measurement loses its validity."""
+    retired = {
+        step
+        for step in state["search_steps"]
+        if entries[step]["data"]["inputs"]["observation"] in withdrawn
+    }
+    if not retired:
+        return
+    state["search_steps"] = [step for step in state["search_steps"] if step not in retired]
+    state["leads"] = [
+        lead
+        for lead in state["leads"]
+        if not (
+            isinstance(lead, dict)
+            and {"hit", "proposal", "source_query"} <= lead.keys()
+            and type(lead.get("step")) is int
+            and lead["step"] in retired
+        )
+    ]
+    # A general impact note summarizes one batch, ending when discovery returns to ranking.
+    if "search_impact" in state and not any(
+        row["kind"] == "discover" and row["data"]["next"] == "prioritize"
+        for row in entries[max(retired) + 1 : state["impact_step"]]
+    ):
+        state.pop("search_impact")
+
+
 def _close(state, outcome, evidence):
     dossier = active(state)
     if outcome == "completed":
@@ -344,25 +372,35 @@ def _resolve_citation(item, searches):
     _require(cite["impact"] in ("changed", "confirmed", "citation_only"), "Unknown impact")
     step, rank = cite.get("step"), cite.get("rank")
     _require(type(step) is int and type(rank) is int, "Cite a search step and hit rank")
-    attempt = next((s for s in searches if s["step"] == step), None)
+    attempt = next((s for s in searches if s.get("step") == step), None)
     _require(
-        attempt and attempt["inputs"]["observation"] == item["observation"] and attempt["result"],
-        "Cite a successful search for the proposal's observation",
+        attempt and type(attempt["step"]) is int and attempt.get("error") is None,
+        "Cite a successful search",
     )
-    target = attempt["inputs"].get("hypothesis")
-    _require(target is None or target == item["id"], "Search was for another hypothesis")
-    result = attempt["result"]
-    _require(1 <= rank <= len(result["hits"]), "Missing Lean Finder hit")
-    return _lead(item["id"], cite, result)
-
-
-def _lead(name, cite, result):
+    request, result = attempt.get("inputs"), attempt.get("result")
+    _require(
+        isinstance(request, dict)
+        and request.get("observation") == item["observation"]
+        and request.get("hypothesis", item["id"]) == item["id"]
+        and _text(request.get("query"))
+        and isinstance(result, dict)
+        and result.get("query") == request["query"].strip()
+        and "version" in result
+        and isinstance(result.get("hits"), list),
+        "The citation must match the search, observation and hypothesis",
+    )
+    _require(1 <= rank <= len(result["hits"]), "Missing Lean Finder citation hit")
+    hit = result["hits"][rank - 1]
+    _require(
+        isinstance(hit, dict) and type(hit.get("rank")) is int and hit["rank"] == rank,
+        "Incompatible citation rank",
+    )
     return dict(
-        proposal=name,
-        step=cite["step"],
+        proposal=item["id"],
+        step=step,
         source_query=result["query"],
         version=result["version"],
-        hit=result["hits"][cite["rank"] - 1],
+        hit=hit,
         assumptions=cite["assumptions"],
         impact=cite["impact"],
         reason=cite["reason"],
@@ -373,14 +411,21 @@ def proposal_leads(state, proposal, entries):
     """Rebuild the selected leads from their sources, never from free-form notes."""
     leads = []
     for cite in hypotheses.citations(state, proposal):
-        lead = _lead(proposal["id"], cite, entries[cite["step"]]["data"]["result"])
-        if "citation" not in proposal and cite["hypothesis"] != proposal["id"]:
-            lead["cited_as"] = cite["hypothesis"]
+        source = proposal["id"] if "citation" in proposal else cite["hypothesis"]
+        entry = entries[cite["step"]]
+        _require(entry["kind"] == "search", "Missing citation source")
+        item = dict(id=source, observation=proposal["observation"], citation=cite)
+        lead = _resolve_citation(item, [entry["data"]])
+        if source != proposal["id"]:
+            lead.update(proposal=proposal["id"], cited_as=source)
+        _require(lead in state["leads"], "Incompatible citation hit")
         leads.append(lead)
     return leads
 
 
-def _requests(state, searches):
+def _requests(state, searches, *, facts=None):
+    if facts is None:
+        facts = state["facts"]
     requests = searches if isinstance(searches, list) else [searches]
     _require(requests, "Expected at least one mathematical query")
     unique = []
@@ -391,7 +436,7 @@ def _requests(state, searches):
             set(request) <= {"observation", "decision", "query", "hypothesis"},
             "Unexpected search fields",
         )
-        _require(request["observation"] in state["facts"], "Search needs a known observation")
+        _require(request["observation"] in facts, "Search needs a known observation")
         if "hypothesis" in request:
             _fields(request, "hypothesis")
             item = hypotheses.search_target(state, request["hypothesis"])
@@ -414,7 +459,7 @@ def _discover(state, view, response, step):
         _require(
             isinstance(leads, list) and isinstance(citations, list), "Expected lists of sources"
         )
-        opportunities.record(state, response, step)
+        opportunities.record(state, response, step, facts=view["facts"])
         hypotheses.add(state, view, response, step)
         for cite in citations:
             _require(isinstance(cite, dict), "Expected a hypothesis citation")
@@ -430,7 +475,9 @@ def _discover(state, view, response, step):
             state["leads"].append(lead)
         state["leads"].extend(leads)
         if "search" in response:
-            state.update(phase="search", searches=_requests(state, response["search"]))
+            state.update(
+                phase="search", searches=_requests(state, response["search"], facts=view["facts"])
+            )
         else:
             if "brief" in state:
                 framing.record_impact(state, response, step)
@@ -675,10 +722,6 @@ def _advance(state, view, response, step, tools, run_id):
             "Supply independent hypotheses or explain why you abstain",
         )
         hypotheses.add(state, view, response, step)
-        _require(
-            all(h["observation"] in view["facts"] for h in state["hypotheses"].values()),
-            "Cite an observation from the independent view",
-        )
         state.update(phase="discover", initial_discovery=True)
     elif phase == "reconnaissance":
         facts, priors = response.get("facts"), response.get("interpretations")

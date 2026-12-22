@@ -1,22 +1,22 @@
 """Change one input at a time and check the resulting public requests and evidence."""
 
-from contextlib import closing
 from importlib.util import find_spec
-import json
 from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, call, patch
 
 from examples import branch_study as drift
 from leanresearch.checkpoints import solution
-from leanresearch.discovery import Search, VERSION
+from leanresearch.discovery import Hit, Search, VERSION
 from leanresearch.journal import Journal
+from tests.diagnostic_cases import challenge_score
 from tests.exploration_cases import plan
 from tests.framing_cases import BRIEF, DECISION, FACTS, IDEA
-from tests.search_cases import QUESTION
-from tests.workflow_contracts import discover, drift_choice, repair
+from tests.reviewed_cases import approve, measure, policy
+from tests.search_cases import CITATION, QUESTION
+from tests.test_discovery import HIT
+from tests.workflow_contracts import altered, discover, drift_choice, repair
 
 
 @unittest.skipUnless(
@@ -192,6 +192,76 @@ class WorkflowContracts(unittest.TestCase):
                 self.assertFalse(result["trials"])
                 confirm.assert_not_called()
 
+    def test_remeasurement_retires_searches_for_the_previous_value(self):
+        db = self.root / "remeasure"
+        trial = Mock(return_value={"error": 2})
+        search = Mock(
+            side_effect=lambda q: Search(
+                q, VERSION, 5, "2026-01-01T00:00:00Z", (Hit(rank=1, **HIT),)
+            )
+        )
+        tools = dict(
+            experiment=trial,
+            search=search,
+            measure=lambda v: dict(measure(v), value=1 if "feedback" in v else 2),
+        )
+        rule = dict(metric="MAE", baseline="repeat", acceptance="Lower error")
+        reopen, packet = discover(db, tools, screen=approve, audit=challenge_score, evaluation=rule)
+        study = reopen()
+
+        def send(**response):
+            nonlocal packet
+            packet = study.submit(packet["id"], response)["pending"]
+            self.assertNotIn("error", packet)
+
+        send(search=QUESTION)
+        original = packet["view"]["searches"][0]
+        rival = dict(id="rival", observation="trace", mechanism="Trend", prediction="Rises")
+        send(
+            hypotheses=[rival],
+            citations=[dict(CITATION, step=original["step"], hypothesis="rival")],
+        )
+        first_lead = packet["view"]["leads"][0]
+        send(next="blind", shortlist=["blind"], reason="Test reversal", falsifier="No change")
+        for phase in ("formalize", "design"):
+            send(**policy(phase, packet["view"]))
+        self.assertEqual(packet["view"]["completed"]["blind"]["value"], 2)
+        send(next="discover", reason="Inspect the measured gain")
+        question = dict(QUESTION, observation="result_blind", decision="Could MAE 2 be rescaled?")
+        send(search=question)
+        old = packet["view"]["searches"][-1]
+        child = dict(rival, id="child", observation="result_blind")
+        note = {"step": old["step"], "hit": "Independent note"}
+        send(
+            hypotheses=[child],
+            citations=[dict(CITATION, step=old["step"], hypothesis="child")],
+            leads=[note],
+            search_impact="MAE 2 is below the bound",
+        )
+        self.assertIn("search_impact", packet["view"])
+        send(next="finish", nomination="blind", reason="Lowest error")
+        self.assertEqual(packet["phase"], "argue")
+        send(route="measure", impact="Wrong error", test="Recount")
+        view = reopen().pending()["view"]
+        self.assertEqual(view["completed"]["blind"]["value"], 1)
+        self.assertEqual(view["leads"], [first_lead, note])
+        self.assertEqual(view["hypotheses"]["child"]["status"], "withdrawn")
+        self.assertFalse(view["hypotheses"]["child"]["citations"])
+        self.assertNotIn("search_impact", view)
+        send(next="discover", reason="Inspect the new measurement")
+        self.assertEqual(packet["view"]["searches"], [original])
+        draft = dict(child, id="new")
+        cite = dict(CITATION, step=old["step"], hypothesis="new")
+        packet = study.submit(packet["id"], dict(hypotheses=[draft], citations=[cite]))["pending"]
+        self.assertIn("error", packet)
+        send(search=dict(question, decision="Check the revised MAE"))
+        step = packet["view"]["searches"][-1]["step"]
+        send(hypotheses=[draft], citations=[dict(cite, step=step)])
+        self.assertEqual(packet["view"]["leads"][-1]["step"], step)
+        self.assertEqual(Journal(db).entries("trace")[old["step"]]["data"]["inputs"], question)
+        trial.assert_called_once()
+        self.assertEqual(search.call_count, 3)
+
     def test_remeasurement_withdraws_dependents_and_requires_current_evidence(self):
         db = self.root / "study.db"
         trial = Mock(return_value={"error": 2})
@@ -203,34 +273,34 @@ class WorkflowContracts(unittest.TestCase):
         self.assertIn("result_reverse", paused["facts"])
         self.assertEqual(list(paused["deferred"]), ["child"])
         self.assertEqual([p["id"] for p in paused["queue"]], ["rival"])
-        old, current = [e for e in Journal(db).entries("repair") if e["kind"] == "diagnostic"]
+        rows = Journal(db).entries("repair")
+        old, current = [e for e in rows if e["kind"] == "diagnostic"]
         self.assertEqual(old["data"]["comment_id"], current["data"]["comment_id"])
-
-        def replace(**changes):
-            data = json.dumps({**current["data"], **changes})
-            with closing(sqlite3.connect(db)) as conn, conn:
-                conn.execute("UPDATE evidence SET data=? WHERE id=?", (data, current["id"]))
-
-        replace(result=old["data"]["result"])
-        with self.assertRaisesRegex(ValueError, "diagnostic"):
-            study.resume()
-        confirm.assert_not_called()
-        replace()
+        request = rows[current["data"]["comment_id"]]
+        mismatches = (
+            (current, "$.result", old["data"]["result"]),
+            (request, "$.result.diagnostic.inputs.group", "other"),
+        )
+        for row, path, value in mismatches:
+            with self.subTest(before_confirmation=path), altered(db, row, path, value):
+                with self.assertRaisesRegex(ValueError, "diagnostic"):
+                    study.resume()
+                confirm.assert_not_called()
         result = study.resume()
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(result["solution"]["candidate"], "reverse")
         self.assertEqual(solution(db, "repair"), result["solution"])
-        for change in (
-            dict(result=old["data"]["result"]),
-            dict(result={"losses": False}),
-            dict(comment_id=999),
-            dict(proposal="another"),
-            dict(stage="selection"),
-            dict(error="failed"),
+        for row, path, value in (
+            *mismatches,
+            (current, "$.result.losses", False),
+            (current, "$.comment_id", 999),
+            (current, "$.proposal", "another"),
+            (current, "$.stage", "selection"),
+            (current, "$.error", "failed"),
         ):
-            replace(**change)
-            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "diagnostic"):
-                solution(db, "repair")
+            with self.subTest(export=path), altered(db, row, path, value):
+                with self.assertRaisesRegex(ValueError, "diagnostic"):
+                    solution(db, "repair")
         trial.assert_called_once()
         self.assertEqual(diagnostic.call_count, 2)
         confirm.assert_called_once()

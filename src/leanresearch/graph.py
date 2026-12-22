@@ -129,6 +129,11 @@ def assignments(checkpoint_id, choices):
     return {f"explore-{checkpoint_id}-{i}": item for i, item in enumerate(choices)}
 
 
+def interrupted_submission(snapshot):
+    """A failed task can retain both the original interrupt and its submitted reply."""
+    return any(task.interrupts and task.error is not None for task in snapshot.tasks)
+
+
 def _drive(
     graph, saver, database, run_id, initial, entries, *, resume, submission, interrupt_before
 ):
@@ -153,13 +158,14 @@ def _drive(
                 raise ValueError("Incompatible evidence for saved investigation")
         elif current.values or entries:
             raise ValueError("Run ID already exists. Resume or choose a new ID.")
-        # A crash can leave a committed reply ahead of the checkpoint. Replay
-        # that row on resume, without exposing the obsolete interrupt again.
-        ahead = current.next and len(entries) > (
-            1 + current.values["callbacks"] + int(current.next == ("confirm",))
+        # A reply may be saved by LangGraph before the journal insert, or in
+        # the journal before the next checkpoint. Recover it before redispatch.
+        ahead = interrupted_submission(current) or (
+            current.next
+            and len(entries) > 1 + current.values["callbacks"] + int(current.next == ("confirm",))
         )
         if ahead and (resume == "inspect" or submission is not None):
-            raise ValueError("Resume to recover the committed response before inspection")
+            raise ValueError("Resume to recover the committed response first")
         command = None if resume else initial
         if submission is not None:
             from langgraph.types import Command

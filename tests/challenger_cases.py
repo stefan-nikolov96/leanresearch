@@ -123,6 +123,30 @@ class ChallengerTests(unittest.TestCase):
         self.assertEqual(last["assessment"], d["assessment"])
         self.assertGreaterEqual(last["elapsed_ms"], 0)
 
+    def test_selection_requirement_stays_citable_through_argument_and_recheck(self):
+        refs = ["objective.success", "measurement.value", "requirements.implementation"]
+
+        def respond(phase, view):
+            answer = policy(phase, view)
+            if phase == "argue":
+                answer.update(route="proceed", refs=refs, reason="The design records the lag.")
+            return answer
+
+        def inspect(stage, view):
+            if not view["comments"]:
+                return dict(level=4, refs=refs, concern="Can the lag be reproduced?")
+            return dict(review(stage, view), refs=refs)
+
+        self.audit.side_effect = inspect
+        result = self.study(policy=respond)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        first, recheck = [c.args[1] for c in self.audit.call_args_list]
+        self.assertEqual(first["requirements"], recheck["requirements"])
+        self.assertEqual(recheck["comments"][0]["answer"]["refs"], refs)
+        self.assertNotIn("selection_reason", recheck)
+        self.trial.assert_called_once()
+        self.confirm.assert_called_once()
+
     def test_approval_needs_a_check_and_explicit_prediction(self):
         for stage, key, value in [
             ("hypothesis", "check", " "),
