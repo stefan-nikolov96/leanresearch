@@ -596,6 +596,7 @@ of reach of every search callback.
 | `experiment(**inputs)` | Run the approved design on development data. Return a nonempty result record, ideally with reproducible predictions or an immutable artifact handle. |
 | `measure(view)` | Score `result` against the original objective. Return `baseline`, `metric`, candidate `value`, baseline `reference` and boolean `meets_rule`. Include coverage and material uncertainty. |
 | `diagnostic(view)` | Optional. Inspect `comment` and reuse the development `result` and `measurement` to return a nonempty dictionary of secondary observations. Enforce a small runtime bound in the adapter. |
+| `counterexperiment(view)` | Optional. Run one named, host-approved experimental control on development data. Return a nonempty observation record. Charge the study budget and enforce the runtime limit in the host. |
 | `pilot(view)` | Optional. Use `concern` and `stage` to run a small discriminating check. Return a nonempty record. Bound its cost inside the tool. |
 
 Generate `checked={"claim": ..., "domain": ...}` from the parameters used
@@ -745,16 +746,42 @@ the original design.
 }
 ```
 
-Use the object above in place of the former free-text `diagnostic`. State the
-rival explanation in `concern`. A trusted adapter can take optional
-`diagnostic.inputs` to select the relevant groups or contrasts. It should
-reject unsupported requests and operate only on saved development outputs.
-A refit or different policy needs a separate experiment.
+State the rival explanation in `concern`. A regular diagnostic operates on saved
+development outputs. Its optional `diagnostic.inputs` select groups or contrasts.
+Reject unsupported requests. A refit or a different candidate needs its own experiment.
+
+If existing evidence cannot distinguish the rival and an inexpensive control could
+change the decision, an empirical reviewer can use the same level with a named
+counterexperiment. For example, a host with a synchronized instrument replay
+might offer `bypass` in the facts or design. The reviewer supplies the following
+object in `diagnostic`, alongside the usual level 3 fields.
+
+```json
+{
+  "counterexperiment": "bypass",
+  "measurement": "Compare the time of each trough with and without the logger on identical pulses.",
+  "if_supported": "If only the logger path lags, check the logger before replacing the probe.",
+  "if_refuted": "If the direct path lags too, investigate the probe independently."
+}
+```
+
+Register `tools["counterexperiment"]` only when the host supports controlled
+trials. The callback reads `view["comment"]["diagnostic"]["counterexperiment"]`.
+The name must be an identifier. No parameters or reviewer programs are accepted.
+Dispatch only to known functions authorized for this dossier. Reject unknown names.
+Keep the control fixed and use the same isolated worker and budget as other
+experiments. Use the journal step for idempotent execution across crashes.
+See the [small paired replay](../benchmarks/objections.py).
+
+If no feasible comparison can settle a secondary claim, qualify it. A contradiction
+of a required condition warrants a challenge even when the primary score passes.
+Preserve the observation that passed.
 
 A design request runs after primary measurement and before evidence review.
 An evidence request runs after that review. The callback receives the original
-request as `view["comment"]`. At most one diagnostic runs per stage on the
-current measurement. Extra requests remain open. A missing tool or failure
+request as `view["comment"]`. Both kinds share one diagnostic slot per stage
+on the current measurement. The first request with a registered tool runs.
+Extra requests remain open. A missing tool or failure
 leaves a qualification to address. Secondary results stay
 in `diagnostics` keyed by the string form of the comment ID. They cannot change
 the primary score, acceptance criterion or queue.

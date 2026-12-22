@@ -199,6 +199,23 @@ def build_view(state, entries):
         step = state.get("blind_step")
         flags = entries[step]["data"]["result"].get("review_triggers", ()) if step else ()
         view["focus"] = challenger.focus(state, flags)
+        if phase in ("screen", "audit") and state["stage"] != "hypothesis":
+            if state["stage"] == "evidence":
+                view["decision"] = (
+                    "Judge the recorded prediction separately from the user's requirements. "
+                    "If the evidence contradicts an explicit condition for acceptance, "
+                    "challenge acceptance while preserving valid observations."
+                )
+            if (
+                "counterexperiment" in state["spec"]["tools"]
+                and objective.get("evidence", "empirical") == "empirical"
+            ):
+                view["counterexperiment"] = (
+                    "If saved evidence cannot settle a consequential rival and an offered "
+                    "development control can, request level 3 with diagnostic.counterexperiment "
+                    "set to the control name, no inputs. Specify the measurement and both "
+                    "decision consequences. Skip checks that cannot change the decision."
+                )
     if phase == "prioritize":
         index = _index(state)
         if "success" in objective and (

@@ -205,6 +205,23 @@ def review_level(view, response):
             "Specify how different diagnostic outcomes change the decision",
         )
         require(isinstance(request.get("inputs", {}), dict), "Invalid diagnostic inputs")
+        if "counterexperiment" in request:
+            name = request["counterexperiment"]
+            require(
+                view["objective"].get("evidence", "empirical") == "empirical"
+                and request.keys()
+                <= {
+                    "measurement",
+                    "if_supported",
+                    "if_refuted",
+                    "counterexperiment",
+                    "inputs",
+                }
+                and isinstance(name, str)
+                and name.isidentifier()
+                and not request.get("inputs"),
+                "A counterexperiment needs an empirical proposal and a control name only",
+            )
     if level >= 4:
         validate_refs(view, response.get("refs"))
     else:
@@ -272,6 +289,10 @@ def comment(dossier, stage, step, level, response):
     if level == 3:
         note.update(diagnostic=response["diagnostic"], diagnostic_status="pending")
     dossier["comments"].append(note)
+
+
+def diagnostic_tool(comment):
+    return "counterexperiment" if "counterexperiment" in comment["diagnostic"] else "diagnostic"
 
 
 def pending_diagnostics(dossiers):

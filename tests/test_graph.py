@@ -26,6 +26,7 @@ from tests.hypothesis_cases import HypothesisTests as HypothesisTests
 from tests.invariant_cases import WorkflowContracts as WorkflowContracts
 from tests.metric_cases import MetricTests as MetricTests
 from tests.metric_cases import ReviewContractTests as ReviewContractTests
+from tests.objection_cases import ObjectionPilotTests as ObjectionPilotTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests
 from tests.plan_cases import PlanTests as PlanTests
 from tests.search_cases import SearchTests as SearchTests
