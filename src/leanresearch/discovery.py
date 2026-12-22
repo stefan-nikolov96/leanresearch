@@ -16,11 +16,12 @@ from tempfile import NamedTemporaryFile
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
+from .config import data_root
+
 API = "https://lean-lsp-proxy.leanfinder.workers.dev"
 VERSION = "v4.28.0"
 MAX_BYTES = 2_000_000
 DEFAULT_LIMIT = 5
-DEFAULT_CACHE = Path(".leanresearch/library")
 
 
 def offline() -> bool:
@@ -146,7 +147,7 @@ def read_search(path: Path) -> Search:
 def search(
     query: str,
     *,
-    cache: Path | str = DEFAULT_CACHE,
+    cache: Path | str | None = None,
     limit: int = DEFAULT_LIMIT,
     version: str = VERSION,
     online: bool = True,
@@ -162,6 +163,8 @@ def search(
     online = online and not offline()
     if refresh and not online:
         raise ValueError("Cannot refresh a Lean Finder snapshot in offline mode")
+    if cache is None:
+        cache = data_root() / "library"
     path = Path(cache) / (_key(payload) + ".json")
     if path.exists() and not refresh:
         return read_search(path)
@@ -173,10 +176,24 @@ def search(
         raise ValueError("timeout must be in (0, 120]")
     hits = _fetch(payload, timeout)
     result = Search(payload["inputs"], version, limit, datetime.now(timezone.utc).isoformat(), hits)
+    _save_search(path, result)
+    return result
+
+
+def _save_search(path, result):
     path.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
         tmp.write(json.dumps(asdict(result), ensure_ascii=False, indent=2) + "\n")
     Path(tmp.name).replace(path)
+
+
+def managed_search(query: str, *, library: Path, archive: Path, online=True) -> Search:
+    """Pin the exact response seen by this run, even if the shared library changes."""
+    path = archive / (_key(_payload(query, VERSION, DEFAULT_LIMIT)) + ".json")
+    if path.exists():
+        return read_search(path)
+    result = search(query, cache=library, online=online)
+    _save_search(path, result)
     return result
 
 
@@ -268,13 +285,15 @@ def _tokens(text):
 def match(
     query: str,
     *,
-    cache: Path | str = DEFAULT_CACHE,
+    cache: Path | str | None = None,
     limit: int = DEFAULT_LIMIT,
     version: str = VERSION,
 ) -> list[Match]:
     """Lexical ranking of saved hits. The result retains its original semantic rank."""
     request = _payload(query, version, limit)
     terms = _tokens(request["inputs"])
+    if cache is None:
+        cache = data_root() / "library"
     paths = sorted(Path(cache).glob("*.json"))
     if not paths:
         raise CacheMiss("No Lean Finder snapshots in this directory")

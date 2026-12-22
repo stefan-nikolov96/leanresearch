@@ -16,7 +16,7 @@ Give workflow B a [structured problem](docs/reviewed.md#connect-an-agent) or [st
 
 With an acceptance rule, B can test a model on data or [verify a proof or computation](examples/direct_evidence.py). After independent confirmation it returns a [solution proposal](docs/reviewed.md#read-the-solution-proposal) with the method, evidence for each requirement, limitations and replay instructions for supervised implementation.
 
-The optional [project catalog](docs/projects.md) connects related investigations and datasets. It lives under `.leanresearch/projects/`. Use `leanresearch project list` to browse it and `leanresearch project check` to verify its references. Existing studies can stay in their original directories.
+[Use the same workspace across repositories](docs/projects.md). Choose a private data directory with `leanresearch configure /path/to/leanresearch` and inspect it with `leanresearch home`. The [managed workflow](docs/projects.md#run-workflow-b) registers studies, preserves interruptions and keeps reports with their evidence. `leanresearch summary` separates new investigations from historical work. Without configuration, storage defaults to `.leanresearch/` in the current directory.
 
 ## Benchmark the workflow
 

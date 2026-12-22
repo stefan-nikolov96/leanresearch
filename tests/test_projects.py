@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import sqlite3
@@ -14,7 +15,8 @@ class ProjectTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         home = Path(tmp.name)
-        self.root = home / "projects"
+        self.root = home / "library" / "projects"
+        self.store = self.root.parent / "datasets"
         self.project = Project(self.root, "weather")
         self.base = self.project.create("Short forecasts")
         self.work = home / "existing study"
@@ -22,6 +24,108 @@ class ProjectTests(unittest.TestCase):
         self.inputs = self.work / "splits.json"
         self.inputs.write_text("[]")
         self.project.dataset("spring", self.inputs, "Station split manifest")
+
+    def test_snapshots_share_a_private_copy_across_projects_and_move_with_the_library(self):
+        other = Project(self.root, "river")
+        other.create("Flow")
+        entry = self.project.snapshot("first", self.inputs, "Station", store=self.store)
+        copy = other.snapshot("same", self.inputs, "Another source", store=self.store)
+        digest = hashlib.sha256(b"[]").hexdigest()
+        blob = self.store / digest
+        self.assertEqual(list(self.store.iterdir()), [blob])
+        self.assertFalse(blob.samefile(self.inputs))
+        self.assertFalse(blob.stat().st_mode & 0o222)
+        for folder in (entry, copy):
+            self.assertTrue((folder / "input").samefile(blob))
+        self.inputs.write_text("[1]")
+        with self.assertRaises(FileExistsError):
+            other.snapshot("same", self.inputs, "Edited", store=self.store)
+        moved = self.root.parent.rename(self.work / "moved library")
+        reopened = Project(moved / "projects", "river")
+        self.assertEqual(reopened.check_dataset("same")["sha256"], digest)
+        reopened.investigate("compare", "Reproduce?", ["same"])
+        restored = reopened.describe(check=True)["datasets"]["same"]
+        self.assertEqual(restored["source"], "Another source")
+
+    def test_concurrent_imports_publish_one_complete_copy(self):
+        def capture(name):
+            return self.project.snapshot(name, self.inputs, "Station", store=self.store)
+
+        with ThreadPoolExecutor(2) as pool:
+            folders = list(pool.map(capture, ("first", "second")))
+        (blob,) = self.store.iterdir()
+        self.assertEqual(blob.read_bytes(), self.inputs.read_bytes())
+        self.assertTrue(all((folder / "input").samefile(blob) for folder in folders))
+        catalog(self.root, check=True)
+
+    def test_directory_pins_the_split_and_its_files(self):
+        group = self.work / "2024"
+        group.mkdir()
+        sample = group / "day 1.csv"
+        sample.write_text("first")
+        folder = self.project.snapshot("data", self.work, "Daily", store=self.store)
+        self.project.snapshot("repeat", self.work, "Again", store=self.store)
+        first = self.project.check_dataset("data")
+        self.assertEqual(first["sha256"], self.project.check_dataset("repeat")["sha256"])
+        self.assertEqual(set(first["files"]), {"2024/day 1.csv", "splits.json"})
+        sample.write_text("second")
+        self.project.snapshot("next", self.work, "Revised", store=self.store)
+        self.assertNotEqual(first["sha256"], self.project.check_dataset("next")["sha256"])
+        saved = folder / "input" / "2024" / sample.name
+        self.assertEqual(saved.read_text(), "first")
+        self.project.investigate("initial", "Ready?", ["data"])
+        (folder / "input" / "untracked").touch()
+        with self.assertRaises(ValueError):
+            self.project.check_dataset("data")
+        blob = saved.resolve()
+        blob.chmod(0o600)
+        blob.write_text("corrupt")
+        self.assertIn("repeat", self.project.describe()["datasets"])
+        with self.assertRaises(ValueError):
+            self.project.investigate("bad", "Edited?", ["repeat"])
+
+    def test_listing_rejects_malformed_or_changed_snapshot_manifests(self):
+        folder = self.project.snapshot("group", self.work, "Station", store=self.store)
+        manifest = folder / "dataset.json"
+        row = json.loads(manifest.read_text())
+        for invalid in [None, dict(row, managed=False), dict(row, files={"new": "0" * 64})]:
+            manifest.write_text(json.dumps(invalid))
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                self.project.describe()
+
+    def test_snapshot_rejects_links_and_conflicting_objects_without_registering(self):
+        self.store.symlink_to(self.work)
+        with self.assertRaises(ValueError):
+            self.project.snapshot("copy", self.inputs, "Station", store=self.store)
+        self.store.unlink()
+        (self.work / "outside").symlink_to(self.base)
+        with self.assertRaises(ValueError):
+            self.project.snapshot("copy", self.work, "Station", store=self.store)
+        self.store.mkdir(exist_ok=True)
+        blob = self.store / hashlib.sha256(b"[]").hexdigest()
+        blob.symlink_to(self.inputs)
+        with self.assertRaises(ValueError):
+            self.project.snapshot("copy", self.inputs, "Station", store=self.store)
+        blob.unlink()
+        blob.hardlink_to(self.inputs)
+        with self.assertRaises(ValueError):
+            self.project.snapshot("copy", self.inputs, "Station", store=self.store)
+        blob.unlink()
+        blob.write_text("other")
+        with self.assertRaises(ValueError):
+            self.project.snapshot("copy", self.inputs, "Station", store=self.store)
+        self.assertEqual(blob.read_text(), "other")
+        self.assertEqual(list(self.project.describe(check=True)["datasets"]), ["spring"])
+
+    def test_managed_input_cannot_be_redirected_to_identical_external_bytes(self):
+        folder = self.project.snapshot("copy", self.inputs, "Station", store=self.store)
+        link = folder / "input"
+        link.unlink()
+        link.symlink_to(self.inputs)
+        with self.assertRaises(ValueError):
+            catalog(self.root, check=True)
+        with self.assertRaises(ValueError):
+            self.project.investigate("bad", "Edited?", ["copy"])
 
     def test_existing_comparison_and_new_question_share_input(self):
         before = list(self.work.iterdir())

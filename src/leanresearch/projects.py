@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 
 from .requirements import validate_problem
 
@@ -40,13 +41,15 @@ def _records(row, name):
         yield _id(key), record
 
 
-def _digest(file):
+def _digest(file, copy=None):
     if not file.is_file():
         raise ValueError(f"Expected a regular file at {file}")
     digest = hashlib.sha256()
     with file.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(chunk)
+            if copy is not None:
+                copy.write(chunk)
     return digest.hexdigest()
 
 
@@ -96,7 +99,71 @@ def _link(path, target):
     path.symlink_to(os.path.relpath(target, path.parent), target_is_directory=target.is_dir())
 
 
-def _check_run(file, run_id):
+def _files(folder):
+    for path in sorted(_directory(folder).iterdir()):
+        if path.is_symlink() or not path.is_dir():
+            yield path
+        else:
+            yield from _files(path)
+
+
+def _tree_digest(files):
+    manifest = json.dumps(files, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(manifest.encode()).hexdigest()
+
+
+def _check_blob(blob, digest):
+    if blob.is_symlink():
+        raise ValueError(f"Unexpected link in dataset store at {blob}")
+    _verify(blob, digest, True)
+    if blob.stat().st_mode & 0o222:
+        raise ValueError(f"Expected a read-only dataset at {blob}")
+
+
+def _store(file, store, link):
+    if file.is_symlink():
+        raise ValueError(f"Unexpected link in dataset at {file}")
+    # Publish only complete copies. Concurrent imports can share the winner's bytes.
+    with NamedTemporaryFile(dir=store) as tmp:
+        digest = _digest(file, tmp)
+        tmp.flush()
+        os.fchmod(tmp.fileno(), 0o400)
+        blob = store / digest
+        try:
+            os.link(tmp.name, blob)
+        except FileExistsError:
+            _check_blob(blob, digest)
+            if file.samefile(blob):
+                raise ValueError(f"Dataset store aliases its source at {file}")
+    link.parent.mkdir(parents=True, exist_ok=True)
+    _link(link, blob)
+    return digest
+
+
+def _check_snapshot(path, row, store, check):
+    if row.get("managed") is not True:
+        raise ValueError(f"Invalid managed snapshot at {path}")
+    if "files" in row:
+        files = row["files"]
+        if not isinstance(files, dict) or not files or _tree_digest(files) != row["sha256"]:
+            raise ValueError(f"Invalid snapshot manifest at {path}")
+        if check and {p.relative_to(path).as_posix() for p in _files(path)} != files.keys():
+            raise ValueError(f"Changed snapshot contents at {path}")
+    else:
+        files = {"": row["sha256"]}
+    if check:
+        _directory(store)
+    for name, digest in files.items():
+        link = path / name
+        _verify(link, digest, False)
+        if check:
+            blob = store / digest
+            if not link.is_symlink() or os.readlink(link) != os.path.relpath(blob, link.parent):
+                raise ValueError(f"Invalid snapshot link at {link}")
+            _check_blob(blob, digest)
+
+
+def _open_journal(file):
     # Journal() initializes a database. Checking a reference must never do so.
     # A normal read-only connection can create -wal / -shm beside an archive.
     # An active WAL, on the other hand, can contain the very run we need to see.
@@ -104,8 +171,12 @@ def _check_run(file, run_id):
     uri = file.as_uri() + "?mode=ro"
     if not wal.exists() or not wal.stat().st_size:
         uri += "&immutable=1"
+    return closing(sqlite3.connect(uri, uri=True))
+
+
+def _check_run(file, run_id):
     try:
-        with closing(sqlite3.connect(uri, uri=True)) as db:
+        with _open_journal(file) as db:
             if db.execute("SELECT 1 FROM evidence WHERE run=? LIMIT 1", (run_id,)).fetchone():
                 return
     except sqlite3.Error as exc:
@@ -197,17 +268,58 @@ class Project:
         _write(folder / "dataset.json", row)
         return folder
 
-    def _datasets(self, check):
-        parent = self.path / "datasets"
-        rows = {}
-        for name in _children(parent):
-            folder = _directory(parent / _id(name))
-            row = _read(folder / "dataset.json")
-            _fields(row, ("source", "sha256"))
-            _text(row["source"], "source")
+    def snapshot(self, name: str, file: Path, source: str, *, store: Path) -> Path:
+        """Copy a file or a directory of inputs into the store beside the catalog."""
+        self._title()
+        folder = _directory(self.path / "datasets") / _id(name)
+        if folder.exists() or folder.is_symlink():
+            raise FileExistsError(folder)
+        store = Path(store)
+        if store.absolute() != _directory(self.path.parent).parent.absolute() / "datasets":
+            raise ValueError("Expected a datasets store beside the projects catalog")
+        file = Path(file)
+        row = dict(source=_text(source, "source"), managed=True)
+        if file.is_dir() and any(
+            p.resolve().is_relative_to(file.resolve()) for p in (folder, store)
+        ):
+            raise ValueError("A snapshot cannot contain its store or catalog entry")
+        store.mkdir(exist_ok=True)
+        _directory(store)
+        with TemporaryDirectory(dir=folder.parent, prefix=".") as tmp:
+            target = Path(tmp) / "input"
+            if file.is_dir():
+                files = {}
+                for item in _files(file):
+                    key = item.relative_to(file).as_posix()
+                    files[key] = _store(item, store, target / key)
+                if not files:
+                    raise ValueError(f"No files in {file}")
+                row.update(files=files, sha256=_tree_digest(files))
+            else:
+                row["sha256"] = _store(file, store, target)
+            _write(Path(tmp) / "dataset.json", row)
+            Path(tmp).rename(folder)
+        return folder
+
+    def _dataset(self, name, check):
+        folder = _directory(_directory(self.path / "datasets") / _id(name))
+        row = _read(folder / "dataset.json")
+        _fields(row, ("source", "sha256"), ("managed", "files"))
+        _text(row["source"], "source")
+        if "managed" in row or "files" in row:
+            store = _directory(self.path.parent).parent / "datasets"
+            _check_snapshot(folder / "input", row, store, check)
+        else:
             _verify(folder / "input", row["sha256"], check)
-            rows[name] = row
-        return rows
+        return row
+
+    def check_dataset(self, name: str) -> dict:
+        """Verify one registered input before using it again."""
+        self._title()
+        return self._dataset(name, True)
+
+    def _datasets(self, check):
+        return {name: self._dataset(name, check) for name in _children(self.path / "datasets")}
 
     def problem(self, name: str, **problem) -> Path:
         """Register a shared problem. Specify an empirical test or a direct evidence type to run it."""
@@ -261,7 +373,7 @@ class Project:
         known = self._datasets(False)
         _validate(row, known, self._problems(), target, work is not None)
         for key in row["datasets"]:
-            _verify(self.path / "datasets" / key / "input", known[key]["sha256"], True)
+            self._dataset(key, True)
         folder.mkdir()
         if work is None:
             target.mkdir()

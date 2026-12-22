@@ -4,7 +4,94 @@ A [project](../GLOSSARY.md) groups related problems. A **problem** states the de
 
 Keep a matched comparison in one investigation with separate runs for each arm. Give a follow-up with a new question or new evaluation conditions its own investigation. A pause and resume keep the same run.
 
-## Start a project
+## Choose a data root
+
+The workspace owns research data across repositories. Choose an existing private local directory or a new directory under an existing parent. Use a filesystem that supports SQLite and POSIX file locking.
+
+```sh
+leanresearch configure /mnt/data/leanresearch
+leanresearch home
+leanresearch project list
+leanresearch project check
+```
+
+Resolution order is the global `--root DIR` before the command, `LEANRESEARCH_HOME`, the user setting in `$XDG_CONFIG_HOME/leanresearch/config.json` (normally under `~/.config`), then `.leanresearch` in the current directory. The configured path is absolute. An unavailable configured directory raises an error. Configuration selects a location and leaves existing files in place. `leanresearch project --root DIR` still takes the **catalog directory** directly for older callers. `--cache` overrides the shared search library. Low-level `Study` with an explicit database keeps its existing behavior.
+
+```text
+<root>/
+  datasets/<sha256>                 read-only snapshot bytes
+  library/                          shared Lean Finder responses
+  projects/<project>/
+    problems/                       optional reusable acceptance rules
+    datasets/<snapshot>/            manifest and relative links to bytes
+    investigations/<investigation>/
+      investigation.json
+      feedback.jsonl                optional user observations
+      work/
+        runs/<run>/                 record.json, study.sqlite, result.json, library/
+        results/                    reports, notebooks and visualizations
+  scratch/                          disposable work
+```
+
+The root can hold private raw data, prompts, decisions and sealed tests. Give participants only the appropriate packet and approved inputs. Keep the root out of Git. Expose a private root as writable to the host when running in a sandbox. If a mount is read-only, request access to the intended workspace.
+
+## Run workflow B
+
+Install the LangGraph extra on the host. For Codex, make the CLI available on PATH and link the checkout’s skill into the user skills directory once. From the repository root on a POSIX host with Python 3.10+ and pip, one installation option is
+
+```sh
+python3 -m venv "$HOME/.local/share/leanresearch"
+"$HOME/.local/share/leanresearch/bin/python" -m pip install '.[langgraph]'
+mkdir -p "$HOME/.local/bin" "$HOME/.agents/skills"
+ln -s "$HOME/.local/share/leanresearch/bin/leanresearch" "$HOME/.local/bin/leanresearch"
+ln -s "$PWD/skills/leanresearch" "$HOME/.agents/skills/leanresearch"
+```
+
+Invoke `$leanresearch` with the research question in a fresh session. The agent hosts decisions and keeps independent contexts separate. For a discovery-only handoff, the CLI starts a real reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
+
+```sh
+leanresearch start lake seasonal --prompt 'Which mechanisms could explain the seasonal change?'
+leanresearch pending lake seasonal
+leanresearch submit lake seasonal REQUEST_ID < reply.json
+leanresearch resume lake seasonal
+```
+
+A new project is created when needed. Use `--offline` on start to restrict lookups to saved responses. Use the same `--run NAME` throughout for an additional attempt within an investigation, otherwise the ID is `main`. Resume a known ID after interruption. Never restart to answer a pending prompt. A changed question, dataset split or acceptance rule needs a new investigation. Rejected, failed or interrupted attempts are evidence. The CLI has no model or arbitrary code executor.
+
+For an experiment, computation or proof, construct the trusted tools before starting and use the Python interface. The interpreter in `leanresearch home` has the installed package.
+
+```python
+from leanresearch.workspace import Workspace
+
+workspace = Workspace()
+run = workspace.open("lake", "predict", problem=problem, datasets=["spring"],
+                     tools=tools, confirm=confirm)
+packet = run.start()["pending"]
+result = run.submit(packet["id"], reply)
+```
+
+Use the same trusted callbacks and study options on reopen. Supply either `prompt` or `problem` for start, and omit it to recover the saved request. Consult [the tool contracts](reviewed.md#tools). Write per-run programs and measurements under `run.path`. The host records packets, decisions, checks, supplied measurements and timing through the journal and latest run result. Put finished work in `run.results`. Export selected copies only when asked. Adapt relative inputs and check the exported copy at the destination. Later changes are independent. There is no repository binding or synchronization.
+
+## Capture inputs and follow up
+
+```sh
+leanresearch project init lake --title "Lake dynamics"
+leanresearch project snapshot lake spring path/to/inputs --source "Meter readings and split definition"
+leanresearch start lake diurnal --dataset spring --prompt 'What drives the daily cycle?'
+leanresearch feedback lake diurnal --useful yes --note "Used the suggested diagnostic"
+leanresearch feedback lake diurnal --implemented no
+leanresearch summary lake
+```
+
+Run init only for a new project. Snapshot a regular file or a directory of regular files. Use the directory when a manifest references other files. Only supplied bytes are copied. Source changes leave snapshots intact. Changed inputs need a new ID. `project dataset` and `project investigate --link` retain the older in-place linking behavior for trusted external records.
+
+Feedback is optional and user-supplied. The latest answer to each field counts. The host can inspect `summary` after 10–15 new investigations. It separates managed studies from archived or mixed records, lists known coverage, and reports what agents said changed. Indexed experiments and journal events overlap. Timing covers recorded attempts, including retries. Unknown worker time remains unknown. Review outcomes and feedback separately before drawing conclusions about usefulness.
+
+## Move a workspace
+
+Pause writers, copy the complete root including hidden files and relative links, and validate the **copy** with `leanresearch --root NEW project check` and `leanresearch --root NEW summary`. Compare the old and new results. For legacy linked workspaces first copy the external targets, rebind work links, and pin inputs with their original digests. Check that copied links resolve inside the new location and that the underlying data of split manifests are present. Verify file hashes and SQLite integrity before selecting the new root. Preserve the source for rollback. Frozen programs may require their original checkout or interpreter even after the evidence is portable.
+
+## Register a project manually
 
 From the repository root after `make setup`, try the public practice data.
 
@@ -15,7 +102,7 @@ From the repository root after `make setup`, try the public practice data.
   --objective "Improve one-step forecasts" \
   --constraints "Unit input errors may change a forecast by at most 1.4" \
   --acceptance "Lower pooled MAE than persistence on matched held-out origins"
-.venv/bin/leanresearch project dataset gauges development benchmarks/gauge/development.json --source "Published gauge development traces"
+.venv/bin/leanresearch project snapshot gauges development benchmarks/gauge/development.json --source "Published gauge development traces"
 .venv/bin/leanresearch project investigate gauges sensitivity --problem errors \
   --question "Can we beat persistence within the sensitivity bound?" --dataset development
 .venv/bin/leanresearch project list
@@ -26,12 +113,12 @@ From the repository root after `make setup`, try the public practice data.
 All commands print JSON. Use `project --root DIR` before the subcommand for a different local catalog. Use letters, digits, hyphens and underscores in IDs, beginning with a letter or digit. Existing IDs cannot be overwritten.
 
 ```text
-.leanresearch/projects/gauges/
+<root>/projects/gauges/
   project.json
   problems/errors/problem.json
   datasets/development/
     dataset.json       source and SHA-256
-    input              relative link to the original file
+    input              relative link to the snapshot bytes
   investigations/sensitivity/
     investigation.json
     work/              files produced or used by the host
@@ -81,10 +168,10 @@ The [Python API](../src/leanresearch/projects.py) also accepts these sections as
 A catalog is optional. [Run directly from a problem](reviewed.md#connect-an-agent) or use the same fields from the catalog. For example, after the commands above, pass this value as `problem=problem` to `Study` or `run_reviewed`.
 
 ```python
-from pathlib import Path
+from leanresearch.config import data_root
 from leanresearch.projects import Project
 
-project = Project(Path(".leanresearch/projects"), "gauges")
+project = Project(data_root() / "projects", "gauges")
 problem = project.describe()["problems"]["errors"]
 ```
 
