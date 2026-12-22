@@ -28,7 +28,7 @@ def add(state, view, response, step):
         name, fact = item["id"], item["observation"]
         require("." not in name and name not in used, "Invalid or duplicate hypothesis ID")
         require(
-            "result_" + name not in state["facts"] and fact in state["facts"], "Invalid observation"
+            "result_" + name not in state["facts"] and fact in view["facts"], "Invalid observation"
         )
         require(
             not {"status", "step", "duplicate_of", "park_reason", "citations", "citation"}
@@ -74,6 +74,11 @@ def add(state, view, response, step):
         state["opportunities"][key].update(status="promoted", hypotheses=names)
 
 
+def same_claim(item, original):
+    """Only exact matches can share evidence. Case can change a mathematical claim."""
+    return all(item.get(k) == original[k] for k in ("observation", "mechanism", "prediction"))
+
+
 def search_target(state, name, *, attach=False):
     """Resolve guided searches and citations through the same visibility boundary."""
     pool = state["hypotheses"]
@@ -84,12 +89,9 @@ def search_target(state, name, *, attach=False):
             return None
         if item["status"] == "duplicate":
             original = pool[item["duplicate_of"]]
-            # Search the researcher's own wording. Transfer evidence to another
-            # proposal only on exact agreement, since case can change the claim.
+            # Search the researcher's own wording before deciding whether to transfer.
             if original["step"] == blind_step:
-                if attach and any(
-                    item[k] != original[k] for k in ("observation", "mechanism", "prediction")
-                ):
+                if attach and not same_claim(item, original):
                     return None
                 item = original
     if item and item["status"] in ("available", "parked"):
@@ -106,7 +108,7 @@ def citations(state, proposal):
 def withdraw(state, fact):
     for item in state["hypotheses"].values():
         if item["observation"] == fact:
-            item["status"] = "withdrawn"
+            item.update(status="withdrawn", citations=[])
     state["shortlist"] = [
         k for k in state["shortlist"] if state["hypotheses"][k]["status"] == "available"
     ]

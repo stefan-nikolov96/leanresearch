@@ -1,6 +1,9 @@
 """Small offline Study scenarios shared by paired workflow checks."""
 
+from contextlib import closing, contextmanager
 from functools import partial
+import json
+import sqlite3
 
 from examples import branch_study as drift
 from leanresearch.reviewed import Study
@@ -9,7 +12,25 @@ from tests.framing_cases import BRIEF, FACTS, IDEA
 from tests.reviewed_cases import IDEA as REVERSAL, OBJECTIVE, measure
 
 
-def discover(db, tools, *, hidden=IDEA, **intake):
+@contextmanager
+def altered(db, row, path, value):
+    """Change one journal value for an assertion, then restore the original row."""
+    with closing(sqlite3.connect(db)) as conn:
+        key = row["id"]
+        (original,) = conn.execute("SELECT data FROM evidence WHERE id=?", (key,)).fetchone()
+        with conn:
+            conn.execute(
+                "UPDATE evidence SET data=json_set(data,?,json(?)) WHERE id=?",
+                (path, json.dumps(value), key),
+            )
+        try:
+            yield
+        finally:
+            with conn:
+                conn.execute("UPDATE evidence SET data=? WHERE id=?", (original, key))
+
+
+def discover(db, tools, *, hidden=IDEA, screen=None, audit=None, **intake):
     """Stop when the guided researcher receives the first packet."""
     reopen = partial(
         Study,
@@ -17,6 +38,8 @@ def discover(db, tools, *, hidden=IDEA, **intake):
         "trace",
         prompt="Explain the trace.",
         tools=tools,
+        screen=screen,
+        audit=audit,
         independent=lambda *_: dict(hypotheses=[hidden]),
         search_online=False,
         audit_rate=1,

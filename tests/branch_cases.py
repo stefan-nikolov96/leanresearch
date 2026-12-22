@@ -14,6 +14,7 @@ from unittest.mock import Mock, patch
 from examples import branch_study as demo
 from leanresearch.journal import Journal
 from leanresearch.reviewed import Study, run_branches
+from tests.workflow_contracts import altered
 
 
 @unittest.skipUnless(
@@ -238,6 +239,20 @@ class BranchTests(unittest.TestCase):
         self.assertEqual(result["facts"], second["view"]["facts"])
         self.assertEqual(self.trial.call_count, 2)
 
+    def test_import_cannot_replace_a_submitted_choice_awaiting_recovery(self):
+        self.fork("late", "full").resume()
+        choice = dict(next="discover", reason="Consider a third rule")
+        with patch.object(Journal, "record", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                self.root.submit(self.request["id"], choice)
+        with self.assertRaises(ValueError):
+            self.root.aggregate(["late"])
+        pending = self.root.resume()["pending"]
+        self.assertEqual(pending["phase"], "discover")
+        self.assertEqual(pending["view"]["facts"], self.request["view"]["facts"])
+        self.assertEqual(self.root.resume()["pending"], pending)
+        self.trial.assert_called_once()
+
     def test_branch_from_a_refreshed_request_survives_another_late_sibling(self):
         first, late = self.fork("first", "full"), self.fork("late", "damped")
         first.resume()
@@ -301,16 +316,22 @@ class BranchTests(unittest.TestCase):
         (added,) = result["facts"].keys() - first["facts"].keys()
         self.assertEqual(result["facts"][added]["observation"], "trace")
 
-    def test_corrupt_branch_trial_cannot_supply_a_fact(self):
+    def test_branch_import_requires_the_recorded_trial_and_evidence_review(self):
         self.fork("trial", "full").resume()
-        with closing(sqlite3.connect(self.db)) as db, db:
-            db.execute(
-                """UPDATE evidence SET data=json_set(data,'$.inputs.add',17)
-                          WHERE run='trial' AND kind='experiment'"""
-            )
-        with self.assertRaises(ValueError):
-            self.root.aggregate(["trial"])
-        self.assertEqual(self.root.pending(), self.request)
+        entries = Journal(self.db).entries("trial")
+        trial = next(e for e in entries if e["kind"] == "experiment")
+        review = next(
+            e for e in entries if e["kind"] == "screen" and e["data"]["stage"] == "evidence"
+        )
+        for row, path, value in ((trial, "$.inputs.add", 17), (review, "$.result.level", 5)):
+            with self.subTest(path=path), altered(self.db, row, path, value):
+                with self.assertRaises(ValueError):
+                    self.root.aggregate(["trial"])
+                self.assertEqual(self.root.pending(), self.request)
+        imported = self.root.aggregate(["trial"])
+        (key,) = imported["branch_facts"]
+        self.assertEqual(imported["facts"][key]["value"], 3)
+        self.trial.assert_called_once()
 
     def test_overlap_with_limit_and_reuse_finished_siblings_in_input_order(self):
         active = peak = started = 0

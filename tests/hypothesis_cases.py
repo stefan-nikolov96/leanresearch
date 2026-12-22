@@ -5,11 +5,13 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
+from leanresearch.checkpoints import solution
 from leanresearch.discovery import Search, Hit, VERSION
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
 from tests.reviewed_cases import OBJECTIVE, approve, audit, comparison, measure, policy
 from tests.search_cases import CITATION, QUESTION
+from tests.workflow_contracts import altered
 
 
 def idea(name, **more):
@@ -314,6 +316,21 @@ class HypothesisTests(unittest.TestCase):
         self.assertEqual(result["leads"][0]["hit"]["formal_name"], "A")
         self.assertEqual(result["leads"][0]["source_query"], QUESTION["query"])
         self.assertEqual(self.tools["search"].call_count, 2)
+        entries = Journal(self.db).entries("study")
+        search = entries[CITATION["step"]]
+        reply = next(
+            e for e in entries if e["kind"] == "discover" and "citations" in e["data"]["result"]
+        )
+        for row, path, value in (
+            (search, "$.result.hits[0].type", "A different theorem"),
+            (search, "$.result.hits[0].rank", True),
+            (search, "$.inputs.observation", "other"),
+            (reply, "$.result.citations[0].assumptions", "A different premise"),
+        ):
+            with self.subTest(path=path), altered(self.db, row, path, value):
+                with self.assertRaisesRegex(ValueError, "citation"):
+                    solution(self.db, "study")
+        self.assertEqual(solution(self.db, "study"), result["solution"])
 
     def test_invalid_links_ranking_and_promotion_fail_before_experiment(self):
         for i, (items, decision) in enumerate(

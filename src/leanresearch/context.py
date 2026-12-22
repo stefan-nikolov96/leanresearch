@@ -139,6 +139,10 @@ def build_view(state, entries):
             view["feedback"] = state["feedback"]
         view.update(_search_view(state, entries))
         if state.get("initial_discovery"):
+            # A fork can have tested the independent idea before this actor
+            # has finished. Its findings become visible at prioritization.
+            if hidden := state.get("branch_facts"):
+                view["facts"] = {k: v for k, v in state["facts"].items() if k not in hidden}
             view["instructions"] = (
                 "Generate hypotheses independently from the mathematical evidence. "
                 "Refine weak searches."
@@ -256,11 +260,11 @@ def build_view(state, entries):
             criteria=dossier["assessment"]["criteria"],
             evidence=dossier["evidence"],
         )
+        if phase in ("audit", "argue"):
+            view["requirements"] = requirements(objective)
     if phase == "audit":
         # The independent reviewer gets the evidence, not the policy's recommendation.
         view.pop("selection_reason", None)
-        if state["stage"] == "selection":
-            view["requirements"] = requirements(view["objective"])
     if phase == "diagnostic":
         view["comment"] = pending_diagnostic(state)
     return view

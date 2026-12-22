@@ -161,9 +161,13 @@ class DiagnosticTests(unittest.TestCase):
             return measure(view)
 
         self.tools["measure"] = score
+        self.diagnostic.side_effect = [TimeoutError("No groups"), {"losses": 2}]
         result = self.study(policy=remeasure, audit=challenge_score)
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["facts"]["result_reverse"]["value"], 4)
+        retried = result["dossiers"]["reverse"]["comments"][0]
+        self.assertEqual(retried["diagnostic_status"], "completed")
+        self.assertNotIn("error", retried)
         self.assertIsNone(result["nomination"])
         self.trial.assert_called_once()
         self.confirm.assert_not_called()
@@ -201,31 +205,46 @@ class DiagnosticTests(unittest.TestCase):
         self.assertIn("diagnostic", result["reason"])
         self.confirm.assert_not_called()
 
-    def test_redesign_replaces_old_diagnostic_inputs(self):
+    def test_remeasurement_keeps_the_redesigned_diagnostic_and_skips_extra_requests(self):
         def screen(stage, view):
             if stage == "evidence" and "feedback" not in view:
                 return dict(level=4, concern="The control missed a group", refs=REFS[stage])
             answer = review(stage, view)
             if stage == "experiment" and "feedback" in view:
                 answer["diagnostic"]["inputs"] = {"group": "revised"}
+                answer["review_triggers"] = ["measurement"]
             return answer
+
+        def audit(stage, view):
+            if stage == "experiment":
+                extra = request_losses(stage, view)
+                extra["diagnostic"]["inputs"] = {"group": "extra"}
+                return extra
+            if stage == "selection" and view["feedback"]["route"] == "design":
+                return dict(level=4, concern="Check the denominator", refs=["measurement.value"])
+            return resolve(stage, view)
 
         def revise(phase, view):
             answer = policy(phase, view)
             if phase == "argue":
-                answer["route"] = "design"
+                answer["route"] = "design" if view["stage"] == "evidence" else "measure"
             return answer
 
-        result = self.study(screen=screen, policy=revise)
+        result = self.study(screen=screen, policy=revise, audit=audit)
         self.assertEqual(result["status"], "recommended", result["reason"])
         self.assertEqual(
             [
                 call.args[0]["comment"]["diagnostic"]["inputs"]
                 for call in self.diagnostic.call_args_list
             ],
-            [{"group": "delayed"}, {"group": "revised"}],
+            [{"group": "delayed"}, {"group": "revised"}, {"group": "revised"}],
         )
-        self.assertEqual(len(result["dossiers"]["reverse"]["diagnostics"]), 1)
+        dossier = result["dossiers"]["reverse"]
+        statuses = [c["diagnostic_status"] for c in dossier["comments"] if c["level"] == 3]
+        self.assertEqual(statuses, ["superseded", "completed", "skipped"])
+        self.assertEqual(len(dossier["diagnostics"]), 1)
+        self.assertEqual(self.trial.call_count, 2)
+        self.confirm.assert_called_once()
 
     def test_superseded_selection_check_allows_a_fresh_one_after_remeasurement(self):
         def screen(stage, view):

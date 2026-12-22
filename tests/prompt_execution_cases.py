@@ -9,7 +9,12 @@ from unittest.mock import Mock
 
 from examples import direct_evidence as demo
 from leanresearch.checkpoints import solution
+from leanresearch.discovery import Hit, Search, VERSION
+from leanresearch.journal import Journal
 from leanresearch.reviewed import Study, run_reviewed
+from tests.search_cases import CITATION, QUESTION
+from tests.test_discovery import HIT
+from tests.workflow_contracts import altered
 
 
 def reconnaissance(kind):
@@ -85,6 +90,71 @@ class PromptExecutionTests(unittest.TestCase):
             packet["verification"]["checked"], dict(domain=demo.DOMAIN, claim=demo.GOALS["proof"])
         )
         self.verify.assert_called_once_with(kind="proof")
+
+    def test_transferred_citation_requires_the_same_prediction_at_export(self):
+        settings = self.settings("proof")
+        (idea,) = settings["independent"].return_value["hypotheses"]
+        hit = Hit(rank=1, **HIT)
+        settings["tools"]["search"] = lambda q: Search(
+            q, VERSION, 5, "2026-01-01T00:00:00Z", (hit,)
+        )
+
+        def guided(phase, view):
+            if phase != "discover":
+                return decide(phase, view)
+            if not view["searches"]:
+                return dict(
+                    hypotheses=[dict(idea, id="guide")],
+                    search=dict(QUESTION, observation="sides", hypothesis="guide"),
+                )
+            step = view["searches"][0]["step"]
+            return dict(hypotheses=[], citations=[dict(CITATION, step=step, hypothesis="guide")])
+
+        result = run_reviewed(self.db, "proof", policy=guided, **settings)
+        self.assertEqual(result["status"], "recommended", result["reason"])
+        self.assertEqual(result["solution"]["candidate"], "square")
+        self.assertEqual(len(result["solution"]["representation"]["citations"]), 1)
+        source = next(e for e in Journal(self.db).entries("proof") if e["kind"] == "discover")
+        with altered(self.db, source, "$.result.hypotheses[0].prediction", "Different bound"):
+            with self.assertRaisesRegex(ValueError, "citation"):
+                solution(self.db, "proof")
+        self.assertEqual(solution(self.db, "proof"), result["solution"])
+
+    def test_imported_branch_evidence_waits_for_blind_discovery_to_finish(self):
+        settings = self.settings("computation")
+        search = Mock()
+        settings["tools"]["search"] = search
+        study = Study(self.db, "area", **settings)
+        first = study.start()["pending"]
+        structure = study.submit(first["id"], reconnaissance("computation"))["pending"]
+        before = study.submit(structure["id"], decide("structure", structure["view"]))["pending"]
+        self.assertEqual(before["phase"], "discover")
+        branch = study.fork(study.history()[-1]["id"], "alternative", policy=decide)
+        self.assertEqual(branch.resume()["status"], "unconfirmed")
+
+        imported = study.aggregate(["alternative"])
+        (key,) = imported["branch_facts"]
+        finding = imported["facts"][key]
+        self.assertEqual(finding["source"]["proposal"], "square")
+        study = Study(self.db, "area", **settings)
+        pending = study.pending()
+        self.assertEqual(pending["view"], before["view"])
+        for reply in (
+            dict(hypotheses=[dict(id="g", observation=key, mechanism="Split", prediction="25")]),
+            dict(search=dict(observation=key, decision="Check the bound", query="Product rule")),
+            dict(
+                hypotheses=[],
+                opportunities=[dict(id="gap", observation=key, contrast="Tie", test="Compare")],
+            ),
+        ):
+            pending = study.submit(pending["id"], reply)["pending"]
+            self.assertIn("error", pending)
+            self.assertEqual(pending["view"], before["view"])
+        ranked = study.submit(pending["id"], dict(hypotheses=[]))["pending"]
+        self.assertEqual(ranked["phase"], "prioritize")
+        self.assertEqual(ranked["view"]["facts"][key], finding)
+        self.verify.assert_called_once()
+        search.assert_not_called()
 
     def test_late_assumption_change_preserves_the_checked_computation_and_rule(self):
         settings = self.settings("computation")

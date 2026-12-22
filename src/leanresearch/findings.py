@@ -3,6 +3,7 @@
 from .criteria import finite_number
 from .requirements import matches_claim, direct_measurement, objective_for
 from .dossier import _text, measurement_step, require, unresolved, verification_step
+from .solution import check_decisions
 
 
 def _observation(parent, child, dossier):
@@ -61,6 +62,10 @@ def collect(parent, name, child, rows):
             trial = dossier["experiment_step"]
             if trial <= origin["callbacks"]:
                 continue
+            if "verification" in dossier:
+                require(
+                    verification_step(dossier, rows) < trial, "Expected verification before trial"
+                )
             source.update(experiment_step=trial, measure_step=measurement_step(dossier, rows))
             score = dossier["measurement"]
             require(_scalar_score(score), "Branch measurements need scalar values")
@@ -74,6 +79,7 @@ def collect(parent, name, child, rows):
                 continue
             source["verification_step"] = step
             evidence = direct_measurement(dossier["verification"])
+        check_decisions(child, dossier, rows)
         observations.append(
             dict(
                 exploratory=True,
