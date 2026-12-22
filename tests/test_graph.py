@@ -23,6 +23,7 @@ from tests.exploration_cases import ExplorationTests as ExplorationTests
 from tests.framing_cases import FramingTests as FramingTests
 from tests.prompt_execution_cases import PromptExecutionTests as PromptExecutionTests
 from tests.hypothesis_cases import HypothesisTests as HypothesisTests
+from tests.invariant_cases import WorkflowContracts as WorkflowContracts
 from tests.metric_cases import MetricTests as MetricTests
 from tests.metric_cases import ReviewContractTests as ReviewContractTests
 from tests.opportunity_cases import OpportunityTests as OpportunityTests

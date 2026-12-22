@@ -1,14 +1,11 @@
 """Integration checks for dossier evidence and recovery."""
 
 from importlib.util import find_spec
-import json
 from pathlib import Path
-import sqlite3
 import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from leanresearch.checkpoints import solution
 from leanresearch.journal import Journal
 from leanresearch.reviewed import run_reviewed
 from tests.reviewed_cases import (
@@ -61,6 +58,19 @@ def review(stage, view):
     if stage == "experiment":
         return request_losses(stage, view)
     return resolve(stage, view)
+
+
+def challenge_score(stage, view):
+    if stage == "selection" and "feedback" not in view:
+        return dict(level=4, concern="Possible scoring error", refs=["measurement.value"])
+    return resolve(stage, view)
+
+
+def remeasure(phase, view):
+    answer = policy(phase, view)
+    if phase == "argue":
+        answer["route"] = "measure"
+    return answer
 
 
 @unittest.skipUnless(
@@ -131,51 +141,6 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual([s for (s, v), _ in auditor.call_args_list], ["selection"])
         self.assertEqual(screen.call_args_list[2].args[1]["diagnostics"], dossier["diagnostics"])
 
-    def remeasure(self, **options):
-        def audit(stage, view):
-            if stage == "selection" and "feedback" not in view:
-                return dict(level=4, concern="Possible scoring error", refs=["measurement.value"])
-            return resolve(stage, view)
-
-        def revise(phase, view):
-            answer = policy(phase, view)
-            if phase == "argue":
-                answer["route"] = "measure"
-            return answer
-
-        return self.study(policy=revise, audit=audit, **options)
-
-    def test_confirmation_and_export_require_the_remeasured_diagnostic(self):
-        self.diagnostic.side_effect = [{"losses": 2}, {"losses": 0, "opportunities": []}]
-        self.assertEqual(self.remeasure(pause=True)["status"], "paused")
-        old, current = [e for e in Journal(self.db).entries("run") if e["kind"] == "diagnostic"]
-        self.assertEqual(old["data"]["comment_id"], current["data"]["comment_id"])
-
-        def replace(**changes):
-            data = json.dumps({**current["data"], **changes})
-            with sqlite3.connect(self.db) as db:
-                db.execute("UPDATE evidence SET data=? WHERE id=?", (data, current["id"]))
-
-        replace(result=old["data"]["result"])
-        with self.assertRaisesRegex(ValueError, "diagnostic"):
-            self.remeasure(resume=True)
-        self.confirm.assert_not_called()
-        replace()
-        self.assertEqual(self.remeasure(resume=True)["status"], "recommended")
-        self.assertTrue(solution(self.db, "run"))
-        for change in (
-            dict(result=old["data"]["result"]),
-            dict(result={"losses": False}),
-            dict(comment_id=999),
-            dict(proposal="another"),
-            dict(stage="selection"),
-            dict(error="failed"),
-        ):
-            replace(**change)
-            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "diagnostic"):
-                solution(self.db, "run")
-        self.confirm.assert_called_once()
-
     def test_failed_or_unavailable_diagnostic_requires_a_qualification(self):
         self.diagnostic.side_effect = ValueError("Missing groups")
         for key in ("failure", "absent"):
@@ -196,7 +161,7 @@ class DiagnosticTests(unittest.TestCase):
             return measure(view)
 
         self.tools["measure"] = score
-        result = self.remeasure()
+        result = self.study(policy=remeasure, audit=challenge_score)
         self.assertEqual(result["status"], "retained")
         self.assertEqual(result["facts"]["result_reverse"]["value"], 4)
         self.assertIsNone(result["nomination"])
