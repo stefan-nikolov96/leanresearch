@@ -28,7 +28,7 @@ For empirical work, B owns discovery, formalization, challenges and small experi
 
 When the remaining questions mostly concern implementation, finish at prioritization. Give the reason and rank only directions worth developing. For example, return `{"next":"finish","reason":"The delayed readings account for the difference. Refine the timing next.","directions":[{"id":"delay","next_test":"Vary the lag with the estimator fixed. Drop the delay explanation if the gap persists."}]}`. Each ID needs a valid reviewed experiment. A losing prototype can justify a next test. Explain what the evidence supports, where it falls short, and why the strongest omitted alternative can wait. If nothing merits development, omit directions and give the negative finding. No nomination or holdout access.
 
-An independent handoff audit considers the next tests. Cite the acceptance rule and each listed measurement. Levels 0–2 release the packet with any reservations, 4–5 return it to prioritization with feedback. Use `result["handoff"]` or `leanresearch handoff DATABASE RUN` after completion. A handoff makes no claim of independent confirmation.
+An independent handoff audit considers the next tests. Cite the acceptance rule and each listed measurement. Levels 0–2 release the packet with any reservations. Level 4 returns a challenge to prioritization. Level 5 also withdraws the invalid experiment identified by `blocked`. Use `result["handoff"]` or `leanresearch handoff DATABASE RUN` after completion. A handoff makes no claim of independent confirmation.
 
 If asked to continue through development, give a fresh skill-only agent A the original brief, approved inputs, reviewed packet and referenced prototypes. Share one overall budget, recording what remains. Review source and verify artifact digests before running anything. Reproduce the starting point, then refine, combine or discard directions on development data. Only the evaluator sees independent outcomes after A freezes its choice. Report the prototype and final performance separately. For direct proof or computation with a confirmation host, use `leanresearch solution DATABASE RUN` for a confirmed proposal.
 
@@ -124,7 +124,7 @@ For research handoffs use the review rules above. For individual experiments use
 
 If the next decision genuinely requires missing evidence, request one bounded pilot with `INCONCLUSIVE`. Recheck with the pilot or defer.
 
-In the [reviewed runner](../../docs/reviewed.md#independent-audits), declare new families and consequential changes. Use a separate auditor in fresh context for these changes, sampled screens, answers to challenges and every handoff. Withhold the current verdict and ranking rationale. Keep reviewer hints out of experiment code and designs.
+In the [reviewed runner](../../docs/reviewed.md#independent-audits), declare new families and consequential changes. Use a separate auditor in fresh context for these changes, sampled screens, answers to challenges and every handoff. Withhold the current verdict and ranking rationale. Keep reviewer hints out of experiment code and designs. For blind studies, wait for the assigned reply directly. Do not list other agents or read their summaries.
 
 ## Decision
 
