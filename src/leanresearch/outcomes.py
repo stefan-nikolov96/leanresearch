@@ -142,7 +142,9 @@ def _evidence(counts, entries, status, samples):
         if kind in ("research", "selection", "confirmation"):
             continue
         samples.extend(_attempts(data))
-        if kind in ("screen", "audit") and data.get("next") == "argue":
+        if (kind == "challenge" and data.get("status") == "ok") or (
+            kind in ("screen", "audit") and data.get("next") == "argue"
+        ):
             counts["challenges"] += 1
         # A failed proposal freezes the run without accepting any citations.
         if kind == "discover" and data.get("next") != "freeze" and not data.get("error"):

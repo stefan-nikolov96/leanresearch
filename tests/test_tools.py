@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from fractions import Fraction
+from functools import partial
 import json
 import tempfile
 import unittest
@@ -130,6 +131,27 @@ class AgentToolsTests(unittest.TestCase):
         self.assertEqual(self.open().experiment({"x": 0}, run=measure, key="stable"), one)
         measure.assert_called_once_with({"x": 0})
 
+    def test_replay_distinguishes_classes_descriptors_and_partial_functions(self):
+        for key, candidate, original, changed in (
+            ("class", "0042", int, str),
+            ("method", "Ab", str.lower, str.upper),
+            ("partial", [1, 2], partial(sum), partial(min)),
+            ("bound", 2, partial(pow, 3), partial(pow, 4)),
+        ):
+            with self.subTest(key=key):
+                self.study.experiment(candidate, run=original, key=key)
+                with self.assertRaisesRegex(ValueError, "different"):
+                    self.open().experiment(candidate, run=changed, key=key)
+
+    def test_verify_replays_identical_formulas_in_a_fresh_context(self):
+        def proof(n):
+            ctx = z3.Context()
+            keep = [z3.Int(f"z{i}", ctx=ctx) for i in range(n)]
+            x, y = z3.Ints("x y", ctx=ctx)
+            return self.study.verify([x >= 0, y >= 0], (x + y) * (x + y) >= x * y, key="square")
+
+        self.assertEqual(proof(0), proof(20))
+
     def test_registered_snapshots_and_graphless_reopen(self):
         import subprocess
         import sys
@@ -156,9 +178,12 @@ run.experiment('flat', run=str, key='baseline')
         first = self.study.experiment(1, run=int, sources=[idea["id"]])
         base = self.study.experiment(0, run=int)
         reviewer = Mock(return_value={"concern": "Check the tail"})
+        self.study.question = "Another goal"
         reply = self.study.challenge(first["id"], reviewer=reviewer)
         self.assertEqual(reply["sources"], [first["id"]])
         packet = self.open().review_packet(first["id"])
+        self.assertEqual(self.study.review_packet(first["id"]), packet)
+        self.assertEqual(packet["question"], "Predict peak demand")
         reviewer.assert_called_once_with(packet)
         self.assertEqual(packet["entries"], [idea, first])
         self.assertNotIn("Check the tail", json.dumps(packet))
@@ -170,6 +195,15 @@ run.experiment('flat', run=str, key='baseline')
         reviewer.assert_called_once()
         with self.assertRaises(ValueError):
             self.study.challenge(first["id"], reviewer=lambda _: {})
+
+    def test_summary_counts_successful_direct_challenges(self):
+        item = self.study.experiment("rule", run=str)
+        with self.assertRaises(ValueError):
+            self.study.challenge(item["id"], reviewer=lambda _: {})
+        self.study.challenge(item["id"], reviewer=lambda _: {"risk": "sparse data"})
+        report = summary(self.root, "power")["investigations"][0]
+        self.assertEqual(report["challenges"], 1)
+        self.assertEqual(report["timing"]["attempts"], 3)
 
     def test_cli_dossier_is_an_ordered_read(self):
         import subprocess

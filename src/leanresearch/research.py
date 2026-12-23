@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from copy import deepcopy
+from functools import partial
 from hashlib import sha256
 import inspect
 import json
@@ -39,8 +40,11 @@ def _implementation(fn):
     """Fingerprint visible source without copying code, secrets or closure data."""
     if not callable(fn):
         raise TypeError("Expected a callable")
-    target = fn if inspect.isroutine(fn) else type(fn)
-    info = dict(module=target.__module__, name=target.__qualname__)
+    if isinstance(fn, partial):
+        bound = _evidence_json([fn.args, fn.keywords]).encode()
+        return dict(partial=_implementation(fn.func), bound_sha256=sha256(bound).hexdigest())
+    target = fn if inspect.isroutine(fn) or inspect.isclass(fn) else type(fn)
+    info = dict(module=getattr(target, "__module__", None), name=target.__qualname__)
     try:
         info["sha256"] = sha256(inspect.getsource(target).encode()).hexdigest()
     except (OSError, TypeError):
@@ -62,6 +66,9 @@ class _Session:
         elif not rows or rows[0]["kind"] != "tools" or rows[0]["data"] != identity:
             raise ValueError("Incompatible tool journal")
         self.records = {row["label"]: row["data"] for row in rows[1:]}
+
+    def review_packet(self, target):
+        return evidence.review_packet(self.question, list(self.records.values()), target)
 
     def call(self, kind, inputs, execute, sources, key):
         if not isinstance(sources, (list, tuple)) or not all(
@@ -158,7 +165,7 @@ class Research(_RunFiles):
         solver = z3.Solver(ctx=claim.ctx)
         solver.add(*premises)
         solver.add(claim)
-        inputs = dict(formulas=solver.to_smt2(), mode=mode, timeout_ms=timeout_ms)
+        inputs = dict(formulas=solver.sexpr(), mode=mode, timeout_ms=timeout_ms)
 
         def solve(_):
             return verification.check(premises, claim, mode=mode, timeout_ms=timeout_ms)
@@ -182,12 +189,13 @@ class Research(_RunFiles):
 
     def review_packet(self, target):
         """Give a fresh reviewer only the question, target and supporting evidence."""
-        return evidence.review_packet(self.question, self.entries(), target)
+        with self._session() as session:
+            return session.review_packet(target)
 
     def challenge(self, target, *, reviewer, key=None):
         """Request a critique from a host-supplied reviewer. No built-in model."""
         with self._session() as session:
-            packet = evidence.review_packet(self.question, list(session.records.values()), target)
+            packet = session.review_packet(target)
 
             def review(_):
                 reply = reviewer(packet)
