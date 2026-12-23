@@ -1,6 +1,8 @@
 # A research loop with selective review
 
-In [managed empirical research](projects.md#run-workflow-b), B proposes
+This guide describes the historical reviewed workflow. Earlier benchmark results and its stored run records call it B. For current autonomous research use the [default skill](../skills/leanresearch/SKILL.md).
+
+In [managed empirical research](projects.md#run-the-reviewed-workflow), the agent proposes
 explanations, checks assumptions and runs small experiments to decide
 what merits development. An independent auditor reviews the
 [research handoff](#hand-research-to-a-developer). A separate developer
@@ -117,7 +119,7 @@ when it selects an idea. Untested alternatives remain in the pool.
 
 ## Hand research to a developer
 
-[Workspace](projects.md#run-workflow-b) uses this route for new empirical
+[Workspace](projects.md#run-the-reviewed-workflow) uses this route for new empirical
 studies with an experiment tool and no confirmation callback. Existing runs
 keep their saved settings. To use the same route with a low-level `Study`,
 set `research_only=True` and omit `confirm`.
@@ -160,7 +162,7 @@ its proposed test, approach, representation, measurement, assessment and
 implementation references. `nomination`, `solution` and `confirmation` are
 all `None`. Read the packet again without executing callbacks or programs
 using `leanresearch handoff DATABASE RUN` or the Python equivalent for the
-[managed example](projects.md#run-workflow-b).
+[managed example](projects.md#run-the-reviewed-workflow).
 
 ```python
 from leanresearch.checkpoints import handoff
@@ -212,7 +214,7 @@ evidence. To reproduce an older solution, use its original Git checkout.
 
 ## Connect an agent
 
-The [managed example](projects.md#run-workflow-b) uses a research handoff.
+The [managed example](projects.md#run-the-reviewed-workflow) uses a research handoff.
 For a standalone study with a confirmation callback use the lower-level runner.
 
 ```python
@@ -232,7 +234,7 @@ result = run_reviewed(
 )
 ```
 
-Supply the problem directly or [reuse a saved problem](projects.md#use-a-saved-problem-in-workflow-b).
+Supply the problem directly or [reuse a saved problem](projects.md#use-a-saved-problem-in-the-reviewed-workflow).
 For empirical work use nonempty strings for the five fields above. Include direction, minimum
 effect, tie policy and eligible population in the rule. Optional `criteria`
 and `metric_bound` keep their usual meaning. The scorer implements the rule in code.

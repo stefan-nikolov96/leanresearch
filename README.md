@@ -2,17 +2,18 @@
 
 **Turn a problem into a model you can explain and test.**
 
-A [research skill](skills/leanresearch/SKILL.md) and independent Python tools for investigating mathematical models. The agent chooses what to try next. Each tool works on its own.
+Use `$leanresearch` to [investigate a problem](skills/leanresearch/SKILL.md). The agent chooses what could change the decision. It can start with a mathematical question, a counterexample or a small experiment. The base installation needs only Python and Z3.
 
-| Tool | What it does | Evidence to keep |
-| --- | --- | --- |
-| [Discovery](src/leanresearch/discovery.py) | Query Lean Finder or search archived declarations locally | Exact query, Mathlib version, retrieval time, ranks, statements and links |
-| [Verification](src/leanresearch/verification.py) | Test logical consequences and feasibility with Z3 | Premises, test formula, outcome and exact variable assignments when available |
-| [Experiments](src/leanresearch/experiments.py) | Compare forecasting rules on matched historical windows | Data fingerprint, forecast counts, baseline and per-series errors |
+| Research question | Try |
+| --- | --- |
+| What other model could explain this? | [Change the representation](skills/leanresearch/references/mathematical-discovery.md) or [search Lean Finder](skills/leanresearch/references/lean-finder.md) for a construction or bound. |
+| Does this hold for all allowed inputs? | [Specify the claim](skills/leanresearch/references/formal-reasoning.md) and [use Z3](skills/leanresearch/references/z3.md) to check it, find a counterexample, explain a conflict or optimize a linear objective. |
+| What would distinguish these explanations? | [Design a small comparison](skills/leanresearch/references/experimental-design.md) and use [matched backtests](src/leanresearch/experiments.py) where appropriate. |
+| Have we seen this failure before? | [Retrieve a local lesson](skills/leanresearch/references/research-memory.md) with its evidence and exceptions. |
 
 ## Organize local research
 
-The [agent-directed toolkit](docs/tools.md) is the default when you invoke `$leanresearch`. Choose a tool when it could change the decision. Calls automatically record evidence in your workspace. Link a check or an experiment to an earlier observation and read the resulting dossier later.
+Standalone tools work without a study. For work you want to revisit, the [agent-directed toolkit](docs/tools.md) records calls made through a study in its journal. Link a check or an experiment to an earlier observation and read the resulting dossier later.
 
 ```python
 from leanresearch import research
@@ -24,30 +25,18 @@ print(study.dossier(idea["id"]))
 
 [Run the comparison](docs/tools.md#run-a-small-comparison) or inspect the evidence with `leanresearch dossier sensors trend`. An independent challenge is available through a reviewer you provide. Use a new investigation for different inputs or goals.
 
-For independent, expensive experiments, [optional parallel exploration](docs/tools.md#optional-parallel-exploration) runs a bounded batch with LangGraph and reuses completed results on restart.
+[Use the same workspace across repositories](docs/projects.md). Choose a private data directory with `leanresearch configure /path/to/leanresearch` and inspect it with `leanresearch home`. Without configuration, storage defaults to `.leanresearch/` in the current directory.
 
-For an enforced review sequence, request [workflow B](skills/leanresearch/reviewed.md) explicitly. Give it a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). Inspect the inputs and clarify consequential choices before fixing an evaluation. Discovery alone can end with a shortlist of hypotheses.
-
-For empirical research, B tests competing explanations with small experiments. Its [research handoff](docs/reviewed.md#hand-research-to-a-developer) ranks directions worth developing, links each to reviewed evidence and suggests a next test. A useful negative result can guide that decision.
-
-In **B → A**, a fresh agent with the skill alone takes over development. A checks the prototypes, reproduces their measurements and can refine, combine or discard them. Both agents share one budget. Keep the final evaluation sealed until A freezes its choice.
-
-The toolkit also supports [proofs and computations](examples/direct_evidence.py). Hosts that independently confirm a frozen nominee can retrieve a [solution proposal](docs/reviewed.md#read-the-solution-proposal).
-
-[Use the same workspace across repositories](docs/projects.md). Choose a private data directory with `leanresearch configure /path/to/leanresearch` and inspect it with `leanresearch home`. The [managed workflow](docs/projects.md#run-workflow-b) registers studies, preserves interruptions and keeps reports with their evidence. `leanresearch summary` separates new investigations from historical work. Without configuration, storage defaults to `.leanresearch/` in the current directory.
-
-## Benchmark the workflow
-
-To measure the agent-directed path, [compare it with the previous skill alone](skills/benchmark-leanresearch/SKILL.md#compare-agent-directed-research-with-the-previous-skill) on fresh, matched inputs.
-
-The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running the same agent. Its standalone B trial still submits a frozen nomination. To measure the value of the research handoff, compare A alone with B → A on the same task and total allowance.
+## Compare A and B
 
 | Arm | What the agent uses |
 | --- | --- |
-| **A · Skill** | The current research skill, Python, Z3 and a shared Lean Finder search command |
-| **B · Reviewed workflow** | Everything in A plus the three leanresearch tools and the [LangGraph dossier workflow](docs/reviewed.md) |
+| **A · Skill only** | The [original control skill](https://github.com/stefan-nikolov96/leanresearch/blob/0bd3f20984788e106b78193c32212947aee5cd89/skills/leanresearch/SKILL.md) with Python, Z3 and public Lean Finder access |
+| **B · Autonomous** | The current skill, on-demand guides and optional direct tools, with the same Python, Z3 and search access |
 
-Use matched tasks, model settings and budgets. Both arms can send new public mathematical questions via `./step search` between planning and submission. Each trial archives its own responses and runs its Python programs offline. Use `--offline` when staging a frozen exercise. The published gauge traces are for practice. [Reproduce the earlier studies from Git](benchmarks/gauge/README.md#reproduce-published-results) with their original definitions.
+From a full clone, run `python -m benchmarks.skills .leanresearch/pair` to prepare the [two assignments](skills/benchmark-leanresearch/SKILL.md#compare-a-and-b). The host supplies the task, isolated interpreters, private data roots and matched budget. The assignments contain only instructions. No graph or mandatory review is involved.
+
+The [historical gauge benchmark](benchmarks/gauge/README.md) keeps its original skill versus reviewed workflow labels. [Reproduce earlier studies from Git](benchmarks/gauge/README.md#reproduce-published-results). Existing [reviewed studies](docs/projects.md#run-the-reviewed-workflow) and [parallel experiments](docs/tools.md#optional-parallel-exploration) remain accessible with the optional LangGraph extra.
 
 ## Contribute
 
@@ -137,7 +126,7 @@ The default uses floats. For exact arithmetic supply integers, `Decimal` or `Fra
 
 ## Use the skill
 
-Give an agent the [skill file](skills/leanresearch/SKILL.md) alongside a research question. Include the tool examples above when the package is available. The default installation and direct tool calls work without an orchestration framework or API key.
+Give an agent the [skill directory](skills/leanresearch) including its references alongside a research question. See [installation](docs/projects.md#start-with-the-agent-directed-tools). The default installation and direct tool calls work without an orchestration framework or API key.
 
 ## Review a research proposal
 

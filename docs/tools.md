@@ -1,6 +1,24 @@
 # Agent-directed research
 
-Use the Python interpreter reported by `leanresearch home`. The direct tools need no model credentials or graph. You can start with an experiment, a question about mathematics or a claim. Each call returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
+Use the Python interpreter reported by `leanresearch home`. The base package needs no model credentials or graph. The [skill](../skills/leanresearch/SKILL.md) points to worked examples as questions arise.
+
+## Standalone tools
+
+Use `from leanresearch import finder, reasoning, memory` to access the following operations without starting an investigation.
+
+- [Lean Finder](../skills/leanresearch/references/lean-finder.md) groups declarations from `finder.find(*questions)`. Call `.compact()` for previews, `.expand(name)` for exact types and ranked sources, or `.related(name)` for syntactic references and co-hits. A cache miss sends the query to a public service. Use public mathematics only. `finder.history(terms)` uses local words or an exact name, even in a later session. Omit terms to browse recent searches.
+- [Z3](../skills/leanresearch/references/z3.md) answers `prove`, `counterexample`, `equivalent`, `feasible`, `unsat_core` and `optimize`. Give each free constant a distinct name. Use `.status` and check any witness against the real problem.
+- [Research memory](../skills/leanresearch/references/research-memory.md) retrieves curated lessons with `memory.recall(project, query)`. To allow other projects, name them in `include_projects`. The search ranks shared terms in the trigger, then the lesson. It checks the source evidence before returning a match. Only `memory.remember(study, entry_id, ...)` writes to memory. This requires a completed journal entry from a direct run.
+
+Try these local queries from a full checkout. The first two use the practice library. The last uses only the configured private project.
+
+```sh
+leanresearch --root benchmarks/gauge find --offline "Triangle inequality for the absolute value of a sum of two real numbers."
+leanresearch --root benchmarks/gauge history AbsoluteValue.add_le --expand
+leanresearch recall sensors "capacity boundary"
+```
+
+Standalone calls create no study journal. Search responses persist in the configured library. For reproducible work call the journaled methods below. For instance `study.experiment(settings, run=solve)` can save a `reasoning.optimize` result returned by your `solve(settings)` function. Include the domain and objective in the settings. Each returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
 
 ## Run a small comparison
 
@@ -44,7 +62,7 @@ The witness at 1 refutes the strict inequality. An operation with status `ok` ca
 
 ## Recovery and evidence
 
-Reopen with `research.open("sensors", "trend")` and inspect `study.entries()`. Supply `run_id` for a separate attempt. The question and snapshots stay fixed, and a reviewed workflow B run keeps its original interface. Use one writer per run. Callbacks should not open another operation on that same run.
+Reopen with `research.open("sensors", "trend")` and inspect `study.entries()`. Supply `run_id` for a separate attempt. The question and snapshots stay fixed, and a reviewed run keeps its original interface. Use one writer per run. Callbacks should not open another operation on that same run.
 
 By default, every invocation gets a fresh ID. For an operation you might retry, choose a stable `key`. Reusing the key returns the successful record without executing again. Changed inputs, order of sources or visible evaluator identity are rejected. The journal captures callable names and source hashes when available. Put all behavior-changing settings, code revisions, data versions and seeds in the request. Captured state, imports and opaque callables cannot be checked automatically.
 

@@ -1,6 +1,8 @@
 # Evidence for a research decision
 
-Use the [research skill](../skills/leanresearch/SKILL.md) directly or with the [optional reviewed runner](reviewed.md). Record the objective, constraints and budget. [Open questions](reviewed.md#start-from-a-prompt) can end with a shortlist. For empirical comparisons, fix the baseline, eligible observations, primary metric, acceptance threshold and tie rule before ranking candidates. Keep the final evaluation data outside the search process.
+For autonomous research use the [default skill](../skills/leanresearch/SKILL.md) and its [experimental design guide](../skills/leanresearch/references/experimental-design.md). The screens, dossiers, handoff and historical B label below belong to the [optional reviewed runner](reviewed.md).
+
+Record the objective, constraints and budget. [Open questions](reviewed.md#start-from-a-prompt) can end with a shortlist. For empirical comparisons, fix the baseline, eligible observations, primary metric, acceptance threshold and tie rule before ranking candidates. Keep the final evaluation data outside the search process.
 
 ## What belongs in the brief
 

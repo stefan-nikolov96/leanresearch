@@ -16,11 +16,11 @@ The [default skill](skills/leanresearch/SKILL.md) supports agent-directed resear
 | Comparison | The inputs, sources and measurements of selected completed experiments, side by side. The researcher checks comparability and interprets the results. |
 | Challenge | A review of a result and its supporting evidence. The host can give the question and relevant entries to a fresh reviewer, withholding earlier verdicts. |
 
-## Reviewed workflow B
+## Reviewed workflow
 
 The [reviewed workflow](docs/reviewed.md) adds explicit decisions, review rules and checkpoints. It keeps a pool of competing hypotheses, including alternatives set aside for later.
 
-| Term | Meaning in workflow B |
+| Term | Meaning in a reviewed study |
 | --- | --- |
 | Opportunity | An unexplained contrast tied to a sourced observation and a possible test. It stays in the investigation until discovery promotes it or its evidence is withdrawn. |
 | Shortlist | An ordered subset of untested hypotheses. The agent promotes the first to a proposal and reuses the rest until evidence changes the choice or the list empties. |
@@ -35,6 +35,6 @@ The [reviewed workflow](docs/reviewed.md) adds explicit decisions, review rules 
 
 A **trial** is one agent attempt under an assigned condition and budget. A replay executes its submitted program and adds no independent agent observation.
 
-In the gauge benchmark, **A** is the skill-only agent with access to Lean Finder. **B** adds Discovery, Verification, Experiments and the reviewed workflow. Record **agent-directed** runs separately. Keep historical labels and skill text tied to the commit that defined them.
+For [current comparisons](skills/benchmark-leanresearch/SKILL.md#compare-a-and-b), **A** is the frozen skill-only control. **B** is the autonomous skill with optional tools and on-demand references. Both have Python, Z3 and public Lean Finder access. The default skill uses B. A **lesson** is a curated, conditional observation about a win or mistake, tied to the source entry that motivated it.
 
-**B → A** is one trial with a shared allowance. B investigates which directions merit development. A takes the [research handoff](docs/reviewed.md#hand-research-to-a-developer) in fresh context and owns refinement and final selection.
+**Historical labels.** Gauge and handoff studies used B for the reviewed workflow. B → A gave its research handoff to a fresh skill-only developer with the remaining budget. Keep those labels and their revisions with the original results. Stored journal identifiers stay unchanged. `"tools"` identifies direct runs and `"B"` identifies reviewed runs. Benchmark assignment comes from the trial manifest.

@@ -58,7 +58,7 @@ def _recover(study):
 
 
 class Workspace:
-    """Open managed workflow B runs. Only start() creates a new run."""
+    """Open managed reviewed runs. Only start() creates a new run."""
 
     def __init__(self, root: Path | None = None):
         self.root = data_root(root)

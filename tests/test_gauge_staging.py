@@ -1,4 +1,5 @@
 """Public practice inputs and trial isolation for the matched gauge benchmark."""
+from hashlib import sha256
 import json
 from pathlib import Path
 import subprocess
@@ -6,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from benchmarks.gauge.collect import collect
-from benchmarks.gauge.prepare import ROOT, prepare, read_assignments, stage
+from benchmarks.gauge.prepare import prepare, read_assignments, stage
 
 
 def invoke(path, *args, source):
@@ -28,7 +29,12 @@ class GaugeStaging(unittest.TestCase):
         for name, metadata in self.trials.items():
             trial = self.directory / name
             brief = (trial / "brief.md").read_text()
-            self.assertIn((ROOT / "skills/leanresearch/SKILL.md").read_text(), brief)
+            guide = (trial / "SKILL.md").read_bytes()
+            self.assertIn(guide.decode(), brief)
+            self.assertEqual(
+                sha256(guide).hexdigest(),
+                "86667be0538fc73fde2fe5a9f5637ba074dc6c19a51018a1f911d14416a258fe",
+            )
             self.assertEqual(len(list((trial / "library").glob("*.json"))), 6)
             self.assertFalse((trial / "holdout.json").exists())
             self.assertFalse((trial / "oracle.py").exists())
@@ -43,7 +49,7 @@ class GaugeStaging(unittest.TestCase):
                 self.assertIn("formalization", brief)
                 self.assertNotIn("### Selective repair", brief)
                 reference = (trial / "tools.md").read_text()
-                self.assertIn("# Reviewed workflow B", reference)
+                self.assertIn("# Reviewed workflow", reference)
                 self.assertIn("### Selective repair", reference)
                 self.assertNotIn("246 development", reference)
                 self.assertNotIn("gauge_reviewed", reference)
