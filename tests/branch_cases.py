@@ -58,6 +58,29 @@ class BranchTests(unittest.TestCase):
     def fork(self, name, model):
         return self.root.fork(self.point, name, policy=partial(demo.policy, model=model))
 
+    def test_import_a_research_handoff_as_exploratory_evidence(self):
+        root = Study(self.db, "research", **self.settings, research_only=True)
+        packet = root.start()["pending"]
+        for phase in ("reconnaissance", "discover"):
+            packet = root.submit(packet["id"], demo.policy(phase, packet["view"]))["pending"]
+
+        def choose(phase, view):
+            if view.get("completed"):
+                return dict(
+                    next="finish",
+                    reason="A smaller drift could limit overshoot.",
+                    directions=[dict(id="full", next_test="Compare half the estimated drift.")],
+                )
+            return demo.policy(phase, view, model="full")
+
+        child = root.fork(root.history()[-1]["id"], "research-child", policy=choose)
+        self.assertEqual(child.resume()["status"], "handoff")
+        result = root.aggregate(["research-child"])
+        (fact,) = result["branch_facts"]
+        self.assertTrue(result["facts"][fact]["exploratory"])
+        self.assertEqual(result["facts"][fact]["source"]["proposal"], "full")
+        self.assertFalse(result["completed"])
+
     def test_priority_can_change_on_failed_criteria_and_consume_the_evidence_once(self):
         rule = dict(field="coverage", op="==", threshold=1)
         objective = dict(demo.OBJECTIVE, criteria=[rule])

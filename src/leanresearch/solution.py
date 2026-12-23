@@ -1,4 +1,4 @@
-"""Translate a problem once and derive the handoff from the confirmed dossier."""
+"""Project reviewed development leads and separately confirmed solutions from evidence."""
 
 from copy import deepcopy
 from pathlib import PurePosixPath
@@ -241,6 +241,108 @@ def _artifact(entry):
     return None
 
 
+def _problem(state):
+    objective = objective_for(state)
+    return dict(
+        objective=objective["question"],
+        acceptance=objective["success"],
+        **_pick(objective, "constraints", *OPTIONAL_PROBLEM_FIELDS),
+    )
+
+
+def _representation(state, dossier):
+    result = _pick(
+        dossier["formalization"], "claim", "domain", "family", "empirical", "model", "assumptions"
+    )
+    citations = hypotheses.citations(state, dossier["proposal"])
+    if citations:
+        result["citations"] = [_pick(c, "step", "rank", "assumptions") for c in citations]
+    return result
+
+
+def _direction(state, row, entries):
+    dossier = state["dossiers"][row["id"]]
+    require(
+        dossier["status"] == "completed"
+        and dossier["assessment"]["valid"] is True
+        and "result_digest" in dossier,
+        "Missing reviewed experiment",
+    )
+    check_decisions(state, dossier, entries)
+    source = dict(
+        experiment_step=dossier["experiment_step"],
+        measure_step=measurement_step(dossier, entries),
+    )
+    if "verification" in dossier:
+        source["verification_step"] = verification_step(dossier, entries)
+    idea = dossier["proposal"]
+    return dict(
+        **row,
+        approach=idea["idea"],
+        prediction=idea["prediction"],
+        falsifier=idea["falsifier"],
+        representation=_representation(state, dossier),
+        implementation=_implementation(dossier, source, entries),
+        assessment=dossier["assessment"],
+        measurement=_pick(
+            dossier["measurement"], "metric", "baseline", "value", "reference", "meets_rule"
+        ),
+        evidence=dossier["evidence"]["check"],
+        concerns=[
+            _pick(c, "stage", "claim", "concern", "impact")
+            for c in dossier["comments"]
+            if c["status"] in ("advisory", "unresolved", "qualified")
+        ],
+        source=source,
+    )
+
+
+def research_handoff(run_id, state, entries):
+    """Rebuild the development packet only after its independent audit and freeze."""
+    if state["status"] != "handoff":
+        return None
+    step = state["callbacks"]
+    require(
+        protocol.research_only(state)
+        and not state["nomination"]
+        and len(entries) == step + 2
+        and entries[0]["kind"] == "research"
+        and entries[0]["data"] == state["spec"]
+        and [row["kind"] for row in entries[-3:]] == ["prioritize", "audit", "selection"],
+        "Missing research handoff evidence",
+    )
+    choice, audit, frozen = (row["data"] for row in entries[-3:])
+    request = choice.get("result")
+    require(
+        isinstance(request, dict)
+        and request.get("next") == "finish"
+        and choice.get("step") == step - 1
+        and choice.get("next") == "audit"
+        and not choice.get("error")
+        and request.get("reason") == state["reason"]
+        and request.get("directions") == state["directions"]
+        and audit.get("stage") == "handoff"
+        and audit.get("step") == step
+        and audit.get("proposal") == state["directions"][0]["id"]
+        and not audit.get("error")
+        and audit.get("next") == "freeze"
+        and _evidence_json(audit.get("result")) == _evidence_json(state["handoff_review"])
+        and frozen == dict(nomination=None, reason=state["reason"], status="handoff"),
+        "Incompatible research handoff or audit",
+    )
+    if "prompt" in state["spec"]:
+        framing.check_record(state, entries)
+    return deepcopy(
+        dict(
+            problem=_problem(state),
+            reason=state["reason"],
+            directions=[_direction(state, row, entries) for row in state["directions"]],
+            review=_pick(state["handoff_review"], "check", "concern", "claim"),
+            source=dict(run_id=run_id, audit_step=step),
+        )
+    )
+
+
 def proposal(run_id, state, entries):
     """Derive a handoff only from a confirmed recommendation. Keep private results out."""
     if state["status"] != "recommended":
@@ -259,14 +361,7 @@ def proposal(run_id, state, entries):
         and entries[-1]["data"].get("accept") is True,
         "Missing or incompatible confirmation",
     )
-    objective = objective_for(state)
     idea = dossier["proposal"]
-    representation = _pick(
-        dossier["formalization"], "claim", "domain", "family", "empirical", "model", "assumptions"
-    )
-    citations = hypotheses.citations(state, idea)
-    if citations:
-        representation["citations"] = [_pick(c, "step", "rank", "assumptions") for c in citations]
     qualified = [
         dict(
             step=c["id"],
@@ -279,14 +374,10 @@ def proposal(run_id, state, entries):
     ]
     return deepcopy(
         dict(
-            problem=dict(
-                objective=objective["question"],
-                acceptance=objective["success"],
-                **_pick(objective, "constraints", *OPTIONAL_PROBLEM_FIELDS),
-            ),
+            problem=_problem(state),
             candidate=name,
             approach=idea["idea"],
-            representation=representation,
+            representation=_representation(state, dossier),
             verification=_pick(dossier["verification"], "status", "mode", "checked")
             if "verification" in dossier
             else None,

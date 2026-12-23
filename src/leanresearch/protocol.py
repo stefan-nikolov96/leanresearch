@@ -560,12 +560,84 @@ def _explore(state, view, response, step):
     state.update(status="paused", exploration=list(choices.values()))
 
 
+def research_only(state):
+    objective = objective_for(state)
+    return (
+        state["spec"].get("research_only", False)
+        and "success" in objective
+        and objective.get("evidence", "empirical") == "empirical"
+    )
+
+
+def _handoff(state, response):
+    """Review the proposed next experiments, without choosing a winner."""
+    _require(
+        research_only(state)
+        and response.get("next") == "finish"
+        and response.keys() <= {"next", "reason", "directions", "comparison", "diagnostic_impacts"},
+        "Finish research with directions only, separate from nomination",
+    )
+    directions = response["directions"]
+    _require(isinstance(directions, list) and directions, "Supply ranked research directions")
+    seen = set()
+    for row in directions:
+        _require(
+            isinstance(row, dict) and row.keys() == {"id", "next_test"}, "Use id and next_test"
+        )
+        _fields(row, "id", "next_test")
+        name = row["id"]
+        work = state["dossiers"].get(name)
+        _require(name not in seen, "Supply distinct research directions")
+        _require(
+            work
+            and work["status"] == "completed"
+            and work["assessment"]["valid"]
+            and "experiment_step" in work
+            and "evidence" in work,
+            "Each direction needs a valid reviewed experiment",
+        )
+        seen.add(name)
+    challenger.validate_submission(response)
+    state.update(
+        directions=directions,
+        reason=response["reason"],
+        active=directions[0]["id"],
+        phase="audit",
+        stage="handoff",
+        triggers=["handoff"],
+    )
+
+
+def _review_handoff(state, view, response):
+    level = review_level(view, response)
+    _require(level in (0, 1, 2, 4, 5), "Approve, qualify or challenge the research handoff")
+    state.pop("triggers")
+    if level >= 4:
+        directions = state.pop("directions")
+        state["handoff_feedback"] = dict(concern=response["concern"], directions=directions)
+        if level == 5:
+            names = [row["id"] for row in directions]
+            blocked = response.get("blocked", names[0] if len(names) == 1 else None)
+            _require(blocked in names, "Identify the invalid experiment with blocked")
+            state["active"] = blocked
+            active(state)["assessment"] = assessment(valid=False)
+            _close(state, "rejected", response["concern"])
+        state.update(phase="prioritize", active=None, stage=None, reason="")
+        return
+    _freeze(state, None, state["reason"])
+    state.update(status="handoff", handoff_review=response)
+
+
 def _prioritize(state, view, response, step):
     _fields(response, "reason")
     opportunities.compare(view, response)
     acknowledge(
         state["dossiers"], view["pending_diagnostics"], response.get("diagnostic_impacts", {})
     )
+    if "directions" in response:
+        return _handoff(state, response)
+    if research_only(state):
+        _require(response.get("nomination") is None, "Hand off research directions, not a nominee")
     if "brief" in state:
         if response.get("next") == "clarify":
             _require(
@@ -758,6 +830,8 @@ def _advance(state, view, response, step, tools, run_id):
                 work["verification"] = dict(status="mismatch")
             return _block(state, "hypothesis", step, error, "verification.status")
         _screen(state, "hypothesis")
+    elif phase == "audit" and state["stage"] == "handoff":
+        _review_handoff(state, view, response)
     elif phase in ("screen", "audit"):
         opportunities.record(state, response, step)
         return _review(state, view, response, step, tools, run_id)

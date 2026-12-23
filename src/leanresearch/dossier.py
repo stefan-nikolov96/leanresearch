@@ -143,6 +143,12 @@ def validate_refs(view, refs):
 
 def pass_references(view):
     """Return base citation groups for an advancing review. Cite one path per group."""
+    if view["stage"] == "handoff":
+        return [
+            ["objective.success"],
+            ["measurement.value"],
+            *[[f"alternatives.{row['id']}.measurement.value"] for row in view["directions"][1:]],
+        ]
     fact = "facts." + view["proposal"]["observation"]
     claim = "verification.status" if "verification" in view else "formalization.claim"
     required = {

@@ -7,7 +7,7 @@ import sqlite3
 from . import context, findings, graph, journal, protocol
 from .dossier import _text, require, verification_step
 from .requirements import objective_for
-from .solution import proposal
+from .solution import proposal, research_handoff
 
 _DECISIONS = {"discover", "prioritize", "formalize", "design", "argue", "screen", "audit"}
 
@@ -86,14 +86,23 @@ def _point(snapshot):
     )
 
 
-def solution(database, run_id):
-    """Read the latest confirmed proposal without callbacks or journal writes."""
+def _export(database, run_id, status, project):
     with _open(database, run_id=run_id) as (app, db):
         saved = app.get_state(_config(run_id))
         require(saved.values, "Missing saved investigation")
-        if saved.next or saved.tasks or saved.values["status"] != "recommended":
+        if saved.next or saved.tasks or saved.values["status"] != status:
             return None
-        return proposal(run_id, saved.values, journal.read_entries(db, run_id))
+        return project(run_id, saved.values, journal.read_entries(db, run_id))
+
+
+def solution(database, run_id):
+    """Read the latest confirmed proposal without callbacks or journal writes."""
+    return _export(database, run_id, "recommended", proposal)
+
+
+def handoff(database, run_id):
+    """Read a frozen research handoff without executing its prototypes."""
+    return _export(database, run_id, "handoff", research_handoff)
 
 
 def history(database, run_id, spec):
@@ -277,7 +286,9 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
                 not snapshot.next
                 and not snapshot.tasks
                 and child["status"]
-                in (("failed", "retained") if automatic else ("unconfirmed", "retained")),
+                in (
+                    ("failed", "retained") if automatic else ("unconfirmed", "retained", "handoff")
+                ),
                 "Finish the branch before aggregating",
             )
             rows = journal.read_entries(db, name)
@@ -288,6 +299,8 @@ def aggregate(database, run_id, spec, branch_ids, *, automatic=False):
                 == {key: child[key] for key in ("nomination", "reason", "status")},
                 "Missing or incompatible frozen selection",
             )
+            if child["status"] == "handoff":
+                research_handoff(name, child, rows)
             if automatic:
                 key = assignments[name]["next"]
                 require(child.get("target") == key, "Exploration target changed")

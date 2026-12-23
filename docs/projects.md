@@ -1,6 +1,6 @@
 # Organize research by project
 
-A [project](../GLOSSARY.md) groups related problems. A **problem** states the desired outcome, constraints and acceptance rule. An **investigation** asks one question about it. A useful negative result can end the investigation. Workflow B returns a **solution proposal** for supervised implementation when independent confirmation accepts the selected candidate.
+A [project](../GLOSSARY.md) groups related problems. A **problem** states the desired outcome, constraints and acceptance rule. An **investigation** asks one question about it. A useful negative result can end the investigation or suggest a new test in a [research handoff](reviewed.md#hand-research-to-a-developer).
 
 Keep a matched comparison in one investigation with separate runs for each arm. Give a follow-up with a new question or new evaluation conditions its own investigation. A pause and resume keep the same run.
 
@@ -47,7 +47,7 @@ ln -s "$HOME/.local/share/leanresearch/bin/leanresearch" "$HOME/.local/bin/leanr
 ln -s "$PWD/skills/leanresearch" "$HOME/.agents/skills/leanresearch"
 ```
 
-Invoke `$leanresearch` with the research question in a fresh session. The agent hosts decisions and keeps independent contexts separate. For a discovery-only handoff, the CLI starts a real reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
+Invoke `$leanresearch` with the research question in a fresh session. The agent hosts decisions and keeps independent contexts separate. For discovery alone, the CLI starts a reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
 
 ```sh
 leanresearch start lake seasonal --prompt 'Which mechanisms could explain the seasonal change?'
@@ -64,13 +64,22 @@ For an experiment, computation or proof, construct the trusted tools before star
 from leanresearch.workspace import Workspace
 
 workspace = Workspace()
-run = workspace.open("lake", "predict", problem=problem, datasets=["spring"],
-                     tools=tools, confirm=confirm)
-packet = run.start()["pending"]
-result = run.submit(packet["id"], reply)
+run = workspace.open("lake", "predict", problem=problem, datasets=["spring"], tools=tools)
+result = run.start()
+while packet := result.get("pending"):
+    reply = dispatch(packet)  # Host sends the packet to its assigned actor.
+    result = run.submit(packet["id"], reply)
+if result["status"] == "handoff":
+    directions = result["handoff"]["directions"]
 ```
 
 Use the same trusted callbacks and study options on reopen. Supply either `prompt` or `problem` for start, and omit it to recover the saved request. Consult [the tool contracts](reviewed.md#tools). Write per-run programs and measurements under `run.path`. The host records packets, decisions, checks, supplied measurements and timing through the journal and latest run result. Put finished work in `run.results`. Export selected copies only when asked. Adapt relative inputs and check the exported copy at the destination. Later changes are independent. There is no repository binding or synchronization.
+
+### Pass the research to A
+
+For managed empirical work without a confirmation callback, B can finish with an audited research handoff. The host can retrieve it later from the same run with `leanresearch handoff DATABASE RUN`. For the example above, the database is `run.path / "study.sqlite"` and the run ID is `main`.
+
+Give A a fresh workspace with the agreed brief, allowed development inputs, handoff and referenced prototypes. Check relative paths and SHA-256 digests before copying files. The handoff command reads evidence only. The host supplies the files and starts A separately. Keep the full journal, prior investigations and evaluation data private.
 
 ## Capture inputs and follow up
 
@@ -177,7 +186,7 @@ problem = project.describe()["problems"]["errors"]
 
 Use a metric and baseline together for an empirical study. Use `--evidence proof` or `--evidence computation` without either field for a [direct check](reviewed.md#connect-an-agent). For a descriptive grouping of earlier studies, supply only the objective, constraints and acceptance rule. The Python API accepts `project.problem("errors", **problem)` including optional named `requirements`, numeric `criteria` and an empirical `metric_bound`. Keep the broader catalog private. Only the supplied problem reaches the workflow.
 
-The host receives `result["solution"]` directly. To [retrieve a confirmed proposal](reviewed.md#read-the-solution-proposal) later, use the saved journal and run ID. The original run settings govern the result even if the project changes.
+For a standalone study with independent confirmation, supply `confirm=confirm` to the host. An accepted nomination yields `result["solution"]`. To [retrieve a confirmed proposal](reviewed.md#read-the-solution-proposal) later, use the saved journal and run ID. The original run settings govern the result even if the project changes.
 
 ## Inspect and verify
 

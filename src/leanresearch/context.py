@@ -2,7 +2,7 @@
 
 from . import challenger, discovery, framing, hypotheses, opportunities, telemetry
 from .dossier import pass_references, pending_diagnostics, summary, visible_comments
-from .protocol import active, pending_diagnostic, proposal_leads
+from .protocol import active, pending_diagnostic, proposal_leads, research_only
 from .requirements import objective_for, requirements
 
 
@@ -218,6 +218,16 @@ def build_view(state, entries):
                 )
     if phase == "prioritize":
         index = _index(state)
+        if research_only(state):
+            view["instructions"] = (
+                view.get("instructions", "") + " Test mechanisms only until a developer can "
+                "choose what to refine. Distinguish a losing trial from a refuted mechanism. "
+                "Finish with next=finish, reason and ranked directions [{id, next_test}] for "
+                "valid reviewed experiments. Include a useful loss if warranted. Omit directions "
+                "if nothing merits development. Leave optimization and final selection to A."
+            ).strip()
+            if "handoff_feedback" in state:
+                view["handoff_feedback"] = state["handoff_feedback"]
         if "success" in objective and (
             any(h["citations"] for h in state["hypotheses"].values())
             or any("citation" in p for p in index["queue"])
@@ -268,7 +278,7 @@ def build_view(state, entries):
             view["instructions"] = _USE_PREMISES
     if "experiment_step" in view:
         view["result"] = entries[view["experiment_step"]]["data"]["result"]
-    if state["stage"] == "selection":
+    if state["stage"] in ("selection", "handoff"):
         # The nominee is already in measurement. A rival may be the motivating fact.
         view["facts"] = state["facts"].copy()
         view["facts"].pop("result_" + state["active"])
@@ -277,7 +287,22 @@ def build_view(state, entries):
             criteria=dossier["assessment"]["criteria"],
             evidence=dossier["evidence"],
         )
-        if phase in ("audit", "argue"):
+        if state["stage"] == "handoff":
+            view.pop("counterexperiment", None)
+            if "handoff_feedback" in state:
+                view["handoff_feedback"] = state["handoff_feedback"]
+            view.update(
+                directions=state["directions"],
+                assessment=dossier["assessment"],
+                decision=(
+                    "Do the experiments justify these next tests? Compare the strongest "
+                    "omitted alternative. A valid loss can inform development. Preserve "
+                    "uncertainty about the mechanism and leave acceptance to evaluation. "
+                    "Use levels 0–2 to pass or qualify, 4 to challenge the next tests, "
+                    "or 5 with blocked set to the invalid experiment ID to withdraw it."
+                ),
+            )
+        elif phase in ("audit", "argue"):
             view["requirements"] = requirements(objective)
     if phase == "audit":
         # The independent reviewer gets the evidence, not the policy's recommendation.

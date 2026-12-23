@@ -101,7 +101,7 @@ _EVENTS = dict(
 _IMPACTS = dict(
     changed="citations_changed", confirmed="citations_confirmed", citation_only="citations_only"
 )
-_SELECTIONS = ("unconfirmed", "retained", "failed")
+_SELECTIONS = ("handoff", "unconfirmed", "retained", "failed")
 _STATUSES = (*_SELECTIONS, "running", "interrupted", "searching", "paused", "recommended")
 _COUNTS = (
     "runs",

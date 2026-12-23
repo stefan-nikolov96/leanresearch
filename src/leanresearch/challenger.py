@@ -90,7 +90,7 @@ def focus(state, screen_triggers):
     empirical = objective_for(state).get("evidence", "empirical") == "empirical"
     if stage in ("hypothesis", "plan") and not previous:
         metric.append("initial")
-    if stage == "selection":
+    if stage in ("selection", "handoff"):
         metric.append("stopping")
         direction.append("stopping")
     if empirical and stage in ("evidence", "selection"):
@@ -115,7 +115,7 @@ def focus(state, screen_triggers):
         # Routine reviews only need the shortlist. At a decision to stop or
         # an explicit direction challenge, inspect parked alternatives too.
         pool = state["hypotheses"]
-        names = pool if stage == "selection" or "direction" in triggers else state["shortlist"]
+        names = pool if "stopping" in direction or "direction" in triggers else state["shortlist"]
         untested = {
             k: pool[k]["mechanism"] for k in names if pool[k]["status"] in ("available", "parked")
         }
@@ -185,6 +185,9 @@ def audit_summary(entries):
             for a in audits
         ),
         by_trigger=dict(reasons),
-        challenges=sum(a["next"] == "argue" for a in audits),
+        challenges=sum(
+            a["next"] == "argue" or (a["stage"] == "handoff" and a["next"] == "prioritize")
+            for a in audits
+        ),
         changed_predictions=changed,
     )

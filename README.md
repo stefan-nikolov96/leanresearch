@@ -12,15 +12,19 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 
 ## Organize local research
 
-Give workflow B a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). With a prompt, inspect the inputs and clarify consequential choices before fixing an evaluation. An exploratory run can end with a shortlist of hypotheses.
+Give workflow B a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). Inspect the inputs and clarify consequential choices before fixing an evaluation. Discovery alone can end with a shortlist of hypotheses.
 
-With an acceptance rule, B can test a model on data or [verify a proof or computation](examples/direct_evidence.py). After independent confirmation it returns a [solution proposal](docs/reviewed.md#read-the-solution-proposal) with the method, evidence for each requirement, limitations and replay instructions for supervised implementation.
+For empirical research, B tests competing explanations with small experiments. Its [research handoff](docs/reviewed.md#hand-research-to-a-developer) ranks directions worth developing, links each to reviewed evidence and suggests a next test. A useful negative result can guide that decision.
+
+In **B → A**, a fresh agent with the skill alone takes over development. A checks the prototypes, reproduces their measurements and can refine, combine or discard them. Both agents share one budget. Keep the final evaluation sealed until A freezes its choice.
+
+The toolkit also supports [proofs and computations](examples/direct_evidence.py). Hosts that independently confirm a frozen nominee can retrieve a [solution proposal](docs/reviewed.md#read-the-solution-proposal).
 
 [Use the same workspace across repositories](docs/projects.md). Choose a private data directory with `leanresearch configure /path/to/leanresearch` and inspect it with `leanresearch home`. The [managed workflow](docs/projects.md#run-workflow-b) registers studies, preserves interruptions and keeps reports with their evidence. `leanresearch summary` separates new investigations from historical work. Without configuration, storage defaults to `.leanresearch/` in the current directory.
 
 ## Benchmark the workflow
 
-The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running the same agent.
+The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running the same agent. Its standalone B trial still submits a frozen nomination. To measure the value of the research handoff, compare A alone with B → A on the same task and total allowance.
 
 | Arm | What the agent uses |
 | --- | --- |
@@ -140,8 +144,8 @@ the current choice or reopen comparison while keeping a valid result.
 A valid experiment can refute a prediction and still meet the original
 decision rule. Any failed mandatory criterion rules out nomination.
 An independent reviewer audits consequential changes, a sample of routine
-screens and every nomination. Before the runner freezes a choice, the
-reviewer weighs the strongest rival and states what the evidence supports.
+screens and each research handoff or nomination. The reviewer weighs the
+strongest rival and states what the evidence supports.
 
 Use [Study](docs/reviewed.md#hand-off-a-decision) to send a decision to
 another agent or a person. The [offline example](examples/pending_review.py)

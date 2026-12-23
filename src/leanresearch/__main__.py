@@ -200,6 +200,7 @@ def main():
             cmd.add_argument("--refresh", action="store_true", help="replace a cached response")
     for name, description in (
         ("evidence", "export the ordered events for one run"),
+        ("handoff", "export independently reviewed research directions for development"),
         ("solution", "export the confirmed solution from a reviewed run"),
     ):
         show = commands.add_parser(name, help=description)
@@ -217,6 +218,12 @@ def main():
             result = [asdict(m) for m in match(**args)]
         elif action == "project":
             result = _project(root, **args)
+        elif action == "handoff":
+            from .checkpoints import handoff
+
+            result = handoff(args["database"], args["run"])
+            if result is None:
+                parser.error("No reviewed research handoff for this run")
         elif action == "solution":
             from .checkpoints import solution
 
