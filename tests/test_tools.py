@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from fractions import Fraction
+from functools import partial
 import json
 import tempfile
 import unittest
@@ -129,6 +130,27 @@ class AgentToolsTests(unittest.TestCase):
         one = self.study.experiment({"x": 0}, run=measure, key="stable")
         self.assertEqual(self.open().experiment({"x": 0}, run=measure, key="stable"), one)
         measure.assert_called_once_with({"x": 0})
+
+    def test_replay_distinguishes_classes_descriptors_and_partial_functions(self):
+        for key, candidate, original, changed in (
+            ("class", "0042", int, str),
+            ("method", "Ab", str.lower, str.upper),
+            ("partial", [1, 2], partial(sum), partial(min)),
+            ("bound", 2, partial(pow, 3), partial(pow, 4)),
+        ):
+            with self.subTest(key=key):
+                self.study.experiment(candidate, run=original, key=key)
+                with self.assertRaisesRegex(ValueError, "different"):
+                    self.open().experiment(candidate, run=changed, key=key)
+
+    def test_verify_replays_identical_formulas_in_a_fresh_context(self):
+        def proof(n):
+            ctx = z3.Context()
+            keep = [z3.Int(f"z{i}", ctx=ctx) for i in range(n)]
+            x, y = z3.Ints("x y", ctx=ctx)
+            return self.study.verify([x >= 0, y >= 0], (x + y) * (x + y) >= x * y, key="square")
+
+        self.assertEqual(proof(0), proof(20))
 
     def test_registered_snapshots_and_graphless_reopen(self):
         import subprocess
