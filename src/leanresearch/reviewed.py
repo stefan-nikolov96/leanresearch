@@ -107,6 +107,7 @@ class Study:
         search_concurrency: int | None = None,
         exploration_concurrency: int | None = None,
         confirm: Callable | None = None,
+        research_only: bool = False,
         audit_rate: float = 0.1,
         interactive: bool = False,
         pause: bool = False,
@@ -164,6 +165,9 @@ class Study:
             audit_rate=audit_rate,
             confirm=confirm is not None,
         )
+        if research_only:
+            _require(confirm is None, "A research handoff cannot use confirmation data")
+            spec["research_only"] = True
         if interactive:
             spec["interactive"] = True
         if search_attempts > 1:
@@ -280,6 +284,7 @@ class Study:
             screen=self._actors["screen"],
             audit=self._actors["audit"],
             audit_rate=spec["audit_rate"],
+            research_only=spec.get("research_only", False),
             interactive=spec.get("interactive", False),
             search_online=spec["search_online"],
             search_attempts=spec.get("search_attempts", 1),

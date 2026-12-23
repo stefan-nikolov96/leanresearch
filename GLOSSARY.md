@@ -18,6 +18,10 @@ An identifiable set of inputs or a manifest describing a specific selection of i
 
 One question under stated evaluation conditions. An investigation can compare multiple **runs**, draw on several **dataset snapshots**, or synthesize earlier work. It may end with **findings** alone.
 
+## Research handoff
+
+An ordered set of tested directions for a developer. Each includes the evidence from a reviewed **experiment** and the next test worth running. The order reflects research promise. Independent evaluation of the final implementation remains open.
+
 ## Solution proposal
 
 The approach a reviewed **run** recommends for supervised implementation after independent confirmation. It connects the **problem** to a representation, the conditions under which it was tested, the supporting **experiment**, proof or computation and the limits of the claim.

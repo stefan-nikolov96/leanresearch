@@ -14,7 +14,7 @@ In each proposal’s research dossier, record what it predicts differently from 
 | --- | --- | --- |
 | Discovery | Initial hypothesis, original query, declaration, type, assumptions and use | Whether the lead changed a test, confirmed an existing idea or served only as a citation |
 | Verification | Domain, quantifiers, check mode, premises, tested formula, solver result and witness if available | An outcome about the encoding. Validate witnesses in the original problem and explain any gap between the model and encoding. |
-| Experiment | Data fingerprint, baseline, eligible count, metric, selection rule and independent evaluation | A comparison under the observed conditions. Report uncertainty or distribution shifts that could reverse it. |
+| Experiment | Data fingerprint, baseline, eligible count, metric, decision rule and any independent evaluation | A comparison under the observed conditions. Report uncertainty or distribution shifts that could reverse it. |
 
 Preserve a surprising contrast as an [opportunity](reviewed.md#opportunities).
 Link its source and name a test that could separate explanations. Before
@@ -55,10 +55,18 @@ Use `INCONCLUSIVE` for a specific unresolved uncertainty. Set a small pilot budg
 
 Give an [independent auditor](reviewed.md#independent-audits) fresh context for consequential changes, a sample of routine advances and answers to challenges. Withhold the current screen's verdict. Retain both judgments, disagreements and review costs.
 
+## Decide what merits development
+
+In B, run the smallest experiment that can change the ranking of mechanisms. Record which parts changed together. A loss after changing two components leaves their individual effects open. For example, if a new forecast and a new decision rule lose together, test the rule with the original forecast before dismissing the rule.
+
+Once further work mainly concerns implementation or tuning, send the [ranked research directions](reviewed.md#hand-research-to-a-developer) to an independent auditor. Include a losing prototype only when a specific test could change the decision. Retain the incumbent when nothing warrants development.
+
+For B → A, count research and refinement against one allowance. A reviews the code and reproduces the relevant development measurements before iterating. A owns the final implementation choice. Keep the independent evaluation sealed throughout both stages.
+
 ## Close the investigation
 
-Have the auditor review every nomination, even when all comments are settled. Compare the strongest completed alternative, identify counterevidence and state the surviving claim. Freeze one approved nomination or retain the incumbent. Evaluate the frozen choice once on independent data. A change to the metric or model after seeing results starts a new question. Treat previously inspected results as exploratory and use fresh data for confirmation.
+For a standalone nomination, have the auditor compare the strongest completed alternative, identify counterevidence and state the surviving claim. Freeze one approved nomination or retain the incumbent. For B → A, freeze A’s choice. Evaluate the frozen choice once on independent data. A change to the metric or model after seeing results starts a new question. Treat previously inspected results as exploratory and use fresh data for confirmation.
 
-Keep journals and scratch data in `.leanresearch/`. If a finding needs follow-up, search GitHub Issues and add the smallest reproducible example, relevant commit and next test to the appropriate thread. Review exported evidence for private data first.
+Keep managed journals and results under the [configured data root](projects.md#choose-a-data-root). If a finding needs follow-up, search GitHub Issues and add the smallest reproducible example, relevant commit and next test to the appropriate thread. Review exported evidence for private data first.
 
 For a workflow comparison, use the [benchmark skill](../skills/benchmark-leanresearch/SKILL.md). Repeated choices of the same model on the same data yield one forecast comparison.

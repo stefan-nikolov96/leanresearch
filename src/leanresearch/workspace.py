@@ -102,6 +102,12 @@ class ManagedRun:
     def _study(self, record):
         settings = {"search_online": record["search_online"], **self._options}
         tools = self._tools.copy()
+        # A registered run keeps its original contract on recovery. A host that
+        # explicitly owns confirmation can still evaluate a standalone study.
+        if "settings" in record:
+            settings["research_only"] = record["settings"].get("research_only", False)
+        else:
+            settings["research_only"] = "experiment" in tools and settings.get("confirm") is None
         tools.setdefault(
             "search",
             partial(

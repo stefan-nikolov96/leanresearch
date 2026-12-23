@@ -1,11 +1,15 @@
 # A research loop with selective review
 
-Use [run_reviewed](../src/leanresearch/reviewed.py) to propose, challenge and
-confirm an approach using an experiment, proof or computation. The workflow
-records each callback in a journal and uses local SQLite checkpoints to
-recover interrupted runs. Each review before nomination starts with a
-screen and may need an independent audit. Every nomination goes directly
-to the auditor.
+In [managed empirical research](projects.md#run-workflow-b), B proposes
+explanations, checks assumptions and runs small experiments to decide
+what merits development. An independent auditor reviews the
+[research handoff](#hand-research-to-a-developer). A separate developer
+owns refinement and final selection.
+
+The workflow records each callback in a journal and uses local SQLite
+checkpoints to recover interrupted runs. Standalone hosts can also use
+[run_reviewed](../src/leanresearch/reviewed.py) to nominate a candidate for
+independent confirmation by experiment, proof or computation.
 
 This diagram starts with a structured problem. [Starting with a prompt](#start-from-a-prompt)
 changes the steps before the first priority decision.
@@ -35,11 +39,14 @@ flowchart TD
     M --> Q
     H & X & R -->|Challenge or block| A[Explain objection and route repair]
     H & X & R -->|Uncertain| T[One pilot then review again or defer]
-    Q -->|Eligible nominee| N{Independent selection audit}
+    Q -->|Rank tested directions| J{Independent handoff audit}
+    J -->|Revise| Q
+    J -->|Approved| V[Return research handoff]
+    Q -->|Standalone nomination| N{Independent selection audit}
     N -->|Approved| S[Freeze one candidate]
     N -->|Challenge or block| A
     A -->|Reconsider a valid nomination| Q
-    Q -->|No nomination| K[Retain incumbent]
+    Q -->|Abstain| K[Retain incumbent]
     S --> C[Independent confirmation]
     C -->|Accepted| Z[Return solution proposal]
     C -->|Declined| K
@@ -48,8 +55,9 @@ flowchart TD
 ## Try it offline
 
 From a checkout, install the optional LangGraph dependencies. The
-[gauge example](../examples/gauge_reviewed.py) then runs offline without a
-model provider. Choose a fresh run ID for each investigation.
+[gauge example](../examples/gauge_reviewed.py) demonstrates standalone
+confirmation offline without a model provider. Choose a fresh run ID
+for each investigation.
 
 ```sh
 make setup
@@ -100,21 +108,84 @@ has the same index because the study specification occupies index zero.
 | --- | --- |
 | Investigation | Objective, sourced facts, opportunities, interpretations, leads, hypothesis pool, shortlist, active proposal ID, callback count and final decision |
 | Dossier | Proposal, status, formalization, verification, design, experiment step, measurement, assessment, comments, diagnostic observations and journal step references as available |
-| Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, selection and independent confirmation |
+| Journal | Full callback outputs including earlier revisions, results, errors, reviewer observations, final decision and any independent confirmation |
 
 The queue and outcome maps are views over dossier status. The result still
 exposes `queue`, `completed`, `rejected`, `deferred`, `work` and `trials`.
 In a pool study discovery adds hypotheses. Prioritization creates one dossier
 when it selects an idea. Untested alternatives remain in the pool.
 
+## Hand research to a developer
+
+[Workspace](projects.md#run-workflow-b) uses this route for new empirical
+studies with an experiment tool and no confirmation callback. Existing runs
+keep their saved settings. To use the same route with a low-level `Study`,
+set `research_only=True` and omit `confirm`.
+
+Stop once the evidence identifies a useful next test for a developer.
+At `prioritize`, replace a standalone nomination with a ranked list.
+
+```json
+{
+  "next": "finish",
+  "reason": "The two-change rule leads overall. Try the simpler rule on gauges where the leader regresses.",
+  "directions": [
+    {"id": "two", "next_test": "Vary the weight while keeping the sensitivity bound fixed."},
+    {"id": "one", "next_test": "Compare the rules on fresh traces from the two weaker gauges."}
+  ]
+}
+```
+
+Use distinct IDs of completed, valid, reviewed experiments. A direction
+can include a refuted prediction or a score below the baseline. Explain
+what the next test can still resolve. Keep the original assessment intact.
+Omit `nomination`. If no direction merits development, omit `directions`
+as well to retain the incumbent. In either case address open opportunities
+and pending diagnostics as usual. Discovery without an evaluation still
+ends with a [shortlist of hypotheses](#start-from-a-prompt).
+
+The host gives `audit("handoff", view)` a fresh context. Compare the strongest
+omitted alternative and check whether each proposed test could change the
+decision. At [levels 0–2](#review-levels), cite `objective.success`,
+`measurement.value` for the first direction and
+`alternatives.<id>.measurement.value` for each additional direction.
+Levels 4–5 return the objection in `handoff_feedback` at prioritization and
+the next handoff review. Level 4 challenges a proposed test. Use level 5
+with `blocked` set to the invalid experiment ID to withdraw its evidence.
+This audit accepts no level 3 diagnostic.
+
+On approval, `status` is `handoff`. The host receives `result["handoff"]`
+with the problem, reason and ordered directions. Each direction includes
+its proposed test, approach, representation, measurement, assessment and
+implementation references. `nomination`, `solution` and `confirmation` are
+all `None`. Read the packet again without executing callbacks or programs
+using `leanresearch handoff DATABASE RUN` or the Python equivalent for the
+[managed example](projects.md#run-workflow-b).
+
+```python
+from leanresearch.checkpoints import handoff
+
+packet = handoff(run.path / "study.sqlite", "main")
+if packet:
+    for direction in packet["directions"]:
+        print(direction["id"], direction["next_test"])
+```
+
+In **B → A**, the host gives a fresh skill-only agent the packet, approved
+development inputs and referenced prototypes. A checks the source and
+digests, reproduces the relevant measurements and can refine, combine
+or discard the ideas. Deduct B’s work from the shared budget before
+starting A. Only the host opens the independent evaluation, after A
+freezes its choice.
+
 ## Read the solution proposal
 
-`result["solution"]` is the handoff for supervised development. Workflow B builds it
+A standalone study with independent confirmation builds `result["solution"]`
 from the confirmed dossier and its journal. The gauge example recommends adding
 one fifth of the two-step change to the latest reading. Its proof covers sensitivity
 to input errors. The evidence for accuracy is empirical and two gauges regressed.
 
-The handoff preserves the problem, approach, claim, domain, assumptions,
+The solution proposal preserves the problem, approach, claim, domain, assumptions,
 prediction, falsifier, implementation inputs, result, tests, rival comparison
 and qualifications where available. A formal check carries its own
 `checked` claim and domain. A Lean Finder citation retains the search
@@ -129,17 +200,20 @@ copies only these two fields. A separate proof supporting an empirical
 trial can also supply `implementation.verification_artifact`. Verify the digest before using a local file.
 The runner never opens the referenced program.
 
-Paused, unconfirmed, retained and failed runs return `None` for `solution`.
+Paused, unconfirmed, retained, failed and research handoff runs return `None` for `solution`.
 Exploratory branches cannot confirm proposals. Historical checkpoint inspection
-omits the handoff. To retrieve a confirmed proposal later, run
+omits the solution. To retrieve a confirmed proposal later, run
 `leanresearch solution DATABASE RUN` on a trusted local study with LangGraph installed.
 The command reads the latest checkpoint and matching journal without running callbacks.
 It exits with an error if no confirmed proposal is available. The private confirmation
-payload stays out of the handoff. Review inputs before sharing it.
+payload stays out of the solution. Review inputs before sharing it.
 Earlier runs without the mandatory checks remain available as journal
-evidence. To reproduce an older handoff, use its original Git checkout.
+evidence. To reproduce an older solution, use its original Git checkout.
 
 ## Connect an agent
+
+The [managed example](projects.md#run-workflow-b) uses a research handoff.
+For a standalone study with a confirmation callback use the lower-level runner.
 
 ```python
 from leanresearch.reviewed import run_reviewed
@@ -394,7 +468,7 @@ Implement `policy(phase, view)`. For structured problems the view includes
 | --- | --- |
 | `reconnaissance` | `facts` maps short IDs to sourced observations, diagnostics, constraints or open questions. Put tentative explanations in a separate `interpretations` list of strings. |
 | `discover` | Return `hypotheses`, request a `search`, or do both. Optionally add `citations` and external `leads`. |
-| `prioritize` | Return `next` and `reason`. Promote a hypothesis, select a queued proposal, request `discover` for fresh alternatives, or `finish`. On finish omit `nomination` to retain the incumbent or name one eligible completed ID. |
+| `prioritize` | Return `next` and `reason`. Promote a hypothesis, select a queued proposal, request `discover` for fresh alternatives, or `finish`. Finish with [ranked directions](#hand-research-to-a-developer), a standalone `nomination` or neither to retain the incumbent. |
 | `formalize` | Give the selected `proposal` a precise `domain` and `claim`. Supply `verification` keyword arguments for a required check or an `empirical` explanation of why the question needs observations. |
 | `design` | Specify `protocol`, `control` and the exact `inputs` dictionary for the experiment. Review timing, transforms, controls and implementation before execution. |
 | `argue` | Return decision `impact`, `route` and cheapest decisive `test`. The current objection is implicit. Omit the test to accept a proposed test on `reconsider` or to reject a proven violation. |
@@ -614,6 +688,8 @@ Return one integer `level` and dotted `refs`.
 Use the lightest action justified by the evidence. Typical reviews use levels
 0–2 for hypotheses, 0–3 for experiments and evidence, and 0–4 at selection.
 A concrete objection or demonstrated violation can interrupt any stage.
+At [handoff](#hand-research-to-a-developer), objections return directly to
+prioritization.
 
 | Level | Additional fields | Effect |
 | --- | --- | --- |

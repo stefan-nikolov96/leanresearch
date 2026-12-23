@@ -9,7 +9,7 @@ from urllib.error import URLError
 from . import context, discovery, findings, graph, protocol, telemetry
 from .dossier import diagnostic_tool, require as _require
 from .journal import BRANCH_BUSY_SECONDS, Journal, _evidence_json
-from .solution import proposal
+from .solution import proposal, research_handoff
 
 
 def _attempt(call):
@@ -233,4 +233,6 @@ def run(database, run_id, spec, *, actors, tools, confirm, pause, resume, submis
         submission,
     )
     result["solution"] = proposal(run_id, result, entries)
+    if result["status"] == "handoff":
+        result["handoff"] = research_handoff(run_id, result, entries)
     return context.describe(result, entries)
