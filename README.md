@@ -24,6 +24,8 @@ print(study.dossier(idea["id"]))
 
 [Run the comparison](docs/tools.md#run-a-small-comparison) or inspect the evidence with `leanresearch dossier sensors trend`. An independent challenge is available through a reviewer you provide. Use a new investigation for different inputs or goals.
 
+For independent, expensive experiments, [optional parallel exploration](docs/tools.md#optional-parallel-exploration) runs a bounded batch with LangGraph and reuses completed results on restart.
+
 For an enforced review sequence, request [workflow B](skills/leanresearch/reviewed.md) explicitly. Give it a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). Inspect the inputs and clarify consequential choices before fixing an evaluation. Discovery alone can end with a shortlist of hypotheses.
 
 For empirical research, B tests competing explanations with small experiments. Its [research handoff](docs/reviewed.md#hand-research-to-a-developer) ranks directions worth developing, links each to reviewed evidence and suggests a next test. A useful negative result can guide that decision.

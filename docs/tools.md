@@ -1,6 +1,6 @@
 # Agent-directed research
 
-Use the Python interpreter reported by `leanresearch home`. The built-in tools need no model credentials or graph. You can start with an experiment, a question about mathematics or a claim. Each call returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
+Use the Python interpreter reported by `leanresearch home`. The direct tools need no model credentials or graph. You can start with an experiment, a question about mathematics or a claim. Each call returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
 
 ## Run a small comparison
 
@@ -68,3 +68,24 @@ leanresearch dossier sensors trend --target ENTRY_ID --run main
 Use a challenge when another perspective could change the decision. Pass a trusted callable to `study.challenge(trial["id"], reviewer=reviewer)`. It receives the packet and returns a nonempty JSON object. The packet excludes unrelated work, later decisions and earlier challenge records. Inspect free text for leaked verdicts or private details. Host the reviewer in a separate context and give it access only to approved inputs. The toolkit cannot establish independence by inspecting a reply.
 
 For an asynchronous reviewer, first send the packet through the authorized host. When the response comes back, provide a callback that reads that actual response. Keep the same target ID. If no independent reviewer is available, state the limitation. Reviews add linked evidence and leave the next decision with the agent.
+
+## Optional parallel exploration
+
+Install the optional dependency with `python -m pip install -e '.[langgraph]'` in the checkout. Use this tool when you already have independent, expensive experiments and want bounded parallel execution with restart support. For quick tests, direct calls usually have less overhead.
+
+```python
+batch = study.explore(
+    [{"gain": 0.25}, {"gain": 0.5}, {"gain": 0.75}],
+    run=measure,
+    key="shrinkage",
+    budget=4,
+    parallelism=2,
+)
+print(study.compare([row["id"] for row in batch]))
+```
+
+This authorizes three evaluations and leaves room for one retry. The budget counts evaluator starts across invocations, including failures and interruptions. It limits attempts only. Supply your own time, resource and isolation limits. The host chooses the candidates and provides a thread-safe, idempotent evaluator. It receives one detached candidate per call. Don't reenter the same study from the evaluator. Save large outputs under separate paths per candidate.
+
+On a failure the call raises. Check `study.dossier("shrinkage")` for progress and any incomplete work. Calling `explore` again with the same request authorizes another attempt for unfinished work. A process may have stopped after an external side effect but before its result was committed. Reconcile such work first. Each attempt stays visible. Recovery refuses to start if the remaining budget cannot cover all unfinished slots. Completed results remain available individually.
+
+Reuse the same ordered candidates, key, evaluator, budget and shared sources after reopening. You can adjust parallelism. Keep the candidate list in your script. The plan stores its digest and each started job records its own inputs. The result is a list of ordinary experiment entries in input order. LangGraph schedules this one batch and persists its checkpoints in the study database. The agent chooses what to do next.

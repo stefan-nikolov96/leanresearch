@@ -5,6 +5,7 @@
 | Change | Entry point | Invariant to test |
 | --- | --- | --- |
 | Use direct tools | [research.py](../src/leanresearch/research.py) · [guide](tools.md) | Keep agent choices independent of the graph. Use the same catalog, pin inputs and journal the execution before reusing a result. |
+| Explore independent experiments | [exploration.py](../src/leanresearch/exploration.py) · [guide](tools.md#optional-parallel-exploration) | Preserve committed results across worker failure and process restart. Charge all starts to the same budget. Review one slot without revealing its siblings. |
 | Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact hit and queries Lean Finder on a miss unless offline. `match` reranks saved hits locally. `trial_search_many` deduplicates a batch. `trial_search` logs attempts, including empty results and failures. Preserve the source query, rank and signature. |
 | Resolve a precise claim | [verification.py](../src/leanresearch/verification.py) · `check`, `replay` | Check the premises first. Keep an undecided result distinct from a refutation. |
 | Compare forecasting rules | [experiments.py](../src/leanresearch/experiments.py) · `backtest` | Every candidate sees identical origins and history. Pool errors by observation count. Maintain exact arithmetic when requested. |

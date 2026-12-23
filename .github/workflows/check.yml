@@ -36,4 +36,4 @@ jobs:
       - name: Exercise the optional LangGraph runner
         run: |
           .venv/bin/python -m pip install -e '.[langgraph]'
-          .venv/bin/python -m unittest -v tests.test_graph tests.test_gauge_graph tests.test_workspace tests.test_data_root tests.test_research_handoff
+          .venv/bin/python -m unittest -v tests.test_graph tests.test_explore tests.test_gauge_graph tests.test_workspace tests.test_data_root tests.test_research_handoff
