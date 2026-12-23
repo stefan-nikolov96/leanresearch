@@ -80,7 +80,9 @@ class Workspace:
         return ManagedRun(self.root, project, investigation, run_id, inputs, tools, study_options)
 
 
-class ManagedRun:
+class _RunFiles:
+    """Shared identity, registration and single-writer rules for both kinds of run."""
+
     def __init__(self, root, project, investigation, run_id, inputs, tools, options):
         self._root = root
         self._project = Project(root / "projects", project)
@@ -93,38 +95,11 @@ class ManagedRun:
         self._database = self.path / "study.sqlite"
         self._journal = dict(journal=f"runs/{run_id}/study.sqlite", run_id=run_id)
         self._identity = dict(
-            workflow="B", project=project, investigation=investigation, run_id=run_id
+            workflow=self.workflow, project=project, investigation=investigation, run_id=run_id
         )
         self._inputs = inputs
         self._tools = dict(tools or {})
         self._options = options
-
-    def _study(self, record):
-        settings = {"search_online": record["search_online"], **self._options}
-        tools = self._tools.copy()
-        # A registered run keeps its original contract on recovery. A host that
-        # explicitly owns confirmation can still evaluate a standalone study.
-        if "settings" in record:
-            settings["research_only"] = record["settings"].get("research_only", False)
-        else:
-            settings["research_only"] = "experiment" in tools and settings.get("confirm") is None
-        tools.setdefault(
-            "search",
-            partial(
-                discovery.managed_search,
-                library=self._root / "library",
-                archive=self.path / "library",
-                online=settings["search_online"],
-            ),
-        )
-        return Study(
-            self._database,
-            self.path.name,
-            prompt=record["prompt"],
-            problem=record["problem"],
-            tools=tools,
-            **settings,
-        )
 
     def _row(self):
         name = self._manifest.parent.name
@@ -205,7 +180,7 @@ class ManagedRun:
 
     @contextmanager
     def _active(self, action):
-        if action == "start":
+        if action in ("start", "open"):
             self._root.mkdir(mode=0o700, parents=True, exist_ok=True)
         for path in (self.path, self.results, self._root / "library", self.path / "library"):
             if path.resolve() != path:
@@ -217,6 +192,8 @@ class ManagedRun:
         # runs may execute concurrently, but each Study needs a single writer.
         with ExitStack() as locks:
             with _lock(self._root):
+                if action == "open":
+                    action = "resume" if self.path.exists() else "start"
                 if action == "start":
                     if (self._inputs["prompt"] is None) == (self._inputs["problem"] is None):
                         raise ValueError("Supply either a prompt or a problem")
@@ -231,8 +208,7 @@ class ManagedRun:
                         custom_search="search" in self._tools,
                         search_online=self._options.get("search_online", True),
                     )
-                    study = self._study(record)
-                    record["settings"] = study._spec
+                    study, record["settings"] = self._prepare(record)
                     try:
                         record["toolkit"] = version("leanresearch")
                     except PackageNotFoundError:
@@ -242,13 +218,45 @@ class ManagedRun:
                     linked = False
                 else:
                     record, linked = self._reopen(action)
-                    study = self._study(record)
-                    if record["settings"] != study._spec:
+                    study, settings = self._prepare(record)
+                    if record["settings"] != settings:
                         raise ValueError("Reopen with the original workflow settings")
                 locks.enter_context(_lock(self.path, wait=False))
             if action in ("resume", "submit") and record["digests"] != self._digests(record):
                 raise ValueError("Dataset snapshot changed since registration")
             yield study, record, linked
+
+
+class ManagedRun(_RunFiles):
+    workflow = "B"
+
+    def _prepare(self, record):
+        settings = {"search_online": record["search_online"], **self._options}
+        tools = self._tools.copy()
+        # A registered run keeps its original contract on recovery. A host that
+        # explicitly owns confirmation can still evaluate a standalone study.
+        if "settings" in record:
+            settings["research_only"] = record["settings"].get("research_only", False)
+        else:
+            settings["research_only"] = "experiment" in tools and settings.get("confirm") is None
+        tools.setdefault(
+            "search",
+            partial(
+                discovery.managed_search,
+                library=self._root / "library",
+                archive=self.path / "library",
+                online=settings["search_online"],
+            ),
+        )
+        study = Study(
+            self._database,
+            self.path.name,
+            prompt=record["prompt"],
+            problem=record["problem"],
+            tools=tools,
+            **settings,
+        )
+        return study, study._spec
 
     def _execute(self, action, *args, **kwargs):
         with self._active(action) as (study, record, linked):

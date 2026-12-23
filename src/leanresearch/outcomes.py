@@ -185,8 +185,12 @@ def _investigation(project, name, row):
         counts["indexed_experiments"] += len(run.get("experiments", {}))
         if run["record"] == f"runs/{key}/record.json":
             record = _read(_workspace_file(work, run["record"]))
-            identity = dict(workflow="B", project=project.path.name, investigation=name, run_id=key)
-            if isinstance(record, dict) and all(record.get(k) == v for k, v in identity.items()):
+            identity = dict(project=project.path.name, investigation=name, run_id=key)
+            if (
+                isinstance(record, dict)
+                and record.get("workflow") in ("B", "tools")
+                and identity.items() <= record.items()
+            ):
                 managed += 1
                 if record.get("status") in _STATUSES:
                     status = record["status"]
