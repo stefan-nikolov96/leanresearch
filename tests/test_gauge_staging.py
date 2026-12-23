@@ -43,6 +43,7 @@ class GaugeStaging(unittest.TestCase):
                 self.assertIn("formalization", brief)
                 self.assertNotIn("### Selective repair", brief)
                 reference = (trial / "tools.md").read_text()
+                self.assertIn("# Reviewed workflow B", reference)
                 self.assertIn("### Selective repair", reference)
                 self.assertNotIn("246 development", reference)
                 self.assertNotIn("gauge_reviewed", reference)

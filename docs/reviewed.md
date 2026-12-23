@@ -256,7 +256,7 @@ can resume the same run. Changing the rule requires a fresh run.
 
 Every callback receives a copy of its inputs. Keep responses small and
 serializable as [journal evidence](../src/leanresearch/journal.py). Return a
-dictionary for each phase. The [research skill](../skills/leanresearch/SKILL.md)
+dictionary for each phase. The [reviewed guide](../skills/leanresearch/reviewed.md)
 covers the scientific judgment behind these fields.
 
 ### Start from a prompt

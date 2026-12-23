@@ -20,7 +20,7 @@ One question under stated evaluation conditions. An investigation can compare mu
 
 ## Research handoff
 
-An ordered set of tested directions for a developer. Each includes the evidence from a reviewed **experiment** and the next test worth running. The order reflects research promise. Independent evaluation of the final implementation remains open.
+An ordered set of tested directions from [workflow B](CONTEXT.md#reviewed-workflow-b) for a developer. Each includes the evidence from a reviewed **experiment** and the next test worth running. The order reflects research promise. Independent evaluation of the final implementation remains open.
 
 ## Solution proposal
 
@@ -30,9 +30,13 @@ The approach a reviewed **run** recommends for supervised implementation after i
 
 One execution of a research approach within an **investigation**. A matched comparison has separate runs for its participants. Resuming a run continues the same attempt.
 
+## Journal
+
+The ordered record of evidence for a **run**. In [agent-directed research](CONTEXT.md#agent-directed-research), the tools record each attempt's inputs, sources, elapsed time and result or failure. A dossier draws on these entries.
+
 ## Experiment
 
-A test of a proposal within a **run**. The same program can be tested more than once. A replay checks a recorded execution and adds no independent evidence.
+A test of an idea within a **run**. An empirical comparison measures candidates and a baseline on matched observations. Refining a setting can improve an implementation while leaving the underlying explanation unresolved. A replay checks a recorded execution and adds no independent evidence.
 
 ## Artifact
 

@@ -1,15 +1,23 @@
 ---
 name: benchmark-leanresearch
-description: Stage matched skill and reviewed workflow trials, grade gauge submissions, replay trusted programs or evaluate proposal reviewers.
+description: Compare agent-directed research with the previous skill, stage matched reviewed workflow trials, grade gauge submissions, replay trusted programs or evaluate proposal reviewers.
 ---
 
 # Benchmark leanresearch
 
-Run `make doctor` from the repository root. Read the [protocol](../../benchmarks/gauge/protocol.md) and [staging instructions](../../benchmarks/gauge/README.md).
+Run `make doctor` from the repository root. Record the Git revision, allowed tools and assignment for each participant. Use a fresh context and separate workspace for each. Keep previous results, feedback and independent evaluation data private.
 
-## Compare A and B
+## Compare agent-directed research with the previous skill
 
-- **A** receives the current research skill, Python, Z3, initial saved sources and Lean Finder search.
+Give one participant the [current skill](../leanresearch/SKILL.md), [tools](../../docs/tools.md) and a private data root. For the other, retrieve the [previous skill](https://github.com/stefan-nikolov96/leanresearch/blob/0bd3f20984788e106b78193c32212947aee5cd89/skills/leanresearch/SKILL.md) with `git show 0bd3f20984788e106b78193c32212947aee5cd89:skills/leanresearch/SKILL.md`. Assign skill-only A explicitly so its default B instructions stay inactive. Give A Python, Z3 and the same public-math search access. Keep the toolkit out of A's environment.
+
+Match the question, approved inputs, model settings, budget and acceptance rule. Let the agent-directed participant choose when to call tools or request a challenge. Review the answers blind before inspecting the journal. Check which tests changed a decision, which refined an existing choice, and whether the evidence supports the conclusion. Include failures, retries, search and review costs. Treat a single pair as a pilot.
+
+## Compare A and B on gauges
+
+Read the [protocol](../../benchmarks/gauge/protocol.md) and [staging instructions](../../benchmarks/gauge/README.md). Preserve these treatment labels separately from the agent-directed comparison.
+
+- **A** receives the staged research skill, Python, Z3, initial saved sources and Lean Finder search.
 - **B** receives the same resources plus Discovery, Verification, Experiments and the reviewed LangGraph dossier workflow.
 
 Use the same model, effort, task, budget and acceptance criteria. Give each fresh participant only its own directory and brief. Alternate order across blocks. The published data are practice fixtures. Keep new trials, exports and reviews under ignored paths.

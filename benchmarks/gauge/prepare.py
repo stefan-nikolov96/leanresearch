@@ -31,6 +31,10 @@ def prepare(path, arm, *, offline=False):
     parts = [(path / name).read_text() for name in ("task.md", "evidence.md", "SKILL.md")]
     reference = ""
     if arm == "A":
+        parts.append(
+            "Skill-only trial. Apply the research principles with the supplied commands. "
+            "The leanresearch Python package is unavailable in this trial."
+        )
         # -S plus a single package keeps editable and wheel installs out of A.
         deps = path / ".dependencies"
         deps.mkdir()
@@ -44,7 +48,8 @@ def prepare(path, arm, *, offline=False):
         # The introductory walkthrough contains the solution and holdout details.
         guide = (ROOT / "docs/reviewed.md").read_text()
         api = guide[guide.index("### Policy") : guide.index("## Stopping and recovery")]
-        (path / "tools.md").write_text(api)
+        reviewed = (ROOT / "skills/leanresearch/reviewed.md").read_text()
+        (path / "tools.md").write_text(api + "\n" + reviewed)
         parts.append((BASE / "tools.md").read_text())
         reference = ' You may also run "cat tools.md" for the full callback reference.'
     if offline or offline_required():

@@ -2,7 +2,7 @@
 
 **Turn a problem into a model you can explain and test.**
 
-A [research skill](skills/leanresearch/SKILL.md) and three Python tools for investigating mathematical models. The agent chooses what to try next. Each tool works on its own.
+A [research skill](skills/leanresearch/SKILL.md) and independent Python tools for investigating mathematical models. The agent chooses what to try next. Each tool works on its own.
 
 | Tool | What it does | Evidence to keep |
 | --- | --- | --- |
@@ -12,7 +12,19 @@ A [research skill](skills/leanresearch/SKILL.md) and three Python tools for inve
 
 ## Organize local research
 
-Give workflow B a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). Inspect the inputs and clarify consequential choices before fixing an evaluation. Discovery alone can end with a shortlist of hypotheses.
+The [agent-directed toolkit](docs/tools.md) is the default when you invoke `$leanresearch`. Choose a tool when it could change the decision. Calls automatically record evidence in your workspace. Link a check or an experiment to an earlier observation and read the resulting dossier later.
+
+```python
+from leanresearch import research
+
+study = research.open("sensors", "trend", question="Does extrapolation reduce error?")
+idea = study.hypothesis("Readings drift", prediction="One more step beats persistence")
+print(study.dossier(idea["id"]))
+```
+
+[Run the comparison](docs/tools.md#run-a-small-comparison) or inspect the evidence with `leanresearch dossier sensors trend`. An independent challenge is available through a reviewer you provide. Use a new investigation for different inputs or goals.
+
+For an enforced review sequence, request [workflow B](skills/leanresearch/reviewed.md) explicitly. Give it a [structured problem](docs/reviewed.md#connect-an-agent) or [start from a prompt](docs/reviewed.md#start-from-a-prompt). Inspect the inputs and clarify consequential choices before fixing an evaluation. Discovery alone can end with a shortlist of hypotheses.
 
 For empirical research, B tests competing explanations with small experiments. Its [research handoff](docs/reviewed.md#hand-research-to-a-developer) ranks directions worth developing, links each to reviewed evidence and suggests a next test. A useful negative result can guide that decision.
 
@@ -23,6 +35,8 @@ The toolkit also supports [proofs and computations](examples/direct_evidence.py)
 [Use the same workspace across repositories](docs/projects.md). Choose a private data directory with `leanresearch configure /path/to/leanresearch` and inspect it with `leanresearch home`. The [managed workflow](docs/projects.md#run-workflow-b) registers studies, preserves interruptions and keeps reports with their evidence. `leanresearch summary` separates new investigations from historical work. Without configuration, storage defaults to `.leanresearch/` in the current directory.
 
 ## Benchmark the workflow
+
+To measure the agent-directed path, [compare it with the previous skill alone](skills/benchmark-leanresearch/SKILL.md#compare-agent-directed-research-with-the-previous-skill) on fresh, matched inputs.
 
 The [gauge benchmark](benchmarks/gauge/README.md) compares two ways of running the same agent. Its standalone B trial still submits a frozen nomination. To measure the value of the research handoff, compare A alone with B → A on the same task and total allowance.
 
