@@ -1,0 +1,51 @@
+# Agent-directed research
+
+Use the Python interpreter reported by `leanresearch home`. The built-in tools need no model credentials or graph. You can start with an experiment, a question about mathematics or a claim. Each call returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
+
+## Run a small comparison
+
+This offline example checks a simple forecast on the same observations as persistence. It uses the configured [data root](projects.md). Use a temporary `root=` for practice.
+
+```python
+from leanresearch import research
+from leanresearch.experiments import backtest
+
+study = research.open("sensors", "trend", question="Does extrapolation reduce error?")
+idea = study.hypothesis("Readings drift", prediction="One more step beats persistence")
+
+def measure(candidate):
+    rules = {
+        "persistence": lambda w: w[-1],
+        "forecast": lambda w: w[-1] + candidate["gain"] * (w[-1] - w[-2]),
+    }
+    fit = backtest({"gauge": [1, 2, 4, 5, 6]}, rules, history=2)
+    return {"mae": fit.scores["forecast"].mae, "data": fit.fingerprint}
+
+baseline = study.experiment({"gain": 0}, run=measure)
+trial = study.experiment({"gain": 1}, run=measure, sources=[idea["id"]])
+print(baseline["result"]["mae"], trial["result"]["mae"])
+```
+
+The example is illustrative. A development win alone cannot confirm a proposal. For a real comparison, fix the metric and conditions, register [dataset snapshots](projects.md#capture-inputs-and-follow-up) and pass their IDs in `datasets`. The caller supplies and isolates trusted evaluators, including any external services. They receive a detached JSON candidate. Return compact measurements and references to large artifacts saved under `study.path`. Keep checked deliverables in `study.results`.
+
+## Search and verify when useful
+
+`study.discover(query)` retrieves Lean Finder declarations and pins the exact response. Send only public mathematics. Use `online=False` for cached results only. Cite relevant declarations and check their premises. For local generation, pass `propose=fn` to receive the search dictionary in your own function. Its output appears in `result["hypotheses"]` alongside `result["search"]`. Without a callback the search result itself is returned. The library never starts an agent.
+
+```python
+import z3
+
+x = z3.Real("x")
+proof = study.verify([x >= 0, x <= 1], x < 1)
+print(proof["result"]["status"], proof["result"]["witness"])
+```
+
+The witness at 1 refutes the strict inequality. An operation with status `ok` can report a refutation, an inconsistent premise, an unknown answer or an experimental loss. Inspect the result. Solver evidence supports the exact encoding only.
+
+## Recovery and evidence
+
+Reopen with `research.open("sensors", "trend")` and inspect `study.entries()`. Supply `run_id` for a separate attempt. The question and snapshots stay fixed, and a reviewed workflow B run keeps its original interface. Use one writer per run. Callbacks should not open another operation on that same run.
+
+By default, every invocation gets a fresh ID. For an operation you might retry, choose a stable `key`. Reusing the key returns the successful record without executing again. Changed inputs, order of sources or visible evaluator identity are rejected. The journal captures callable names and source hashes when available. Put all behavior-changing settings, code revisions, data versions and seeds in the request. Captured state, imports and opaque callables cannot be checked automatically.
+
+The journal records the request before dispatch. Ordinary exceptions are recorded and re-raised. A process stop can leave a `running` entry. Check for external side effects before deliberately trying a new key. Use idempotent jobs. Only successful operations in this run may be sources. The journal is local trusted evidence and should stay private.
