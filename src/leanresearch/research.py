@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import z3
 
-from . import discovery, verification
+from . import discovery, evidence, verification
 from .config import data_root
 from .journal import Journal, _evidence_json
 from .projects import _text
@@ -66,6 +66,9 @@ class _Session:
         elif not rows or rows[0]["kind"] != "tools" or rows[0]["data"] != identity:
             raise ValueError("Incompatible tool journal")
         self.records = {row["label"]: row["data"] for row in rows[1:]}
+
+    def review_packet(self, target):
+        return evidence.review_packet(self.question, list(self.records.values()), target)
 
     def call(self, kind, inputs, execute, sources, key):
         if not isinstance(sources, (list, tuple)) or not all(
@@ -175,3 +178,30 @@ class Research(_RunFiles):
         inputs = dict(candidate=candidate, evaluator=_implementation(run))
         with self._session() as session:
             return session.call("experiment", inputs, lambda x: run(x["candidate"]), sources, key)
+
+    def dossier(self, target=None):
+        """Show linked evidence and follow-ups, or every call in this run."""
+        return evidence.dossier(self.entries(), target)
+
+    def compare(self, ids):
+        """Read completed measurements in caller order, without choosing a winner."""
+        return evidence.compare(self.entries(), ids)
+
+    def review_packet(self, target):
+        """Give a fresh reviewer only the question, target and supporting evidence."""
+        with self._session() as session:
+            return session.review_packet(target)
+
+    def challenge(self, target, *, reviewer, key=None):
+        """Request a critique from a host-supplied reviewer. No built-in model."""
+        with self._session() as session:
+            packet = session.review_packet(target)
+
+            def review(_):
+                reply = reviewer(packet)
+                if not isinstance(reply, dict) or not reply:
+                    raise ValueError("Expected a review object with substantive feedback")
+                return reply
+
+            inputs = dict(target=target, reviewer=_implementation(reviewer))
+            return session.call("challenge", inputs, review, [target], key)

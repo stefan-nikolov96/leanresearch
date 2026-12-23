@@ -172,3 +172,56 @@ run.experiment('flat', run=str, key='baseline')
         self.assertEqual(study.entries()[0]["result"], "flat")
         with self.assertRaisesRegex(ValueError, "different inputs"):
             research.open("power", "solar", question="Peak?", root=self.root, run_id="other")
+
+    def test_scoped_review_and_comparison_reopen_without_leaking_a_prior_verdict(self):
+        idea = self.study.hypothesis("Drift", prediction="A trend beats persistence")
+        first = self.study.experiment(1, run=int, sources=[idea["id"]])
+        base = self.study.experiment(0, run=int)
+        reviewer = Mock(return_value={"concern": "Check the tail"})
+        self.study.question = "Another goal"
+        reply = self.study.challenge(first["id"], reviewer=reviewer)
+        self.assertEqual(reply["sources"], [first["id"]])
+        packet = self.open().review_packet(first["id"])
+        self.assertEqual(self.study.review_packet(first["id"]), packet)
+        self.assertEqual(packet["question"], "Predict peak demand")
+        reviewer.assert_called_once_with(packet)
+        self.assertEqual(packet["entries"], [idea, first])
+        self.assertNotIn("Check the tail", json.dumps(packet))
+        self.assertEqual(self.study.dossier(idea["id"]), [idea, first, reply])
+        rows = self.study.compare([base["id"], first["id"]])
+        self.assertEqual([r["result"] for r in rows], [0, 1])
+        with self.assertRaises(ValueError):
+            self.study.challenge("absent", reviewer=reviewer)
+        reviewer.assert_called_once()
+        with self.assertRaises(ValueError):
+            self.study.challenge(first["id"], reviewer=lambda _: {})
+
+    def test_summary_counts_successful_direct_challenges(self):
+        item = self.study.experiment("rule", run=str)
+        with self.assertRaises(ValueError):
+            self.study.challenge(item["id"], reviewer=lambda _: {})
+        self.study.challenge(item["id"], reviewer=lambda _: {"risk": "sparse data"})
+        report = summary(self.root, "power")["investigations"][0]
+        self.assertEqual(report["challenges"], 1)
+        self.assertEqual(report["timing"]["attempts"], 3)
+
+    def test_cli_dossier_is_an_ordered_read(self):
+        import subprocess
+        import sys
+
+        entry = self.study.experiment("rule", run=str, key="forecast")
+        self.study.experiment("second", run=str)
+        args = [
+            sys.executable,
+            "-m",
+            "leanresearch",
+            "--root",
+            str(self.root),
+            "dossier",
+            "power",
+            "peak",
+            "--target",
+            "forecast",
+        ]
+        self.assertEqual(json.loads(subprocess.check_output(args)), [entry])
+        self.assertEqual(len(self.study.dossier()), 2)
