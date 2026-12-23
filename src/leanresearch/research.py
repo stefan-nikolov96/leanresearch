@@ -67,6 +67,9 @@ class _Session:
             raise ValueError("Incompatible tool journal")
         self.records = {row["label"]: row["data"] for row in rows[1:]}
 
+    def review_packet(self, target):
+        return evidence.review_packet(self.question, list(self.records.values()), target)
+
     def call(self, kind, inputs, execute, sources, key):
         if not isinstance(sources, (list, tuple)) or not all(
             isinstance(ref, str) and self.records.get(ref, {}).get("status") == "ok"
@@ -186,12 +189,13 @@ class Research(_RunFiles):
 
     def review_packet(self, target):
         """Give a fresh reviewer only the question, target and supporting evidence."""
-        return evidence.review_packet(self.question, self.entries(), target)
+        with self._session() as session:
+            return session.review_packet(target)
 
     def challenge(self, target, *, reviewer, key=None):
         """Request a critique from a host-supplied reviewer. No built-in model."""
         with self._session() as session:
-            packet = evidence.review_packet(self.question, list(session.records.values()), target)
+            packet = session.review_packet(target)
 
             def review(_):
                 reply = reviewer(packet)
