@@ -65,12 +65,17 @@ class _Session:
             self.journal.record(self.run_id, "tools", self.question, identity)
         elif not rows or rows[0]["kind"] != "tools" or rows[0]["data"] != identity:
             raise ValueError("Incompatible tool journal")
-        self.records = {row["label"]: row["data"] for row in rows[1:]}
+        self.records = self.read_records(rows)
+
+    def read_records(self, rows=None):
+        if rows is None:
+            rows = self.journal.entries(self.run_id)
+        return {row["label"]: row["data"] for row in rows[1:]}
 
     def review_packet(self, target):
         return evidence.review_packet(self.question, list(self.records.values()), target)
 
-    def call(self, kind, inputs, execute, sources, key):
+    def request(self, kind, inputs, sources, key):
         if not isinstance(sources, (list, tuple)) or not all(
             isinstance(ref, str) and self.records.get(ref, {}).get("status") == "ok"
             for ref in sources
@@ -85,9 +90,14 @@ class _Session:
             if prior["status"] != "ok":
                 raise ValueError("Inspect the unfinished or failed call and retry with a new key")
             return prior
+        return request
 
+    def call(self, kind, inputs, execute, sources, key):
+        request = self.request(kind, inputs, sources, key)
+        if request["id"] in self.records:
+            return request
         row = dict(request, status="running", elapsed_ms=None, result=None)
-        self.journal.record(self.run_id, "started", name, row)
+        self.journal.record(self.run_id, "started", request["id"], row)
         start = monotonic()
         try:
             result = _json(execute(deepcopy(request["inputs"])))
@@ -178,6 +188,22 @@ class Research(_RunFiles):
         inputs = dict(candidate=candidate, evaluator=_implementation(run))
         with self._session() as session:
             return session.call("experiment", inputs, lambda x: run(x["candidate"]), sources, key)
+
+    def explore(self, candidates, *, run, key, budget, parallelism=2, sources=()):
+        """Run independent experiments with an attempt cap and durable LangGraph recovery."""
+        from .exploration import explore
+
+        with self._session() as session:
+            return explore(
+                session,
+                _json(candidates),
+                run,
+                _implementation(run),
+                sources,
+                key,
+                budget,
+                parallelism,
+            )
 
     def dossier(self, target=None):
         """Show linked evidence and follow-ups, or every call in this run."""
