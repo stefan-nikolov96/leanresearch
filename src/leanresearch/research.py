@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import z3
 
-from . import discovery, verification
+from . import discovery, evidence, verification
 from .config import data_root
 from .journal import Journal, _evidence_json
 from .projects import _text
@@ -171,3 +171,29 @@ class Research(_RunFiles):
         inputs = dict(candidate=candidate, evaluator=_implementation(run))
         with self._session() as session:
             return session.call("experiment", inputs, lambda x: run(x["candidate"]), sources, key)
+
+    def dossier(self, target=None):
+        """Show linked evidence and follow-ups, or every call in this run."""
+        return evidence.dossier(self.entries(), target)
+
+    def compare(self, ids):
+        """Read completed measurements in caller order, without choosing a winner."""
+        return evidence.compare(self.entries(), ids)
+
+    def review_packet(self, target):
+        """Give a fresh reviewer only the question, target and supporting evidence."""
+        return evidence.review_packet(self.question, self.entries(), target)
+
+    def challenge(self, target, *, reviewer, key=None):
+        """Request a critique from a host-supplied reviewer. No built-in model."""
+        with self._session() as session:
+            packet = evidence.review_packet(self.question, list(session.records.values()), target)
+
+            def review(_):
+                reply = reviewer(packet)
+                if not isinstance(reply, dict) or not reply:
+                    raise ValueError("Expected a review object with substantive feedback")
+                return reply
+
+            inputs = dict(target=target, reviewer=_implementation(reviewer))
+            return session.call("challenge", inputs, review, [target], key)

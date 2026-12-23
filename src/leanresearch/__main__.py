@@ -91,6 +91,7 @@ def _workspace_commands(commands):
     summary = commands.add_parser("summary", help="summarize recorded outcomes and feedback")
     summary.add_argument("project", nargs="?")
     for action, description in (
+        ("dossier", "read agent-directed research evidence"),
         ("start", "start a managed B discovery study"),
         ("pending", "read the current decision request"),
         ("submit", "answer a request with one JSON object on stdin"),
@@ -106,6 +107,8 @@ def _workspace_commands(commands):
             cmd.add_argument("--note")
             continue
         cmd.add_argument("--run", dest="run_id", default="main")
+        if action == "dossier":
+            cmd.add_argument("--target")
         if action == "start":
             cmd.add_argument("--prompt", required=True)
             cmd.add_argument("--dataset", dest="datasets", action="append", default=[])
@@ -132,6 +135,12 @@ def _workspace(root, action, **args):
             if args[key] is not None:
                 args[key] = args[key] == "yes"
         return feedback(home, **args)
+
+    if action == "dossier":
+        from . import research
+
+        target = args.pop("target")
+        return research.open(root=home, **args).dossier(target)
 
     from .workspace import Workspace
 

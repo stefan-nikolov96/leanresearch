@@ -49,3 +49,22 @@ Reopen with `research.open("sensors", "trend")` and inspect `study.entries()`. S
 By default, every invocation gets a fresh ID. For an operation you might retry, choose a stable `key`. Reusing the key returns the successful record without executing again. Changed inputs, order of sources or visible evaluator identity are rejected. The journal captures callable names and source hashes when available. Put all behavior-changing settings, code revisions, data versions and seeds in the request. Captured state, imports and opaque callables cannot be checked automatically.
 
 The journal records the request before dispatch. Ordinary exceptions are recorded and re-raised. A process stop can leave a `running` entry. Check for external side effects before deliberately trying a new key. Use idempotent jobs. Only successful operations in this run may be sources. The journal is local trusted evidence and should stay private.
+
+## Dossiers, comparisons and independent challenges
+
+```python
+print(study.compare([baseline["id"], trial["id"]]))
+print(study.dossier(idea["id"]))
+packet = study.review_packet(trial["id"])
+```
+
+Dossiers follow explicit sources and downstream work. If two trials only share a source, inspecting one trial leaves the other out. Omit the target for the full run. Comparisons show successful experiment calls in the requested order. Check that the metric, sample and conditions actually match. Reading and comparing never reruns a program or counts as new experimental evidence.
+
+```sh
+leanresearch dossier sensors trend
+leanresearch dossier sensors trend --target ENTRY_ID --run main
+```
+
+Use a challenge when another perspective could change the decision. Pass a trusted callable to `study.challenge(trial["id"], reviewer=reviewer)`. It receives the packet and returns a nonempty JSON object. The packet excludes unrelated work, later decisions and earlier challenge records. Inspect free text for leaked verdicts or private details. Host the reviewer in a separate context and give it access only to approved inputs. The toolkit cannot establish independence by inspecting a reply.
+
+For an asynchronous reviewer, first send the packet through the authorized host. When the response comes back, provide a callback that reads that actual response. Keep the same target ID. If no independent reviewer is available, state the limitation. Reviews add linked evidence and leave the next decision with the agent.
