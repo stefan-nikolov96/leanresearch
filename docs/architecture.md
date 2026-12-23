@@ -4,6 +4,9 @@
 
 | Change | Entry point | Invariant to test |
 | --- | --- | --- |
+| Explore mathematical leads | [finder.py](../src/leanresearch/finder.py) · `find`, `history` | Preserve each distinct type and its ranked sources across a partial failure. Expansion and related declarations stay local. |
+| Ask a solver question | [reasoning.py](../src/leanresearch/reasoning.py) | Keep refutation, infeasibility and uncertainty distinct. Return an optimal witness only when it attains a checked bound. |
+| Reuse a lesson | [memory.py](../src/leanresearch/memory.py) · `recall` | Search only selected projects. Validate the source run, datasets, cited operation and its dependencies before recall. |
 | Use direct tools | [research.py](../src/leanresearch/research.py) · [guide](tools.md) | Keep agent choices independent of the graph. Use the same catalog, pin inputs and journal the execution before reusing a result. |
 | Explore independent experiments | [exploration.py](../src/leanresearch/exploration.py) · [guide](tools.md#optional-parallel-exploration) | Preserve committed results across worker failure and process restart. Charge all starts to the same budget. Review one slot without revealing its siblings. |
 | Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact hit and queries Lean Finder on a miss unless offline. `match` reranks saved hits locally. `trial_search_many` deduplicates a batch. `trial_search` logs attempts, including empty results and failures. Preserve the source query, rank and signature. |
@@ -36,7 +39,9 @@
 
 ## Evaluating the toolkit
 
-The [gauge benchmark](../benchmarks/gauge/README.md) pairs a skill-only agent (A) with the same agent using the toolkit and reviewed workflow (B). [Preparation](../benchmarks/gauge/prepare.py) separates the workspaces and names the treatments in the assignment file. [Collection](../benchmarks/gauge/collect.py) includes missing submissions and produces a review queue without arm labels or journals. [Evaluation](../benchmarks/gauge/evaluate.py) checks submissions against the [oracle](../benchmarks/gauge/oracle.py) and matches B's measurement to its frozen nomination. Replay requires explicit opt-in.
+[Current skill assignments](../benchmarks/skills.py) freeze the skill-only control from Git and stage the autonomous guide and references for B. The [host](../skills/benchmark-leanresearch/SKILL.md#compare-a-and-b) isolates access to tools, prior work and evaluation inputs.
+
+The historical [gauge benchmark](../benchmarks/gauge/README.md) pairs a skill-only agent (A) with the same agent using the toolkit and reviewed workflow (B). [Preparation](../benchmarks/gauge/prepare.py) separates the workspaces and names the treatments in the assignment file. [Collection](../benchmarks/gauge/collect.py) includes missing submissions and produces a review queue without arm labels or journals. [Evaluation](../benchmarks/gauge/evaluate.py) checks submissions against the [oracle](../benchmarks/gauge/oracle.py) and matches B's measurement to its frozen nomination. Replay requires explicit opt-in.
 
 The [screening exercise](../benchmarks/screening/README.md) separates reviewer judgments from model performance. Keep the answer key out of the reviewer packet.
 

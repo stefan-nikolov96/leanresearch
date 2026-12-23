@@ -23,6 +23,7 @@ Resolution order is the global `--root DIR` before the command, `LEANRESEARCH_HO
   library/                          shared Lean Finder responses
   projects/<project>/
     problems/                       optional reusable acceptance rules
+    memory.json                     optional curated lessons linked to direct runs
     datasets/<snapshot>/            manifest and relative links to bytes
     investigations/<investigation>/
       investigation.json
@@ -37,13 +38,13 @@ The root can hold private raw data, prompts, decisions and sealed tests. Give pa
 
 ## Start with the agent-directed tools
 
-The [Python tools](tools.md) use the configured root and the same project, snapshot and run IDs as reviewed work. Run `research.open` with a question to start and omit the question to reopen. Its SQLite journal contains linked evidence. A direct run has no reviewed `result.json` or nomination. Choose another run ID for a different workflow.
+The [standalone tools](tools.md) can search for mathematics, check a claim or retrieve a lesson without opening an investigation. Journaled tools use the configured root and the same project, snapshot and run IDs as reviewed work. Run `research.open` with a question to start and omit the question to reopen. Its SQLite journal contains linked evidence. A direct run has no reviewed `result.json` or nomination. Choose another run ID for a different workflow.
 
 Install the base package with `pip install .` for direct use. To also run the reviewed workflow, install the LangGraph extra on the host. For Codex, make the CLI available on PATH and link the checkout’s skill into the user skills directory once. From the repository root on a POSIX host with Python 3.10+ and pip, one installation option is
 
 ```sh
 python3 -m venv "$HOME/.local/share/leanresearch"
-"$HOME/.local/share/leanresearch/bin/python" -m pip install '.[langgraph]'
+"$HOME/.local/share/leanresearch/bin/python" -m pip install .
 mkdir -p "$HOME/.local/bin" "$HOME/.agents/skills"
 ln -s "$HOME/.local/share/leanresearch/bin/leanresearch" "$HOME/.local/bin/leanresearch"
 ln -s "$PWD/skills/leanresearch" "$HOME/.agents/skills/leanresearch"
@@ -51,9 +52,9 @@ ln -s "$PWD/skills/leanresearch" "$HOME/.agents/skills/leanresearch"
 
 Invoke `$leanresearch` with the research question in a fresh session to let the agent choose tools.
 
-## Run workflow B
+## Run the reviewed workflow
 
-Ask explicitly for `$leanresearch workflow B` to use [the reviewed protocol](../skills/leanresearch/reviewed.md). The agent hosts decisions and keeps independent contexts separate. For discovery alone, the CLI starts a reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
+Ask explicitly for `$leanresearch reviewed workflow` to use [the reviewed protocol](../skills/leanresearch/reviewed.md). The agent hosts decisions and keeps independent contexts separate. For discovery alone, the CLI starts a reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
 
 ```sh
 leanresearch start lake seasonal --prompt 'Which mechanisms could explain the seasonal change?'
@@ -178,7 +179,7 @@ The host maintains `investigation.json`. Fill the empty sections as work finishe
 
 The [Python API](../src/leanresearch/projects.py) also accepts these sections as keyword arguments to `Project.investigate` when registering existing work. For a new investigation, pass its workspace paths to the existing runner. No changes to the agent handoff or checkpoint format are needed.
 
-## Use a saved problem in workflow B
+## Use a saved problem in the reviewed workflow
 
 A catalog is optional. [Run directly from a problem](reviewed.md#connect-an-agent) or use the same fields from the catalog. For example, after the commands above, pass this value as `problem=problem` to `Study` or `run_reviewed`.
 

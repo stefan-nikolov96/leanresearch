@@ -20,6 +20,32 @@ class Check:
     timeout_ms: int
 
 
+def _constants(expressions):
+    """Collect even unconstrained constants. SMT replay and witness keys need unique names."""
+    stack = list(expressions)
+    variables = {}
+    seen = set()
+    while stack:
+        term = stack.pop()
+        if term.get_id() in seen:
+            continue
+        seen.add(term.get_id())
+        if z3.is_const(term) and term.decl().kind() == z3.Z3_OP_UNINTERPRETED:
+            name = term.sexpr()
+            if name in variables:
+                raise ValueError("Give free constants distinct names across sorts")
+            variables[name] = term
+        stack.extend(term.children())
+    return variables
+
+
+def _witness(model, variables):
+    return {
+        name: model.eval(term, model_completion=True).sexpr()
+        for name, term in sorted(variables.items())
+    }
+
+
 def check(
     premises: Iterable[z3.BoolRef],
     claim: z3.BoolRef,
@@ -41,6 +67,7 @@ def check(
         raise TypeError("Pass Z3 Boolean formulas, not Python booleans")
     if any(item.ctx != claim.ctx for item in constraints):
         raise ValueError("All formulas must use the same Z3 context")
+    variables = _constants((*constraints, claim))
     solver = z3.Solver(ctx=claim.ctx)
     solver.add(*constraints)
     base = solver.to_smt2()
@@ -68,20 +95,8 @@ def check(
         return result("unknown", reason=solver.reason_unknown())
     if answer == z3.unsat:
         return result("proved" if mode == "prove" else "infeasible")
-    model = solver.model()
-    # Include assignments for unconstrained variables as well as constrained ones.
-    variables = {}
-    seen = set()
-    stack = [*constraints, claim]
-    while stack:
-        term = stack.pop()
-        if term.get_id() in seen:
-            continue
-        seen.add(term.get_id())
-        if z3.is_const(term) and term.decl().kind() == z3.Z3_OP_UNINTERPRETED:
-            variables[term.sexpr()] = model.eval(term, model_completion=True).sexpr()
-        stack.extend(term.children())
-    return result("refuted" if mode == "prove" else "feasible", dict(sorted(variables.items())))
+    status = "refuted" if mode == "prove" else "feasible"
+    return result(status, _witness(solver.model(), variables))
 
 
 def replay(record: Check) -> str:

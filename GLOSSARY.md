@@ -20,7 +20,7 @@ One question under stated evaluation conditions. An investigation can compare mu
 
 ## Research handoff
 
-An ordered set of tested directions from [workflow B](CONTEXT.md#reviewed-workflow-b) for a developer. Each includes the evidence from a reviewed **experiment** and the next test worth running. The order reflects research promise. Independent evaluation of the final implementation remains open.
+An ordered set of tested directions from [the reviewed workflow](CONTEXT.md#reviewed-workflow) for a developer. Each includes the evidence from a reviewed **experiment** and the next test worth running. The order reflects research promise. Independent evaluation of the final implementation remains open.
 
 ## Solution proposal
 

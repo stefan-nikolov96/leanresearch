@@ -7,7 +7,7 @@ import sqlite3
 import sys
 
 from .config import configure, data_root
-from .discovery import DEFAULT_LIMIT, VERSION, DiscoveryError, match, search
+from .discovery import DEFAULT_LIMIT, VERSION, DiscoveryError, _library, match, search
 from .journal import Journal
 
 
@@ -92,7 +92,7 @@ def _workspace_commands(commands):
     summary.add_argument("project", nargs="?")
     for action, description in (
         ("dossier", "read agent-directed research evidence"),
-        ("start", "start a managed B discovery study"),
+        ("start", "start a managed reviewed discovery study"),
         ("pending", "read the current decision request"),
         ("submit", "answer a request with one JSON object on stdin"),
         ("resume", "recover a paused study"),
@@ -168,12 +168,40 @@ def _workspace(root, action, **args):
     )
 
 
+def _capabilities(commands):
+    find = commands.add_parser(
+        "find",
+        help="search several public mathematical questions and group Lean Finder hits",
+        description="Cache misses send queries to public Lean Finder. Use only public mathematics.",
+    )
+    find.add_argument("queries", nargs="+")
+    find.add_argument("--offline", dest="online", action="store_false")
+    history = commands.add_parser(
+        "history", help="browse or expand saved Lean Finder results locally"
+    )
+    history.add_argument("query", nargs="?", help="local terms or exact declaration name")
+    views = history.add_mutually_exclusive_group()
+    views.add_argument(
+        "--expand", action="store_true", help="show full types and sources for a name"
+    )
+    views.add_argument("--related", action="store_true", help="show type mentions and co-hits")
+    recall = commands.add_parser(
+        "recall", help="look up curated lessons in selected local projects"
+    )
+    recall.add_argument("project")
+    recall.add_argument("query")
+    recall.add_argument("--include-project", dest="include_projects", action="append", default=[])
+    for cmd in (find, history, recall):
+        cmd.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="leanresearch")
     parser.add_argument("--root", type=Path, help="override the research data root")
     commands = parser.add_subparsers(dest="action", required=True)
     _project_commands(commands)
     _workspace_commands(commands)
+    _capabilities(commands)
     for name in ("search", "match"):
         cmd = commands.add_parser(
             name,
@@ -220,8 +248,29 @@ def main():
     root = args.pop("root")
     try:
         if action in ("search", "match") and args["cache"] is None:
-            args["cache"] = data_root(root) / "library"
-        if action == "search":
+            args["cache"] = _library(root)
+        if action == "find":
+            from .finder import find
+
+            result = find(*args.pop("queries"), root=root, **args).compact()
+        elif action == "history":
+            from .finder import history
+
+            expand, related = args.pop("expand"), args.pop("related")
+            if (expand or related) and not args["query"]:
+                parser.error("Provide a declaration name")
+            matches = history(root=root, **args)
+            if expand:
+                result = matches.expand(args["query"])
+            elif related:
+                result = matches.related(args["query"])
+            else:
+                result = matches.compact()
+        elif action == "recall":
+            from .memory import recall
+
+            result = recall(root=root, **args)
+        elif action == "search":
             result = asdict(search(**args))
         elif action == "match":
             result = [asdict(m) for m in match(**args)]
@@ -248,6 +297,8 @@ def main():
     except (DiscoveryError, ImportError, ValueError, OSError, sqlite3.Error, RuntimeError) as exc:
         parser.error(str(exc))
     print(json.dumps(result, indent=2, ensure_ascii=False))
+    if action == "find" and result["errors"]:
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

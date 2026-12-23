@@ -1,19 +1,30 @@
 ---
 name: benchmark-leanresearch
-description: Compare agent-directed research with the previous skill, stage matched reviewed workflow trials, grade gauge submissions, replay trusted programs or evaluate proposal reviewers.
+description: Stage matched skill-only and autonomous trials, reproduce historical reviewed workflow trials, grade gauge submissions, replay trusted programs or evaluate proposal reviewers.
 ---
 
 # Benchmark leanresearch
 
 Run `make doctor` from the repository root. Record the Git revision, allowed tools and assignment for each participant. Use a fresh context and separate workspace for each. Keep previous results, feedback and independent evaluation data private.
 
-## Compare agent-directed research with the previous skill
+## Compare A and B
 
-Give one participant the [current skill](../leanresearch/SKILL.md), [tools](../../docs/tools.md) and a private data root. For the other, retrieve the [previous skill](https://github.com/stefan-nikolov96/leanresearch/blob/0bd3f20984788e106b78193c32212947aee5cd89/skills/leanresearch/SKILL.md) with `git show 0bd3f20984788e106b78193c32212947aee5cd89:skills/leanresearch/SKILL.md`. Assign skill-only A explicitly so its default B instructions stay inactive. Give A Python, Z3 and the same public-math search access. Keep the toolkit out of A's environment.
+From a full clone run `python -m benchmarks.skills .leanresearch/pair` with a fresh destination. The host keeps `assignments.json` with both Git revisions, treatment names and prompt hashes. Verify the installed toolkit matches the checkout. Only give participants their own directory, `assignment.md` and the common task. Stage skill files before opening fresh contexts so neither participant sees the other skill.
 
-Match the question, approved inputs, model settings, budget and acceptance rule. Let the agent-directed participant choose when to call tools or request a challenge. Review the answers blind before inspecting the journal. Check which tests changed a decision, which refined an existing choice, and whether the evidence supports the conclusion. Include failures, retries, search and review costs. Treat a single pair as a pilot.
+- **A, skill only.** Use the exact control from Git. Its explicit assignment overrides the old managed default. Supply Python, Z3 and the common public mathematics search channel in an environment without the toolkit.
+- **B, autonomous.** Give the same resources plus the direct Python package and CLI. The guide links to optional examples. The agent chooses tools and timing. Omit the graph extra.
 
-## Compare A and B on gauges
+Staging only writes instructions. The host must isolate interpreters, workspaces, search caches and agent visibility. Set `LEANRESEARCH_HOME` to a fresh private directory per participant and forbid access to previous studies, feedback, shared configuration and held-out inputs. Archive public search responses separately. For offline trials set `LEANRESEARCH_OFFLINE=1` and supply identical libraries. Test memory separately with a declared set of permitted lessons.
+
+Match the question, approved inputs, model settings, budget and acceptance rule. Grade answers blind before inspecting evidence of tool use. Count failures, retries, search and review costs. Treat a single pair as a pilot.
+
+### Check the capabilities separately
+
+Before another full comparison, use cheap cases with independent answers. A small calibration set with one violating pair tests whether a mathematical lead prevents an impossible fit. A branch that fails only at zero capacity tests whether a solver witness transfers to the implementation. A similar problem with a guaranteed positive reserve tests whether a prior lesson is overgeneralized. Include a task where the tool adds little. Score the decision, claim scope and cost. Search volume earns no credit.
+
+## Historical gauge trials
+
+The remaining sections use the historical gauge and handoff labels. Here B means the reviewed workflow.
 
 Read the [protocol](../../benchmarks/gauge/protocol.md) and [staging instructions](../../benchmarks/gauge/README.md). Preserve these treatment labels separately from the agent-directed comparison.
 

@@ -135,6 +135,8 @@ def validate_search(data: dict) -> Search:
 def read_search(path: Path) -> Search:
     """Reject misplaced or malformed snapshots, including noncontiguous ranks."""
     try:
+        if path.is_symlink():
+            raise ValueError("Unexpected snapshot link")
         result = validate_search(json.loads(path.read_text(encoding="utf-8")))
         request = _payload(result.query, result.version, result.limit)
         if path.name != _key(request) + ".json":
@@ -142,6 +144,13 @@ def read_search(path: Path) -> Search:
         return result
     except (DiscoveryError, ValueError, OSError) as exc:
         raise DiscoveryError(f"Invalid snapshot {path}: {exc}") from exc
+
+
+def _library(root=None):
+    library = data_root(root) / "library"
+    if library.is_symlink():
+        raise ValueError(f"Unexpected library link: {library}")
+    return library
 
 
 def search(
@@ -164,7 +173,7 @@ def search(
     if refresh and not online:
         raise ValueError("Cannot refresh a Lean Finder snapshot in offline mode")
     if cache is None:
-        cache = data_root() / "library"
+        cache = _library()
     path = Path(cache) / (_key(payload) + ".json")
     if path.exists() and not refresh:
         return read_search(path)
@@ -293,16 +302,18 @@ def match(
     request = _payload(query, version, limit)
     terms = _tokens(request["inputs"])
     if cache is None:
-        cache = data_root() / "library"
+        cache = _library()
     paths = sorted(Path(cache).glob("*.json"))
     if not paths:
         raise CacheMiss("No Lean Finder snapshots in this directory")
+    records = map(read_search, paths)
+    return _rank((r for r in records if r.version == version), terms, limit)
+
+
+def _rank(records, terms, limit):
     docs = []
     df = Counter()
-    for path in paths:
-        record = read_search(path)
-        if record.version != version:
-            continue
+    for record in records:
         for hit in record.hits:
             fields = [_tokens(hit.formal_name), _tokens(record.query), _tokens(hit.type)]
             df.update(set.union(*fields))

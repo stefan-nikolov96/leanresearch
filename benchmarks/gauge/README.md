@@ -1,5 +1,7 @@
 # Gauge benchmark
 
+This historical exercise retains its own A/B definitions and loads the shared skill from Git at `3c4465d`. Use a full clone. For current autonomous trials follow [Compare A and B](../../skills/benchmark-leanresearch/SKILL.md#compare-a-and-b).
+
 Compare **A**, the agent with the research skill, and **B**, the same agent and skill with Discovery, Verification, Experiments and the reviewed LangGraph workflow. Each participant must find a relevant mathematical result, check a robustness claim and select a forecast on development data.
 
 The [protocol](protocol.md) fixes the measures. The [task](task.md), [evidence requirements](evidence.md), six Python calls and 15-second limit per call are shared. Each agent records an initial proposal before accessing data or search results. The [reviewer exercise](../screening/README.md) is a separate test of judgment.

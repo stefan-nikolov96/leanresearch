@@ -9,9 +9,12 @@ import z3
 
 from leanresearch.discovery import offline as offline_required
 
+from ..skills import skill_at
 from .oracle import BASE
 
 ROOT = BASE.parents[1]
+# Keep this historical comparison independent of the current autonomous skill.
+GAUGE_GUIDE = "3c4465d468733bda6e73fe3031fb8f26d561be0a"
 CONDITIONS = {"A": "skill", "B": "reviewed"}
 
 
@@ -24,7 +27,7 @@ def prepare(path, arm, *, offline=False):
     for name in ("task.md", "development.json", "evidence.md"):
         shutil.copyfile(BASE / name, path / name)
     shutil.copytree(BASE / "library", path / "library")
-    shutil.copyfile(ROOT / "skills/leanresearch/SKILL.md", path / "SKILL.md")
+    (path / "SKILL.md").write_bytes(skill_at(GAUGE_GUIDE))
     script = (BASE / "step.py").read_text().split("\n", 1)[1]
     (path / "step").write_text(f"#!{sys.executable}\n" + script)
     (path / "step").chmod(0o755)
