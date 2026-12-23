@@ -35,9 +35,11 @@ Resolution order is the global `--root DIR` before the command, `LEANRESEARCH_HO
 
 The root can hold private raw data, prompts, decisions and sealed tests. Give participants only the appropriate packet and approved inputs. Keep the root out of Git. Expose a private root as writable to the host when running in a sandbox. If a mount is read-only, request access to the intended workspace.
 
-## Run workflow B
+## Start with the agent-directed tools
 
-Install the LangGraph extra on the host. For Codex, make the CLI available on PATH and link the checkout’s skill into the user skills directory once. From the repository root on a POSIX host with Python 3.10+ and pip, one installation option is
+The [Python tools](tools.md) use the configured root and the same project, snapshot and run IDs as reviewed work. Run `research.open` with a question to start and omit the question to reopen. Its SQLite journal contains linked evidence. A direct run has no reviewed `result.json` or nomination. Choose another run ID for a different workflow.
+
+Install the base package with `pip install .` for direct use. To also run the reviewed workflow, install the LangGraph extra on the host. For Codex, make the CLI available on PATH and link the checkout’s skill into the user skills directory once. From the repository root on a POSIX host with Python 3.10+ and pip, one installation option is
 
 ```sh
 python3 -m venv "$HOME/.local/share/leanresearch"
@@ -47,7 +49,11 @@ ln -s "$HOME/.local/share/leanresearch/bin/leanresearch" "$HOME/.local/bin/leanr
 ln -s "$PWD/skills/leanresearch" "$HOME/.agents/skills/leanresearch"
 ```
 
-Invoke `$leanresearch` with the research question in a fresh session. The agent hosts decisions and keeps independent contexts separate. For discovery alone, the CLI starts a reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
+Invoke `$leanresearch` with the research question in a fresh session to let the agent choose tools.
+
+## Run workflow B
+
+Ask explicitly for `$leanresearch workflow B` to use [the reviewed protocol](../skills/leanresearch/reviewed.md). The agent hosts decisions and keeps independent contexts separate. For discovery alone, the CLI starts a reviewed study and prints paths and the pending packet. Supply a JSON reply on stdin for each request. Below, replace REQUEST_ID with the current ID. Use [the prompt protocol](reviewed.md#start-from-a-prompt) for each phase.
 
 ```sh
 leanresearch start lake seasonal --prompt 'Which mechanisms could explain the seasonal change?'
