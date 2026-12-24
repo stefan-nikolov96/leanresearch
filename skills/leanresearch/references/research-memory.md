@@ -5,7 +5,10 @@ Look for the structure of the decision, even in a different domain. A saturated 
 ```sh
 leanresearch recall sensors "capacity boundary"
 leanresearch recall queues "zero capacity" --include-project sensors
+leanresearch recall sensors "counterexample" --source verification
 ```
+
+Recall can find registered findings, hypotheses, experiments and solver checks even if nobody saved a lesson. Use `--source lesson` for curated wins and mistakes alone. Check `kind` and `source` before acting on a hit. For direct runs, inspect the linked evidence with `leanresearch dossier PROJECT INVESTIGATION --run RUN --target ENTRY_ID`. A prediction remains a hypothesis until tested. A finding points to an artifact in the investigation's `work/` directory. Read that artifact to check the claim.
 
 Only name authorized projects. Keep prior findings, search libraries and feedback out of blind participant contexts. To preserve independent discovery, develop an initial idea before consulting previous work. Check whether a retrieved lesson's assumptions hold and look for contrary cases. The cheapest useful response may be a boundary test, even when the previous solution itself would fail here.
 

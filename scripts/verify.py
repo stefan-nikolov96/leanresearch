@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory, mkdtemp
 import z3
 
 import leanresearch
+from leanresearch import research
 from leanresearch.projects import Project
 from leanresearch.verification import Check, replay
 
@@ -99,6 +100,37 @@ def verify():
         index = json.loads(checked.stdout)["gauges"]["investigations"]
         require(index["sensitivity"]["runs"] == ["demo"], "Missing catalog run")
 
+        study = research.open("gauges", "offset", question="Does offset help?", root=tmp)
+
+        def measure(offset):
+            return dict(loss=4 - offset, dataset="gauge", split="dev", objective="loss")
+
+        study.experiment(0, run=measure, key="base")
+        study.experiment(1, run=measure, key="trial")
+        local = (CLI, "--root", tmp)
+        hits = drive("recall", *local, "recall", "gauges", "loss", "--source", "experiment")
+        ids = [row["source"]["entry_id"] for row in json.loads(hits.stdout)]
+        require(ids == ["base", "trial"], "Recall did not recover both saved measurements")
+        comparison = drive(
+            "compare",
+            *local,
+            "compare",
+            "gauges",
+            "offset",
+            *ids,
+            "--analyze",
+            "--minimize",
+            "loss",
+        )
+        report = json.loads(comparison.stdout)
+        require(
+            report["baseline"] == "base"
+            and report["comparisons"][0]["metrics"]["loss"] == dict(delta=-1, percent=-25)
+            and report["sensitivity"][0]["ids"] == ids
+            and len(study.entries()) == 2,
+            "Saved comparison changed the evidence or lost the measured difference",
+        )
+
     require(
         [e["kind"] for e in events]
         == ["discovery", "verification", "experiment", "verification", "selection", "experiment"]
@@ -119,7 +151,9 @@ def verify():
         and test["scores"]["persistence"]["mae"] == "3656/4125",
         "Forecast origins or holdout errors changed",
     )
-    print("Verified local search, solver replay, exact forecasts and six exported journal entries.")
+    print(
+        "Verified local search, recall, comparison, solver replay, exact forecasts and six exported events."
+    )
 
 
 if __name__ == "__main__":

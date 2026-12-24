@@ -8,4 +8,6 @@ What would make you prefer the strongest rival? If nothing observable would, exp
 
 **Support.** Suppose four independent events contribute changes of +12, −2, −2 and −2. The total is +6, but removing the first event reverses the ranking. Check paired differences and count independent events behind a gain. Thousands of readings from the same few episodes can exaggerate confidence. Preserve rare events when they drive the user's objective and report the sensitivity.
 
+[Compare saved experiments](../../../docs/tools.md#analyze-saved-experiments) with `study.compare(ids, analyze=True, directions={"mae": "min"})`. Put the baseline first. Inspect warnings, tradeoffs and changes where a single parameter differs. For a mean, save observations keyed by case ID to see which removals reverse a ranking. Use meaningful independent units such as storms or days.
+
 Match the available information, eligible observations and resource budget. Separate exploratory comparisons from a frozen choice tested on untouched data. A replay checks reproducibility. Use a fresh reviewer for doubts that could change a consequential decision. Share the question, evidence and assumptions without your verdict.

@@ -9,7 +9,8 @@ Use `$leanresearch` to [investigate a problem](skills/leanresearch/SKILL.md). Th
 | What other model could explain this? | [Change the representation](skills/leanresearch/references/mathematical-discovery.md) or [search Lean Finder](skills/leanresearch/references/lean-finder.md) for a construction or bound. |
 | Does this hold for all allowed inputs? | [Specify the claim](skills/leanresearch/references/formal-reasoning.md) and [use Z3](skills/leanresearch/references/z3.md) to check it, find a counterexample, explain a conflict or optimize a linear objective. |
 | What would distinguish these explanations? | [Design a small comparison](skills/leanresearch/references/experimental-design.md) and use [matched backtests](src/leanresearch/experiments.py) where appropriate. |
-| Have we seen this failure before? | [Retrieve a local lesson](skills/leanresearch/references/research-memory.md) with its evidence and exceptions. |
+| Have we seen this failure before? | [Search local evidence](skills/leanresearch/references/research-memory.md) for prior findings, hypotheses, experiments, solver checks and curated lessons. |
+| Can one observation reverse the result? | [Compare saved measurements](docs/tools.md#analyze-saved-experiments) and inspect paired differences without rerunning the evaluator. |
 
 ## Organize local research
 

@@ -92,6 +92,7 @@ def _workspace_commands(commands):
     summary.add_argument("project", nargs="?")
     for action, description in (
         ("dossier", "read agent-directed research evidence"),
+        ("compare", "compare saved agent-directed experiments in order"),
         ("start", "start a managed reviewed discovery study"),
         ("pending", "read the current decision request"),
         ("submit", "answer a request with one JSON object on stdin"),
@@ -109,6 +110,19 @@ def _workspace_commands(commands):
         cmd.add_argument("--run", dest="run_id", default="main")
         if action == "dossier":
             cmd.add_argument("--target")
+        if action == "compare":
+            cmd.add_argument("ids", nargs="+", help="experiment IDs, baseline first")
+            cmd.add_argument(
+                "--analyze", action="store_true", help="explain differences and warnings"
+            )
+            for flag in ("minimize", "maximize"):
+                cmd.add_argument(
+                    "--" + flag,
+                    action="append",
+                    default=[],
+                    metavar="METRIC",
+                    help="declare a metric direction for --analyze (repeatable)",
+                )
         if action == "start":
             cmd.add_argument("--prompt", required=True)
             cmd.add_argument("--dataset", dest="datasets", action="append", default=[])
@@ -136,11 +150,18 @@ def _workspace(root, action, **args):
                 args[key] = args[key] == "yes"
         return feedback(home, **args)
 
-    if action == "dossier":
+    if action in ("dossier", "compare"):
         from . import research
 
-        target = args.pop("target")
-        return research.open(root=home, **args).dossier(target)
+        study = research.open(
+            args["project"], args["investigation"], root=home, run_id=args["run_id"]
+        )
+        if action == "dossier":
+            return study.dossier(args["target"])
+        if set(args["minimize"]) & set(args["maximize"]):
+            raise ValueError("A metric cannot be both minimized and maximized")
+        directions = dict.fromkeys(args["minimize"], "min") | dict.fromkeys(args["maximize"], "max")
+        return study.compare(args["ids"], analyze=args["analyze"], directions=directions or None)
 
     from .workspace import Workspace
 
@@ -186,10 +207,11 @@ def _capabilities(commands):
     )
     views.add_argument("--related", action="store_true", help="show type mentions and co-hits")
     recall = commands.add_parser(
-        "recall", help="look up curated lessons in selected local projects"
+        "recall", help="rank local lessons, findings and recorded evidence"
     )
     recall.add_argument("project")
     recall.add_argument("query")
+    recall.add_argument("--source", help="lesson, finding, experiment, hypothesis or verification")
     recall.add_argument("--include-project", dest="include_projects", action="append", default=[])
     for cmd in (find, history, recall):
         cmd.add_argument("--limit", type=int, default=DEFAULT_LIMIT)

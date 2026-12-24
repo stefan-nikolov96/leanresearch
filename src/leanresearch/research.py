@@ -209,9 +209,9 @@ class Research(_RunFiles):
         """Show linked evidence and follow-ups, or every call in this run."""
         return evidence.dossier(self.entries(), target)
 
-    def compare(self, ids):
-        """Read completed measurements in caller order, without choosing a winner."""
-        return evidence.compare(self.entries(), ids)
+    def compare(self, ids, *, analyze=False, directions=None):
+        """Read measurements in order or analyze against the first ID with min/max directions."""
+        return evidence.compare(self.entries(), ids, analyze=analyze, directions=directions)
 
     def review_packet(self, target):
         """Give a fresh reviewer only the question, target and supporting evidence."""

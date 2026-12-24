@@ -6,7 +6,8 @@
 | --- | --- | --- |
 | Explore mathematical leads | [finder.py](../src/leanresearch/finder.py) · `find`, `history` | Preserve each distinct type and its ranked sources across a partial failure. Expansion and related declarations stay local. |
 | Ask a solver question | [reasoning.py](../src/leanresearch/reasoning.py) | Keep refutation, infeasibility and uncertainty distinct. Return an optimal witness only when it attains a checked bound. |
-| Reuse a lesson | [memory.py](../src/leanresearch/memory.py) · `recall` | Search only selected projects. Validate the source run, datasets, cited operation and its dependencies before recall. |
+| Reuse local evidence | [memory.py](../src/leanresearch/memory.py) · `recall` | Stay within the selected projects, check references and distinguish hypotheses from observations and curated lessons. |
+| Analyze measurements | [comparison.py](../src/leanresearch/comparison.py) · `compare` | Keep the requested baseline, avoid reruns and flag incompatible conditions before interpreting deltas. |
 | Use direct tools | [research.py](../src/leanresearch/research.py) · [guide](tools.md) | Keep agent choices independent of the graph. Use the same catalog, pin inputs and journal the execution before reusing a result. |
 | Explore independent experiments | [exploration.py](../src/leanresearch/exploration.py) · [guide](tools.md#optional-parallel-exploration) | Preserve committed results across worker failure and process restart. Charge all starts to the same budget. Review one slot without revealing its siblings. |
 | Retrieve a Lean declaration | [discovery.py](../src/leanresearch/discovery.py) · `search`, `match` | `search` replays an exact hit and queries Lean Finder on a miss unless offline. `match` reranks saved hits locally. `trial_search_many` deduplicates a batch. `trial_search` logs attempts, including empty results and failures. Preserve the source query, rank and signature. |

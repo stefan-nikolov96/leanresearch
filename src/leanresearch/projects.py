@@ -184,6 +184,14 @@ def _check_run(file, run_id):
     raise ValueError(f"Unknown run {run_id!r} in {file}")
 
 
+def _checked_file(work, relative):
+    """Resolve a registered file inside an already resolved work directory."""
+    path = (work / relative).resolve(strict=True)
+    if not path.is_relative_to(work) or not path.is_file():
+        raise ValueError(f"Expected a file inside {work}, got {str(relative)!r}")
+    return path
+
+
 def _validate(row, known, problems, work, check):
     _fields(row, ("question", "datasets", "runs", "artifacts", "findings"), ("problem",))
     _text(row["question"], "question")
@@ -205,12 +213,7 @@ def _validate(row, known, problems, work, check):
         relative = Path(_text(value, "relative file path"))
         if relative.is_absolute() or ".." in relative.parts or not relative.parts:
             raise ValueError(f"Invalid workspace path {value!r}")
-        path = work / relative
-        if check:
-            path = path.resolve(strict=True)
-            if not path.is_relative_to(work) or not path.is_file():
-                raise ValueError(f"Expected a file inside {work}, got {value!r}")
-        return path
+        return _checked_file(work, relative) if check else work / relative
 
     for _, path in _records(row, "artifacts"):
         reference(path)
