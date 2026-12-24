@@ -1,5 +1,7 @@
 """Views over current study entries in journal order, with sources before their users."""
 
+from .comparison import analyze_comparison
+
 
 def _with_sources(entries, selected):
     for entry in reversed(entries):
@@ -21,8 +23,8 @@ def dossier(entries, target=None):
     return _with_sources(entries, selected)
 
 
-def compare(entries, ids):
-    """Show completed experiments as requested. The caller judges metric comparability."""
+def compare(entries, ids, *, analyze=False, directions=None):
+    """Read completed experiments in order, optionally comparing them to the first."""
     if (
         not isinstance(ids, (list, tuple))
         or len(ids) < 2
@@ -37,6 +39,12 @@ def compare(entries, ids):
         if not entry or entry["kind"] != "experiment" or entry["status"] != "ok":
             raise ValueError(f"Expected a completed experiment: {key}")
         rows.append({field: entry[field] for field in ("id", "inputs", "sources", "result")})
+    if type(analyze) is not bool:
+        raise ValueError("Expected boolean analyze")
+    if analyze:
+        return analyze_comparison(rows, directions)
+    if directions is not None:
+        raise ValueError("Metric directions require analyze=True")
     return rows
 
 

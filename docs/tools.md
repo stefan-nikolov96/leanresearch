@@ -8,15 +8,20 @@ Use `from leanresearch import finder, reasoning, memory` to access the following
 
 - [Lean Finder](../skills/leanresearch/references/lean-finder.md) groups declarations from `finder.find(*questions)`. Call `.compact()` for previews, `.expand(name)` for exact types and ranked sources, or `.related(name)` for syntactic references and co-hits. A cache miss sends the query to a public service. Use public mathematics only. `finder.history(terms)` uses local words or an exact name, even in a later session. Omit terms to browse recent searches.
 - [Z3](../skills/leanresearch/references/z3.md) answers `prove`, `counterexample`, `equivalent`, `feasible`, `unsat_core` and `optimize`. Give each free constant a distinct name. Use `.status` and check any witness against the real problem.
-- [Research memory](../skills/leanresearch/references/research-memory.md) retrieves curated lessons with `memory.recall(project, query)`. To allow other projects, name them in `include_projects`. The search ranks shared terms in the trigger, then the lesson. It checks the source evidence before returning a match. Only `memory.remember(study, entry_id, ...)` writes to memory. This requires a completed journal entry from a direct run.
+- [Research memory](../skills/leanresearch/references/research-memory.md) searches the selected project's registered findings, curated lessons and completed direct-run hypotheses, experiments and solver checks with `memory.recall(project, query)`. Name additional authorized projects in `include_projects`. Use `source="lesson"` to retrieve only curated wins and mistakes.
 
-Try these local queries from a full checkout. The first two use the practice library. The last uses only the configured private project.
+Try these local queries from a full checkout. The first two use the practice library. The others use only the configured private project.
 
 ```sh
 leanresearch --root benchmarks/gauge find --offline "Triangle inequality for the absolute value of a sum of two real numbers."
 leanresearch --root benchmarks/gauge history AbsoluteValue.add_le --expand
 leanresearch recall sensors "capacity boundary"
+leanresearch recall sensors "counterexample" --source verification
 ```
+
+Recall ranks words locally using BM25, preserving catalog order on ties. It reads current records on demand and writes no index. Filter by `lesson`, `finding`, `hypothesis`, `experiment` or `verification`. The `source` on each hit identifies the original record. Follow `entry_id` with `leanresearch dossier PROJECT INVESTIGATION --run RUN --target ENTRY_ID`. For a finding, inspect the cited path relative to the investigation's `work/` directory. The catalog checks references and registered datasets. Artifact contents are neither searched nor authenticated. Reviewed studies contribute registered findings only.
+
+Only `memory.remember(study, entry_id, ...)` curates a lesson and pins its cited evidence. Check each hit's kind and assumptions. A recorded prediction can still be untested. A completed solver check can refute the claim. Keep protected projects outside the search scope for blind evaluation.
 
 Standalone calls create no study journal. Search responses persist in the configured library. For reproducible work call the journaled methods below. For instance `study.experiment(settings, run=solve)` can save a `reasoning.optimize` result returned by your `solve(settings)` function. Include the domain and objective in the settings. Each returns a JSON-compatible entry with an ID, inputs, source IDs, result, status and elapsed time.
 
@@ -86,6 +91,25 @@ leanresearch dossier sensors trend --target ENTRY_ID --run main
 Use a challenge when another perspective could change the decision. Pass a trusted callable to `study.challenge(trial["id"], reviewer=reviewer)`. It receives the packet and returns a nonempty JSON object. The packet excludes unrelated work, later decisions and earlier challenge records. Inspect free text for leaked verdicts or private details. Host the reviewer in a separate context and give it access only to approved inputs. The toolkit cannot establish independence by inspecting a reply.
 
 For an asynchronous reviewer, first send the packet through the authorized host. When the response comes back, provide a callback that reads that actual response. Keep the same target ID. If no independent reviewer is available, state the limitation. Reviews add linked evidence and leave the next decision with the agent.
+
+## Analyze saved experiments
+
+The first ID sets the baseline. Use the IDs from the [small comparison](#run-a-small-comparison) or from an experiment hit in the same run.
+
+```python
+report = study.compare([baseline["id"], trial["id"]], analyze=True, directions={"mae": "min"})
+print(report["comparisons"][0])
+```
+
+```sh
+leanresearch compare sensors trend BASE_ID TRIAL_ID --analyze --minimize mae
+```
+
+By default both interfaces return the saved rows. Analysis keeps the rows and reports changes to candidate settings, signed metric differences and percentages relative to the absolute baseline. A zero baseline gives a null percentage. Only explicitly directed metrics can form a tradeoff. Repeat `--minimize` or `--maximize` for additional metrics.
+
+Return numbers as a scalar (`value`), as named fields or under `metrics`. For a full backtest, select the rule and expose its numeric scores as in the example above. Include `dataset` or `fingerprint`, `split`, `objective` and sample counts where available. Unknown conditions produce warnings. Changed conditions, including a different evaluator, allow raw arithmetic only. `sensitivity` lists observed pairs differing in one scalar setting, including pairs away from the baseline. Check the warnings and the underlying design before drawing conclusions about causation.
+
+For a mean, optionally record `{"metrics": {"mae": 3}, "observations": {"mae": {"a": 6, "b": 3, "c": 0}}}`. When both sides have the same case IDs and reproduce their reported means, `paired.leave_one_out` identifies removals that reverse the ranking or turn it into a tie. Invalid pairings give a warning and exclude that metric from interpretation.
 
 ## Optional parallel exploration
 

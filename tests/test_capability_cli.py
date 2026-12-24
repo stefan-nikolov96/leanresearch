@@ -1,6 +1,6 @@
 """Offline smoke tests for the standalone research commands."""
 
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
@@ -50,3 +50,23 @@ class CapabilityCLI(unittest.TestCase):
             self.assertEqual(invoke(root, "recall", "other", "clipping"), [])
             (record,) = invoke(root, "recall", "other", "clipping", "--include-project", "power")
             self.assertEqual(record["source"]["entry_id"], trial["id"])
+
+    def test_compare_raw_and_analyzed_from_a_named_run(self):
+        def measure(gain):
+            return {"loss": 4 - gain, "reward": 7 - gain}
+
+        with TemporaryDirectory() as root:
+            study = research.open("power", "load", question="Better?", root=root, run_id="batch")
+            study.experiment(1, run=measure, key="trial")
+            study.experiment(0, run=measure, key="base")
+            cmd = (root, "compare", "power", "load", "base", "trial", "--run", "batch")
+            rows = invoke(*cmd)
+            self.assertEqual([row["id"] for row in rows], ["base", "trial"])
+            result = invoke(*cmd, "--analyze", "--minimize", "loss", "--maximize", "reward")
+            self.assertEqual(result["rows"], rows)
+            (pair,) = result["comparisons"]
+            self.assertEqual(pair["tradeoff"], dict(improved=["loss"], worsened=["reward"]))
+            self.assertEqual(pair["metrics"]["loss"], dict(delta=-1, percent=-25))
+            with redirect_stderr(io.StringIO()) as errors, self.assertRaises(SystemExit):
+                invoke(*cmd, "--analyze", "--minimize", "loss", "--maximize", "loss")
+            self.assertIn("both minimized and maximized", errors.getvalue())

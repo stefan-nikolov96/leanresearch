@@ -16,6 +16,7 @@ Preconditions include a writable temporary directory.
 
 - Run `make verify`. Match the run identifier in `gauge.json` to the separate CLI invocation in `export.json` and all six events in `evidence.json`.
 - Check that the exported journal survives after the temporary database is gone. Run `make test TESTS=tests.test_experiments` for journal isolation and exact fraction round trips.
+- Inspect `recall.json` and `compare.json`. The two experiment hits should give `base` and `trial` in order. Expect a loss change of −1 (−25%) and one sensitivity pair. Run `make test TESTS="tests.test_memory tests.test_recall tests.test_comparison tests.test_capability_cli"` for project boundaries, stale sources, mismatched conditions and paired reversals.
 
 ## Check the research catalog
 
